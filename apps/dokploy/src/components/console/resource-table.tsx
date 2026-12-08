@@ -15,7 +15,14 @@ import {
 	ChevronRight,
 	Settings2,
 } from "lucide-react";
-import { Fragment, type ReactNode, useId, useMemo, useState } from "react";
+import {
+	createContext,
+	Fragment,
+	type ReactNode,
+	useContext,
+	useMemo,
+	useState,
+} from "react";
 import { Button } from "~/components/ui/button";
 import {
 	DropdownMenu,
@@ -56,10 +63,93 @@ export type Selection =
 
 export type Expandable<T> = {
 	canExpand: (item: T) => boolean;
-	/** Rendered under the row, only while it is expanded. */
-	render: (item: T) => ReactNode;
+	/** Nested rows, built from ResourceChildRow; rendered only while expanded. */
+	renderChildren: (item: T) => ReactNode;
 	label: (item: T) => string;
 };
+
+type ChildLayout = {
+	columns: { id: string; isRowHeader?: boolean; className?: string }[];
+	selectable: boolean;
+};
+
+const ChildLayoutContext = createContext<ChildLayout | null>(null);
+
+const useChildLayout = () => {
+	const layout = useContext(ChildLayoutContext);
+	if (!layout) {
+		throw new Error("Child rows must be rendered inside a ResourceTable.");
+	}
+	return layout;
+};
+
+/**
+ * A nested row that lines up with its parent's columns. Cells are keyed by
+ * column id; columns without a cell render empty.
+ */
+export const ResourceChildRow = ({
+	cells,
+	isLast,
+}: {
+	cells: Partial<Record<string, ReactNode>>;
+	isLast: boolean;
+}) => {
+	const { columns, selectable } = useChildLayout();
+	return (
+		<tr className="border-b bg-muted/15 last:border-0 hover:bg-muted/40">
+			{selectable && <td />}
+			{columns.map((column) =>
+				column.isRowHeader ? (
+					<th
+						key={column.id}
+						scope="row"
+						className={cn(
+							"relative py-2 pr-3 pl-9 text-left font-normal",
+							column.className,
+						)}
+					>
+						<TreeLine isLast={isLast} />
+						{cells[column.id]}
+					</th>
+				) : (
+					<td
+						key={column.id}
+						className={cn("px-3 py-2 align-middle", column.className)}
+					>
+						{cells[column.id]}
+					</td>
+				),
+			)}
+		</tr>
+	);
+};
+
+/** A nested full-width row for loading, empty and error states. */
+export const ResourceChildMessage = ({ children }: { children: ReactNode }) => {
+	const { columns, selectable } = useChildLayout();
+	return (
+		<tr className="border-b bg-muted/15 last:border-0">
+			{selectable && <td />}
+			<td colSpan={columns.length} className="relative py-2 pr-3 pl-9">
+				<TreeLine isLast />
+				{children}
+			</td>
+		</tr>
+	);
+};
+
+// Lines up under the expand chevron of the parent row.
+const TreeLine = ({ isLast }: { isLast: boolean }) => (
+	<span aria-hidden>
+		<span
+			className={cn(
+				"absolute top-0 left-4 border-l",
+				isLast ? "h-1/2" : "bottom-0",
+			)}
+		/>
+		<span className="absolute top-1/2 left-4 w-3 border-t" />
+	</span>
+);
 
 type Props<T> = {
 	/** Keys the saved page size and column choices for this table. */
@@ -107,7 +197,6 @@ export function ResourceTable<T>({
 	);
 	const [pageIndex, setPageIndex] = useState(0);
 	const [expandedIds, setExpandedIds] = useState<string[]>([]);
-	const detailId = useId();
 	const toggleExpanded = (id: string) =>
 		setExpandedIds((ids) =>
 			ids.includes(id) ? ids.filter((e) => e !== id) : [...ids, id],
@@ -161,6 +250,17 @@ export function ResourceTable<T>({
 	});
 
 	const visibleColumns = table.getVisibleLeafColumns();
+	const childLayout: ChildLayout = {
+		selectable,
+		columns: visibleColumns.map((column) => {
+			const def = columns.find((c) => c.id === column.id);
+			return {
+				id: column.id,
+				isRowHeader: def?.isRowHeader,
+				className: def?.className,
+			};
+		}),
+	};
 	const colSpan = visibleColumns.length + (selectable ? 1 : 0);
 	const rows = table.getRowModel().rows;
 
@@ -318,136 +418,126 @@ export function ResourceTable<T>({
 							})}
 						</tr>
 					</thead>
-					<tbody>
-						{loading &&
-							Array.from({ length: 5 }, (_, i) => (
-								<tr key={i} className="border-b last:border-0">
-									<td colSpan={colSpan} className="px-3 py-2.5">
-										<Skeleton className="h-4 w-full max-w-md" />
+					<ChildLayoutContext.Provider value={childLayout}>
+						<tbody>
+							{loading &&
+								Array.from({ length: 5 }, (_, i) => (
+									<tr key={i} className="border-b last:border-0">
+										<td colSpan={colSpan} className="px-3 py-2.5">
+											<Skeleton className="h-4 w-full max-w-md" />
+										</td>
+									</tr>
+								))}
+							{!loading && rows.length === 0 && (
+								<tr>
+									<td colSpan={colSpan} className="px-4 py-12 text-center">
+										{empty}
 									</td>
 								</tr>
-							))}
-						{!loading && rows.length === 0 && (
-							<tr>
-								<td colSpan={colSpan} className="px-4 py-12 text-center">
-									{empty}
-								</td>
-							</tr>
-						)}
-						{!loading &&
-							rows.map((row) => {
-								const isSelected = isRowSelected(row.id);
-								const canExpand = !!expandable?.canExpand(row.original);
-								const isExpanded = canExpand && expandedIds.includes(row.id);
-								const detailRowId = `${detailId}-${row.id}`;
-								return (
-									<Fragment key={row.id}>
-										<tr
-											aria-selected={selectable ? isSelected : undefined}
-											onClick={(e) => {
-												if (selectable && !isInteractive(e.target)) {
-													toggleRow(row.id);
-												}
-											}}
-											className={cn(
-												"border-b last:border-0 hover:bg-muted/40",
-												selectable && "cursor-pointer",
-												isSelected && "bg-accent hover:bg-accent",
-											)}
-										>
-											{selectable && (
-												<td className="px-3">
-													<input
-														type={
-															selection?.mode === "multi" ? "checkbox" : "radio"
-														}
-														name={`${tableId}-selection`}
-														checked={isSelected}
-														onChange={() => toggleRow(row.id)}
-														aria-label="Select row"
-														className="size-4 accent-primary"
-													/>
-												</td>
-											)}
-											{row.getVisibleCells().map((cell) => {
-												const def = columns.find(
-													(c) => c.id === cell.column.id,
-												);
-												const content = flexRender(
-													cell.column.columnDef.cell,
-													cell.getContext(),
-												);
-												return def?.isRowHeader ? (
-													<th
-														key={cell.id}
-														scope="row"
-														className={cn(
-															"px-3 py-2 text-left font-normal",
-															def.className,
-														)}
-													>
-														{expandable ? (
-															<div className="flex items-center gap-1">
-																{canExpand ? (
-																	<Button
-																		variant="ghost"
-																		size="icon-sm"
-																		className="-ml-1.5 size-6 shrink-0"
-																		aria-expanded={isExpanded}
-																		aria-controls={
-																			isExpanded ? detailRowId : undefined
-																		}
-																		aria-label={`${isExpanded ? "Collapse" : "Expand"} ${expandable.label(row.original)}`}
-																		onClick={() => toggleExpanded(row.id)}
-																	>
-																		<ChevronRight
-																			className={cn(
-																				"transition-transform",
-																				isExpanded && "rotate-90",
-																			)}
-																		/>
-																	</Button>
-																) : (
-																	// Keeps names aligned with the expandable rows.
-																	<span
-																		aria-hidden
-																		className="-ml-1.5 size-6 shrink-0"
-																	/>
-																)}
-																{content}
-															</div>
-														) : (
-															content
-														)}
-													</th>
-												) : (
-													<td
-														key={cell.id}
-														className={cn(
-															"px-3 py-2 align-middle",
-															def?.className,
-														)}
-													>
-														{content}
+							)}
+							{!loading &&
+								rows.map((row) => {
+									const isSelected = isRowSelected(row.id);
+									const canExpand = !!expandable?.canExpand(row.original);
+									const isExpanded = canExpand && expandedIds.includes(row.id);
+									return (
+										<Fragment key={row.id}>
+											<tr
+												aria-selected={selectable ? isSelected : undefined}
+												onClick={(e) => {
+													if (selectable && !isInteractive(e.target)) {
+														toggleRow(row.id);
+													}
+												}}
+												className={cn(
+													"border-b last:border-0 hover:bg-muted/40",
+													selectable && "cursor-pointer",
+													isSelected && "bg-accent hover:bg-accent",
+												)}
+											>
+												{selectable && (
+													<td className="px-3">
+														<input
+															type={
+																selection?.mode === "multi"
+																	? "checkbox"
+																	: "radio"
+															}
+															name={`${tableId}-selection`}
+															checked={isSelected}
+															onChange={() => toggleRow(row.id)}
+															aria-label="Select row"
+															className="size-4 accent-primary"
+														/>
 													</td>
-												);
-											})}
-										</tr>
-										{isExpanded && expandable && (
-											<tr id={detailRowId} className="border-b bg-muted/20">
-												{selectable && <td />}
-												<td
-													colSpan={colSpan - (selectable ? 1 : 0)}
-													className="py-2 pr-3 pl-10"
-												>
-													{expandable.render(row.original)}
-												</td>
+												)}
+												{row.getVisibleCells().map((cell) => {
+													const def = columns.find(
+														(c) => c.id === cell.column.id,
+													);
+													const content = flexRender(
+														cell.column.columnDef.cell,
+														cell.getContext(),
+													);
+													return def?.isRowHeader ? (
+														<th
+															key={cell.id}
+															scope="row"
+															className={cn(
+																"px-3 py-2 text-left font-normal",
+																def.className,
+															)}
+														>
+															{expandable ? (
+																<div className="flex items-center gap-1">
+																	{canExpand ? (
+																		<Button
+																			variant="ghost"
+																			size="icon-sm"
+																			className="-ml-1.5 size-6 shrink-0"
+																			aria-expanded={isExpanded}
+																			aria-label={`${isExpanded ? "Collapse" : "Expand"} ${expandable.label(row.original)}`}
+																			onClick={() => toggleExpanded(row.id)}
+																		>
+																			<ChevronRight
+																				className={cn(
+																					"transition-transform",
+																					isExpanded && "rotate-90",
+																				)}
+																			/>
+																		</Button>
+																	) : (
+																		// Keeps names aligned with the expandable rows.
+																		<span
+																			aria-hidden
+																			className="-ml-1.5 size-6 shrink-0"
+																		/>
+																	)}
+																	{content}
+																</div>
+															) : (
+																content
+															)}
+														</th>
+													) : (
+														<td
+															key={cell.id}
+															className={cn(
+																"px-3 py-2 align-middle",
+																def?.className,
+															)}
+														>
+															{content}
+														</td>
+													);
+												})}
 											</tr>
-										)}
-									</Fragment>
-								);
-							})}
-					</tbody>
+											{isExpanded && expandable?.renderChildren(row.original)}
+										</Fragment>
+									);
+								})}
+						</tbody>
+					</ChildLayoutContext.Provider>
 				</table>
 			</div>
 		</div>

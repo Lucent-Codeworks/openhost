@@ -30,7 +30,11 @@ import { PageHeader } from "../page-header";
 import { type ResourceColumn, ResourceTable } from "../resource-table";
 import { serviceLink } from "../service-link";
 import { StatusIndicator, type StatusType } from "../status-indicator";
-import { ComposeContainers } from "./compose-containers";
+import {
+	ComposeChildRows,
+	ComposeRuntime,
+	useComposeHealth,
+} from "./compose-containers";
 
 const ROUTE = "/dashboard/project/$projectId/environment/$environmentId/";
 
@@ -54,6 +58,7 @@ const typeLabel = (type: EnvironmentService["type"]) =>
 const serviceColumns = (
 	projectId: string,
 	environmentId: string,
+	health: ReturnType<typeof useComposeHealth>,
 ): ResourceColumn<EnvironmentService>[] => [
 	{
 		id: "name",
@@ -90,6 +95,20 @@ const serviceColumns = (
 				<StatusIndicator type={status.type}>{status.label}</StatusIndicator>
 			);
 		},
+	},
+	{
+		id: "runtime",
+		header: "Runtime",
+		sortValue: (s) => {
+			const entry = health.get(s);
+			return entry && entry.total > 0 ? entry.running / entry.total : undefined;
+		},
+		cell: (s) =>
+			s.compose ? (
+				<ComposeRuntime health={health.get(s)} loading={health.isPending} />
+			) : (
+				<span className="text-muted-foreground">-</span>
+			),
 	},
 	{
 		id: "server",
@@ -152,6 +171,7 @@ export const ConsoleEnvironment = () => {
 		refetch,
 	} = api.environment.one.useQuery({ environmentId });
 	const { data: permissions } = api.user.getPermissions.useQuery();
+	const utils = api.useUtils();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 
 	const [query, setQuery] = useState(urlQuery);
@@ -256,10 +276,16 @@ export const ConsoleEnvironment = () => {
 		navigate({ search: {}, replace: true });
 	};
 
-	const columns = useMemo(
-		() => serviceColumns(projectId, environmentId),
-		[projectId, environmentId],
-	);
+	const health = useComposeHealth(services);
+	const columns = serviceColumns(projectId, environmentId, health);
+
+	// Container state isn't polled; this button is the one way to bring the
+	// services, their health and any expanded containers up to date.
+	const refreshAll = () => {
+		refetch();
+		utils.docker.getComposeHealth.invalidate();
+		utils.docker.getContainersByAppNameMatch.invalidate();
+	};
 	const canCreate = !!permissions?.service.create;
 
 	return (
@@ -304,7 +330,7 @@ export const ConsoleEnvironment = () => {
 									<Button
 										variant="outline"
 										size="icon-sm"
-										onClick={() => refetch()}
+										onClick={refreshAll}
 										disabled={isFetching}
 										aria-label="Refresh services"
 									>
@@ -318,7 +344,7 @@ export const ConsoleEnvironment = () => {
 										allServices={services}
 										selectedIds={visibleSelectedIds}
 										onClearSelection={() => setSelectedIds([])}
-										onRefetch={() => refetch()}
+										onRefetch={refreshAll}
 										label={
 											visibleSelectedIds.length > 0
 												? `Actions (${visibleSelectedIds.length})`
@@ -348,7 +374,7 @@ export const ConsoleEnvironment = () => {
 						expandable={{
 							canExpand: (s) => !!s.compose,
 							label: (s) => `${s.name} containers`,
-							render: (s) => <ComposeContainers service={s} />,
+							renderChildren: (s) => <ComposeChildRows service={s} />,
 						}}
 						selection={{
 							mode: "multi",
