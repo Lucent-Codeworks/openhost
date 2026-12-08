@@ -1,26 +1,31 @@
-import copy from "copy-to-clipboard";
-import {
-	Check,
-	Copy,
-	Download as DownloadIcon,
-	Loader2,
-	Pause,
-	Play,
-	Search,
-} from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Autosuggest from "@cloudscape-design/components/autosuggest";
+import Button from "@cloudscape-design/components/button";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import Multiselect from "@cloudscape-design/components/multiselect";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Spinner from "@cloudscape-design/components/spinner";
+import TextFilter from "@cloudscape-design/components/text-filter";
+import Toggle from "@cloudscape-design/components/toggle";
 import React, { useEffect, useRef } from "react";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { useSurface } from "~/lib/surface";
-import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { AnalyzeLogs } from "./analyze-logs";
-import { LineCountFilter } from "./line-count-filter";
-import { SinceLogsFilter, type TimeFilter } from "./since-logs-filter";
-import { StatusLogsFilter } from "./status-logs-filter";
 import { getLogType, type LogLine, parseLogs } from "./utils";
 import { VirtualLogList } from "./virtual-log-list";
+
+export type TimeFilter = "all" | "1h" | "6h" | "24h" | "168h" | "720h";
+
+const TIME_RANGES: { label: string; value: TimeFilter }[] = [
+	{ label: "All time", value: "all" },
+	{ label: "Last hour", value: "1h" },
+	{ label: "Last 6 hours", value: "6h" },
+	{ label: "Last 24 hours", value: "24h" },
+	{ label: "Last 7 days", value: "168h" },
+	{ label: "Last 30 days", value: "720h" },
+];
+
+const LINE_COUNTS = [100, 300, 500, 1000, 5000];
 
 interface Props {
 	containerId: string;
@@ -63,7 +68,6 @@ export const DockerLogsId: React.FC<Props> = ({
 	runType,
 	serviceId,
 }) => {
-	const isConsole = useSurface() === "console";
 	const hasContainer =
 		!!containerId && containerId !== PLACEHOLDER_CONTAINER_ID;
 
@@ -88,11 +92,7 @@ export const DockerLogsId: React.FC<Props> = ({
 	const [messageBuffer, setMessageBuffer] = React.useState<string[]>([]);
 	const isPausedRef = useRef(false);
 	const [isLoading, setIsLoading] = React.useState(false);
-	const [copied, setCopied] = React.useState(false);
-
-	const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-		setSearch(e.target.value || "");
-	};
+	const [linesText, setLinesText] = React.useState("100");
 
 	const handleLines = (lines: number) => {
 		setRawLogs("");
@@ -249,28 +249,13 @@ export const DockerLogsId: React.FC<Props> = ({
 		URL.revokeObjectURL(url);
 	};
 
-	const handleCopy = async () => {
-		const logContent = filteredLogs
-			.map(
-				({
-					timestamp,
-					message,
-				}: {
-					timestamp: Date | null;
-					message: string;
-				}) =>
-					showTimestamp
-						? `${timestamp?.toISOString() || "No timestamp"} ${message}`
-						: message,
-			)
-			.join("\n");
-
-		const success = copy(logContent);
-		if (success) {
-			setCopied(true);
-			setTimeout(() => setCopied(false), 2000);
-		}
-	};
+	const copyText = filteredLogs
+		.map(({ timestamp, message }) =>
+			showTimestamp
+				? `${timestamp?.toISOString() || "No timestamp"} ${message}`
+				: message,
+		)
+		.join("\n");
 
 	const handleFilter = (logs: LogLine[]) => {
 		return logs.filter((log) => {
@@ -301,187 +286,130 @@ export const DockerLogsId: React.FC<Props> = ({
 		setFilteredLogs(filtered);
 	}, [rawLogs, search, lines, since, typeFilter]);
 
-	const filters = (
-		<>
-			<LineCountFilter value={lines} onValueChange={handleLines} />
-			<SinceLogsFilter
-				value={since}
-				onValueChange={handleSince}
-				showTimestamp={showTimestamp}
-				onTimestampChange={setShowTimestamp}
-			/>
-			<StatusLogsFilter
-				value={typeFilter}
-				setValue={setTypeFilter}
-				title="Log type"
-				options={priorities}
-			/>
-		</>
-	);
+	const applyLines = (text: string) => {
+		const next = Number.parseInt(text.replace(/[^0-9]/g, ""), 10);
+		if (Number.isNaN(next) || next <= 0) {
+			setLinesText(String(lines));
+			return;
+		}
+		setLinesText(String(next));
+		if (next !== lines) handleLines(next);
+	};
 
-	const consoleToolbar = (
-		<div className="flex flex-wrap items-center gap-2">
-			<div className="relative min-w-48 flex-1">
-				<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-				<Input
-					type="search"
-					placeholder="Search logs"
-					aria-label="Search logs"
-					value={search}
-					onChange={handleSearch}
-					className="h-8 pl-8 text-sm"
-				/>
-			</div>
-			{filters}
-			<div className="flex items-center gap-1">
-				<Button
-					variant="outline"
-					size="icon-sm"
-					className="size-8"
-					onClick={handlePauseResume}
-					title={isPaused ? "Resume logs" : "Pause logs"}
-					aria-label={isPaused ? "Resume logs" : "Pause logs"}
-				>
-					{isPaused ? <Play /> : <Pause />}
-				</Button>
-				<Button
-					variant="outline"
-					size="icon-sm"
-					className="size-8"
-					onClick={handleCopy}
-					disabled={filteredLogs.length === 0}
-					title="Copy logs to clipboard"
-					aria-label="Copy logs to clipboard"
-				>
-					{copied ? <Check /> : <Copy />}
-				</Button>
-				<Button
-					variant="outline"
-					size="icon-sm"
-					className="size-8"
-					onClick={handleDownload}
-					disabled={filteredLogs.length === 0 || !data?.Name}
-					title="Download logs as text file"
-					aria-label="Download logs as text file"
-				>
-					<DownloadIcon />
-				</Button>
-				<AnalyzeLogs logs={filteredLogs} context="runtime" />
-			</div>
-		</div>
-	);
+	const typeOptions = priorities.map((p) => ({
+		value: p.value,
+		label: p.label,
+	}));
 
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="rounded-lg">
-				<div className={isConsole ? "space-y-3" : "space-y-4"}>
-					{isConsole ? (
-						consoleToolbar
-					) : (
-						<div className="flex flex-wrap justify-between items-start sm:items-center gap-4">
-							<div className="flex flex-wrap gap-4">
-								{filters}
-
-								<Input
-									type="search"
-									placeholder="Search logs..."
-									value={search}
-									onChange={handleSearch}
-									className="inline-flex h-9 text-sm placeholder-gray-400 w-full sm:w-auto"
-								/>
-							</div>
-							<div className="flex flex-wrap gap-2">
-								<Button
-									variant="outline"
-									size="sm"
-									className="h-9 flex-1 sm:flex-initial sm:w-auto"
-									onClick={handlePauseResume}
-									title={isPaused ? "Resume logs" : "Pause logs"}
-								>
-									{isPaused ? (
-										<Play className="size-4" />
-									) : (
-										<Pause className="size-4" />
-									)}
-									<span className="hidden lg:ml-2 lg:inline">
-										{isPaused ? "Resume" : "Pause"}
-									</span>
-								</Button>
-								<Button
-									variant="outline"
-									size="sm"
-									className="h-9 flex-1 sm:flex-initial sm:w-auto"
-									onClick={handleCopy}
-									disabled={filteredLogs.length === 0}
-									title="Copy logs to clipboard"
-								>
-									{copied ? (
-										<Check className="size-4" />
-									) : (
-										<Copy className="size-4" />
-									)}
-									<span className="hidden lg:ml-2 lg:inline">
-										{copied ? "Copied" : "Copy"}
-									</span>
-								</Button>
-								<Button
-									variant="outline"
-									size="sm"
-									className="h-9 flex-1 sm:flex-initial sm:w-auto"
-									onClick={handleDownload}
-									disabled={filteredLogs.length === 0 || !data?.Name}
-									title="Download logs as text file"
-								>
-									<DownloadIcon className="size-4" />
-									<span className="hidden lg:ml-2 lg:inline">
-										Download logs
-									</span>
-								</Button>
-								<AnalyzeLogs logs={filteredLogs} context="runtime" />
-							</div>
-						</div>
-					)}
-					{isPaused && (
-						<AlertBlock type="warning" className="items-center">
-							<div className="flex items-center gap-2">
-								<Pause className="size-4" />
-								<span>
-									Logs paused
-									{messageBuffer.length > 0 && (
-										<span className="ml-1 font-medium">
-											({messageBuffer.length} messages buffered)
-										</span>
-									)}
-								</span>
-							</div>
-						</AlertBlock>
-					)}
-					<VirtualLogList
-						logs={filteredLogs}
-						searchTerm={search}
-						noTimestamp={!showTimestamp}
-						className={cn(
-							"h-[50vh] sm:h-[720px] bg-[#fafafa] dark:bg-[#050506]",
-							isConsole && "rounded-md px-0 py-2",
-						)}
-					>
-						{isLoading ? (
-							<div className="flex justify-center items-center h-full text-muted-foreground">
-								<Loader2 className="h-6 w-6 animate-spin" />
-							</div>
-						) : hasContainer ? (
-							<div className="flex justify-center items-center h-full text-muted-foreground">
-								No logs found
-							</div>
-						) : (
-							<div className="flex justify-center items-center h-full text-center text-sm text-muted-foreground px-8">
-								Select a container above to view its logs. If none are listed,
-								make sure the service is deployed and running.
-							</div>
-						)}
-					</VirtualLogList>
+		<SpaceBetween size="s">
+			<div className="flex flex-wrap items-center gap-2">
+				<div className="min-w-48 flex-1">
+					<TextFilter
+						filteringText={search}
+						onChange={({ detail }) => setSearch(detail.filteringText)}
+						filteringPlaceholder="Search logs"
+						filteringAriaLabel="Search logs"
+					/>
 				</div>
+				<div className="w-36">
+					<Autosuggest
+						value={linesText}
+						onChange={({ detail }) => setLinesText(detail.value)}
+						onSelect={({ detail }) => applyLines(detail.value)}
+						onBlur={() => applyLines(linesText)}
+						options={LINE_COUNTS.map((n) => ({
+							value: String(n),
+							label: `${n} lines`,
+						}))}
+						enteredTextLabel={(value) => `Use ${value} lines`}
+						ariaLabel="Number of lines"
+						placeholder="Lines"
+					/>
+				</div>
+				<div className="w-40">
+					<Select
+						selectedOption={
+							TIME_RANGES.find((r) => r.value === since) ?? TIME_RANGES[0]!
+						}
+						onChange={({ detail }) =>
+							handleSince(detail.selectedOption.value as TimeFilter)
+						}
+						options={TIME_RANGES}
+						ariaLabel="Time range"
+					/>
+				</div>
+				<div className="w-44">
+					<Multiselect
+						selectedOptions={typeOptions.filter((o) =>
+							typeFilter.includes(o.value),
+						)}
+						onChange={({ detail }) =>
+							setTypeFilter(detail.selectedOptions.map((o) => o.value ?? ""))
+						}
+						options={typeOptions}
+						placeholder="All log types"
+						hideTokens
+						ariaLabel="Log types"
+					/>
+				</div>
+				<Toggle
+					checked={showTimestamp}
+					onChange={({ detail }) => setShowTimestamp(detail.checked)}
+				>
+					Timestamps
+				</Toggle>
+				<SpaceBetween direction="horizontal" size="xs">
+					<Button
+						iconName={isPaused ? "caret-right-filled" : "pause"}
+						onClick={handlePauseResume}
+						ariaLabel={isPaused ? "Resume logs" : "Pause logs"}
+					>
+						{isPaused ? "Resume" : "Pause"}
+					</Button>
+					<CopyToClipboard
+						variant="icon"
+						textToCopy={copyText}
+						copySuccessText="Copied the logs"
+						copyErrorText="Couldn't copy the logs"
+						disabled={filteredLogs.length === 0}
+					/>
+					<Button
+						iconName="download"
+						variant="icon"
+						ariaLabel="Download logs"
+						onClick={handleDownload}
+						disabled={filteredLogs.length === 0 || !data?.Name}
+					/>
+					<AnalyzeLogs logs={filteredLogs} context="runtime" />
+				</SpaceBetween>
 			</div>
-		</div>
+			{isPaused && (
+				<Alert type="info">
+					Logs are paused
+					{messageBuffer.length > 0 &&
+						`, ${messageBuffer.length} messages buffered`}
+					.
+				</Alert>
+			)}
+			<VirtualLogList
+				logs={filteredLogs}
+				searchTerm={search}
+				noTimestamp={!showTimestamp}
+				className="h-[50vh] rounded-md bg-[#fafafa] px-0 py-2 sm:h-[720px] dark:bg-[#050506]"
+			>
+				{isLoading ? (
+					<div className="flex h-full items-center justify-center">
+						<Spinner size="large" />
+					</div>
+				) : (
+					<div className="flex h-full items-center justify-center px-8 text-center text-sm text-muted-foreground">
+						{hasContainer
+							? "No logs found."
+							: "Choose a container above to view its logs. If none are listed, make sure the service is deployed and running."}
+					</div>
+				)}
+			</VirtualLogList>
+		</SpaceBetween>
 	);
 };
