@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
 
 const HEALTH_CHECK_URL = "/api/health";
 
@@ -16,7 +16,7 @@ export interface UseHealthCheckAfterMutationOptions {
 	 */
 	pollInterval?: number;
 	/**
-	 * Message shown in toast when the operation completes successfully.
+	 * Message shown when the operation completes successfully.
 	 */
 	successMessage: string;
 	/**
@@ -52,7 +52,7 @@ export const useHealthCheckAfterMutation = ({
 		const isHealthy = await checkHealth();
 
 		if (isHealthy) {
-			toast.success(successMessage);
+			notify("success", { header: successMessage });
 
 			if (reloadOnSuccess) {
 				setTimeout(() => {

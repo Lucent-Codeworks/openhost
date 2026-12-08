@@ -14,7 +14,6 @@ import { Analytics } from "~/components/shared/analytics";
 import { ErrorPage } from "~/components/shared/error-page";
 import { SensitiveActionDialog } from "~/components/shared/sensitive-action-dialog";
 import { Toaster } from "~/components/ui/sonner";
-import { TooltipProvider } from "~/components/ui/tooltip";
 import { fetchDocumentProps } from "~/lib/api-fetch";
 import type { DocumentProps } from "~/lib/endpoints";
 import type { RouterContext } from "~/router";
@@ -38,22 +37,20 @@ const CloudscapeSetup = () => {
 
 const Providers = ({ children }: { children: ReactNode }) => {
 	return (
-		<TooltipProvider>
-			<ThemeProvider
-				attribute="class"
-				defaultTheme="system"
-				enableSystem
-				disableTransitionOnChange
-			>
-				<CloudscapeSetup />
-				<NavigationProgress />
-				<Analytics />
-				<Toaster richColors />
-				<SearchCommand />
-				<SensitiveActionDialog />
-				{children}
-			</ThemeProvider>
-		</TooltipProvider>
+		<ThemeProvider
+			attribute="class"
+			defaultTheme="system"
+			enableSystem
+			disableTransitionOnChange
+		>
+			<CloudscapeSetup />
+			<NavigationProgress />
+			<Analytics />
+			<Toaster richColors />
+			<SearchCommand />
+			<SensitiveActionDialog />
+			{children}
+		</ThemeProvider>
 	);
 };
 
