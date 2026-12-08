@@ -9,14 +9,15 @@ import TopNavigation, {
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { openSearchCommand } from "~/components/dashboard/search-command";
 import { resetPostHog } from "~/components/shared/analytics";
 import { authClient } from "~/lib/auth-client";
 import { setUiMode } from "~/lib/ui-mode";
 import { api } from "~/utils/api";
-import { groupNavItems, useConsoleMenu } from "./console-menu";
+import { useConsoleMenu } from "./console-menu";
 import { notify } from "./notify";
+import { ServicesPanel } from "./services-menu";
 import { useFollow } from "./use-follow";
 
 const useShortcutLabel = () => {
@@ -84,9 +85,11 @@ export const TopBar = () => {
 	const { data: user } = api.user.get.useQuery();
 	const { data: activeOrganization } = api.organization.active.useQuery();
 	const { data: organizations } = api.organization.all.useQuery();
-	const { home, settings, help } = useConsoleMenu();
+	const { help } = useConsoleMenu();
 	const { invitations, ownershipTransfer, accept } = useInvitations();
 	const [pending, setPending] = useState<Invitation | null>(null);
+	const [servicesOpen, setServicesOpen] = useState(false);
+	const closeServices = useCallback(() => setServicesOpen(false), []);
 	const [accepting, setAccepting] = useState(false);
 
 	const pendingCount = invitations.length + (ownershipTransfer ? 1 : 0);
@@ -99,20 +102,11 @@ export const TopBar = () => {
 
 	const utilities: TopNavigationProps.Utility[] = [
 		{
-			type: "menu-dropdown",
+			type: "button",
 			iconName: "grid-view",
 			text: "Services",
 			title: "Services",
-			onItemFollow,
-			items: groupNavItems([...home, ...settings]).map((group) => ({
-				id: group.title,
-				text: group.title,
-				items: group.items.map((item) => ({
-					id: item.url,
-					text: item.title,
-					href: item.url,
-				})),
-			})),
+			onClick: () => setServicesOpen((open) => !open),
 		},
 		{
 			type: "menu-dropdown",
@@ -249,6 +243,7 @@ export const TopBar = () => {
 					overflowMenuDismissIconAriaLabel: "Close menu",
 				}}
 			/>
+			<ServicesPanel open={servicesOpen} onClose={closeServices} />
 			<Modal
 				visible={!!pending}
 				onDismiss={() => setPending(null)}
