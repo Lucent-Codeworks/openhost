@@ -1,29 +1,21 @@
-import {
-	Link,
-	useNavigate,
-	useParams,
-	useSearch,
-} from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { ShowDeployments } from "~/components/dashboard/application/deployments/show-deployments";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
-import { Skeleton } from "~/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { ShowPatches } from "~/components/dashboard/application/patches/show-patches";
+import { ShowSchedules } from "~/components/dashboard/application/schedules/show-schedules";
+import { ShowVolumeBackups } from "~/components/dashboard/application/volume-backups/show-volume-backups";
+import { ServiceMonitoring } from "~/components/dashboard/monitoring/service-monitoring";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
 import { api } from "~/utils/api";
-import { Container } from "../container";
-import { PageHeader } from "../page-header";
-import { StatusIndicator } from "../status-indicator";
+import { ServicePage, ServicePageLoading } from "../service-page";
 import { AdvancedPanel } from "./advanced-panel";
 import { ApplicationActions } from "./application-actions";
 import { ApplicationDetails } from "./application-details";
 import { ApplicationConfiguration } from "./configuration";
-import { DeploymentsPanel } from "./deployments-panel";
 import { DomainsPanel } from "./domains-panel";
 import { EnvironmentPanel } from "./environment-panel";
 import { LogsPanel } from "./logs-panel";
-import { MonitoringPanel } from "./monitoring-panel";
-import { PatchesPanel } from "./patches-panel";
 import { PreviewDeploymentsPanel } from "./preview-deployments-panel";
-import { SchedulesPanel, VolumeBackupsPanel } from "./scheduled-jobs";
 
 const ROUTE =
 	"/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId";
@@ -46,10 +38,8 @@ export const ConsoleApplication = () => {
 	if (!application) {
 		return (
 			<>
-				<div className="flex flex-col gap-4">
-					<Skeleton className="h-10 w-72" />
-					<Skeleton className="h-36 w-full" />
-				</div>
+				<UseKeyboardNav forPage="application" />
+				<ServicePageLoading />
 			</>
 		);
 	}
@@ -63,171 +53,144 @@ export const ConsoleApplication = () => {
 		search: { tab: target },
 	});
 
-	const tabs = [
-		{ id: "general", label: "Configuration", show: true },
-		{
-			id: "environment",
-			label: "Environment",
-			show: !!permissions?.envVars.read,
-		},
-		{ id: "domains", label: "Domains", show: !!permissions?.domain.read },
-		{
-			id: "deployments",
-			label: "Deployments",
-			show: !!permissions?.deployment.read,
-		},
-		{
-			id: "preview-deployments",
-			label: "Preview deployments",
-			show: !!permissions?.deployment.read,
-		},
-		{ id: "logs", label: "Logs", show: !!permissions?.logs.read },
-		{ id: "monitoring", label: "Monitoring", show: showMonitoring },
-		{ id: "schedules", label: "Schedules", show: !!permissions?.schedule.read },
-		{
-			id: "volume-backups",
-			label: "Volume backups",
-			show: !!permissions?.volumeBackup.read,
-		},
-		{
-			id: "patches",
-			label: "Patches",
-			show: application.sourceType !== "docker",
-		},
-		{ id: "advanced", label: "Advanced", show: !!permissions?.service.create },
-	].filter((t) => t.show);
-
 	return (
-		<div className="pb-10">
+		<>
 			<UseKeyboardNav forPage="application" />
-			<div className="flex w-full flex-col gap-4">
-				<PageHeader
-					title={
-						<span className="inline-flex min-w-0 items-center gap-3">
-							<ShowIconSettings
-								serviceId={applicationId}
-								serviceType="application"
-								icon={application.icon}
-							/>
-							<span className="truncate">{application.name}</span>
-						</span>
-					}
-					description={application.description || undefined}
-					actions={
-						<ApplicationActions
-							application={application}
-							disabled={serverInactive}
+			<ServicePage
+				title={
+					<span className="inline-flex min-w-0 items-center gap-2">
+						<ShowIconSettings
+							serviceId={applicationId}
+							serviceType="application"
+							icon={application.icon}
 						/>
-					}
-				/>
-
-				{serverInactive && (
-					<Container>
-						<StatusIndicator type="warning">
-							{application.server?.name} is inactive
-						</StatusIndicator>
-						<p className="mt-1 text-sm text-muted-foreground">
-							This application can't be deployed or managed until its server is
-							active again.{" "}
-							<Link
-								to="/dashboard/settings/servers"
-								className="text-primary hover:underline"
-							>
-								Go to servers
-							</Link>
-						</p>
-					</Container>
-				)}
-
-				<ApplicationDetails
-					application={application}
-					hostIp={hostIp ?? undefined}
-					tabLink={tabLink}
-				/>
-
-				{!serverInactive && (
-					<Tabs
-						value={tab}
-						onValueChange={(next) => navigate({ search: { tab: next } })}
-						className="w-full"
-					>
-						<div className="overflow-x-auto border-b">
-							<TabsList variant="line" className="h-auto">
-								{tabs.map((t) => (
-									<TabsTrigger key={t.id} value={t.id}>
-										{t.label}
-									</TabsTrigger>
-								))}
-							</TabsList>
-						</div>
-
-						<TabsContent value="general" className="pt-4">
+						{application.name}
+					</span>
+				}
+				description={application.description}
+				actions={
+					<ApplicationActions
+						application={application}
+						disabled={serverInactive}
+					/>
+				}
+				inactiveServer={serverInactive ? application.server?.name : null}
+				details={
+					<ApplicationDetails
+						application={application}
+						hostIp={hostIp ?? undefined}
+						tabLink={tabLink}
+					/>
+				}
+				activeTabId={tab}
+				onTabChange={(next) => navigate({ search: { tab: next } })}
+				tabs={[
+					{
+						id: "general",
+						label: "Configuration",
+						content: (
 							<ApplicationConfiguration
 								application={application}
 								canEdit={!!permissions?.service.create}
 							/>
-						</TabsContent>
-						{permissions?.envVars.read && (
-							<TabsContent value="environment" className="pt-4">
-								<EnvironmentPanel
-									application={application}
-									canEdit={!!permissions?.envVars.write}
-								/>
-							</TabsContent>
-						)}
-						{permissions?.domain.read && (
-							<TabsContent value="domains" className="pt-4">
-								<DomainsPanel applicationId={applicationId} />
-							</TabsContent>
-						)}
-						{permissions?.deployment.read && (
-							<>
-								<TabsContent value="deployments" className="pt-4">
-									<DeploymentsPanel application={application} />
-								</TabsContent>
-								<TabsContent value="preview-deployments" className="pt-4">
-									<PreviewDeploymentsPanel application={application} />
-								</TabsContent>
-							</>
-						)}
-						{permissions?.logs.read && (
-							<TabsContent value="logs" className="pt-4">
-								<LogsPanel
-									appName={application.appName}
-									serverId={application.serverId}
-									serviceId={applicationId}
-								/>
-							</TabsContent>
-						)}
-						{showMonitoring && (
-							<TabsContent value="monitoring" className="pt-4">
-								<MonitoringPanel application={application} />
-							</TabsContent>
-						)}
-						{permissions?.schedule.read && (
-							<TabsContent value="schedules" className="pt-4">
-								<SchedulesPanel applicationId={applicationId} />
-							</TabsContent>
-						)}
-						{permissions?.volumeBackup.read && (
-							<TabsContent value="volume-backups" className="pt-4">
-								<VolumeBackupsPanel
-									applicationId={applicationId}
-									serverId={application.serverId}
-								/>
-							</TabsContent>
-						)}
-						<TabsContent value="patches" className="pt-4">
-							<PatchesPanel applicationId={applicationId} />
-						</TabsContent>
-						{permissions?.service.create && (
-							<TabsContent value="advanced" className="pt-4">
-								<AdvancedPanel application={application} />
-							</TabsContent>
-						)}
-					</Tabs>
-				)}
-			</div>
-		</div>
+						),
+					},
+					{
+						id: "environment",
+						label: "Environment",
+						show: !!permissions?.envVars.read,
+						content: (
+							<EnvironmentPanel
+								application={application}
+								canEdit={!!permissions?.envVars.write}
+							/>
+						),
+					},
+					{
+						id: "domains",
+						label: "Domains",
+						show: !!permissions?.domain.read,
+						content: <DomainsPanel applicationId={applicationId} />,
+					},
+					{
+						id: "deployments",
+						label: "Deployments",
+						show: !!permissions?.deployment.read,
+						content: (
+							<ShowDeployments
+								id={applicationId}
+								type="application"
+								serverId={application.serverId ?? undefined}
+								refreshToken={application.refreshToken ?? ""}
+							/>
+						),
+					},
+					{
+						id: "preview-deployments",
+						label: "Preview deployments",
+						show: !!permissions?.deployment.read,
+						content: <PreviewDeploymentsPanel application={application} />,
+					},
+					{
+						id: "logs",
+						label: "Logs",
+						show: !!permissions?.logs.read,
+						content: (
+							<LogsPanel
+								appName={application.appName}
+								serverId={application.serverId}
+								serviceId={applicationId}
+							/>
+						),
+					},
+					{
+						id: "monitoring",
+						label: "Monitoring",
+						show: showMonitoring,
+						content: (
+							<ServiceMonitoring
+								appName={application.appName}
+								serviceId={applicationId}
+								server={
+									application.serverId && isCloud ? application.server : null
+								}
+							/>
+						),
+					},
+					{
+						id: "schedules",
+						label: "Schedules",
+						show: !!permissions?.schedule.read,
+						content: (
+							<ShowSchedules id={applicationId} scheduleType="application" />
+						),
+					},
+					{
+						id: "volume-backups",
+						label: "Volume backups",
+						show: !!permissions?.volumeBackup.read,
+						content: (
+							<ShowVolumeBackups
+								id={applicationId}
+								type="application"
+								serverId={application.serverId ?? undefined}
+							/>
+						),
+					},
+					{
+						id: "patches",
+						label: "Patches",
+						show: application.sourceType !== "docker",
+						content: <ShowPatches id={applicationId} type="application" />,
+					},
+					{
+						id: "advanced",
+						label: "Advanced",
+						show: !!permissions?.service.create,
+						content: <AdvancedPanel application={application} />,
+					},
+				]}
+			/>
+		</>
 	);
 };

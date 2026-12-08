@@ -1,12 +1,14 @@
-import { RotateCw } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import SegmentedControl from "@cloudscape-design/components/segmented-control";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { resolveContainerSelection } from "~/components/dashboard/docker/logs/utils";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
-import { Container, ContainerHeader } from "../container";
-import { SearchSelect } from "../search-select";
 import { StatusIndicator, type StatusType } from "../status-indicator";
 
 const DockerLogs = lazy(() =>
@@ -111,106 +113,86 @@ export const LogsPanel = ({
 
 	const selected = choices?.find((c) => c.containerId === containerId);
 
+	const options = (choices ?? []).map((c) => ({
+		value: c.containerId,
+		label: c.name,
+		description: c.detail,
+		tags: [c.node, shortId(c.containerId)].filter((t): t is string => !!t),
+	}));
+
 	return (
 		<Container
 			header={
-				<ContainerHeader
-					title="Logs"
+				<Header
+					variant="h2"
 					description="Output from the application's containers, streamed live."
 					actions={
-						<>
-							<fieldset className="inline-flex rounded-md border p-0.5">
-								<legend className="sr-only">Read logs from</legend>
-								{SOURCES.map((option) => (
-									<Button
-										key={option.id}
-										variant="ghost"
-										size="sm"
-										aria-pressed={source === option.id}
-										title={option.description}
-										onClick={() => {
-											setContainerId(undefined);
-											setSource(option.id);
-										}}
-										className={cn(
-											"h-7",
-											source === option.id && "bg-muted font-semibold",
-										)}
-									>
-										{option.label}
-									</Button>
-								))}
-							</fieldset>
+						<SpaceBetween direction="horizontal" size="xs">
+							<SegmentedControl
+								label="Read logs from"
+								selectedId={source}
+								onChange={({ detail }) => {
+									setContainerId(undefined);
+									setSource(detail.selectedId as Source);
+								}}
+								options={SOURCES.map((option) => ({
+									id: option.id,
+									text: option.label,
+									iconAlt: option.description,
+								}))}
+							/>
 							<Button
-								variant="outline"
-								size="icon-sm"
+								iconName="refresh"
+								ariaLabel="Refresh the container list"
+								loading={query.isFetching}
 								onClick={() => void query.refetch()}
-								disabled={query.isFetching}
-								aria-label="Refresh the container list"
-							>
-								<RotateCw
-									className={query.isFetching ? "animate-spin" : undefined}
-								/>
-							</Button>
-						</>
+							/>
+						</SpaceBetween>
 					}
-				/>
+				>
+					Logs
+				</Header>
 			}
 		>
-			<div className="flex flex-col gap-4">
-				<div className="flex max-w-xl flex-col gap-1.5">
-					<label htmlFor="logs-container" className="text-sm font-semibold">
-						{source === "native" ? "Container" : "Task"}
-					</label>
-					<SearchSelect
-						id="logs-container"
-						value={containerId ?? ""}
-						onChange={setContainerId}
-						loading={query.isPending}
-						options={(choices ?? []).map((c) => ({
-							value: c.containerId,
-							label: c.name,
-							hint: [c.state, c.node, shortId(c.containerId)]
-								.filter(Boolean)
-								.join(" · "),
-						}))}
+			<SpaceBetween size="m">
+				<FormField
+					label={source === "native" ? "Container" : "Task"}
+					description={SOURCES.find((o) => o.id === source)?.description}
+					secondaryControl={
+						selected && (
+							<StatusIndicator type={stateStatus(selected.state)}>
+								{selected.state}
+							</StatusIndicator>
+						)
+					}
+				>
+					<Select
+						selectedOption={
+							options.find((o) => o.value === containerId) ?? null
+						}
+						onChange={({ detail }) =>
+							setContainerId(detail.selectedOption.value)
+						}
+						options={options}
+						filteringType="auto"
+						filteringPlaceholder="Find by name"
+						statusType={query.isPending ? "loading" : "finished"}
+						loadingText="Loading containers"
 						placeholder={
 							source === "native" ? "Choose a container" : "Choose a task"
 						}
-						searchPlaceholder="Find by name"
-						emptyText={
+						empty={
 							source === "native"
 								? "No containers. Deploy the application to start one."
 								: "No tasks. The service may not be running in swarm."
 						}
 					/>
-					{selected && (
-						<div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-							<StatusIndicator type={stateStatus(selected.state)}>
-								{selected.state}
-							</StatusIndicator>
-							{selected.detail && (
-								<>
-									<span aria-hidden>·</span>
-									<span>{selected.detail}</span>
-								</>
-							)}
-							<span aria-hidden>·</span>
-							<code className="font-mono">{shortId(selected.containerId)}</code>
-							{selected.node && (
-								<>
-									<span aria-hidden>·</span>
-									<span>{selected.node}</span>
-								</>
-							)}
-						</div>
-					)}
-				</div>
-
+				</FormField>
 				{selected?.error && (
-					<AlertBlock type="error">{selected.error}</AlertBlock>
+					<Alert type="error" header="The task failed">
+						{selected.error}
+					</Alert>
 				)}
-
 				<Suspense>
 					<DockerLogs
 						serverId={serverId || ""}
@@ -219,7 +201,7 @@ export const LogsPanel = ({
 						serviceId={serviceId}
 					/>
 				</Suspense>
-			</div>
+			</SpaceBetween>
 		</Container>
 	);
 };
