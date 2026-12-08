@@ -1,98 +1,71 @@
-import { toast } from "sonner";
-import { ToggleVisibilityInput } from "~/components/shared/toggle-visibility-input";
-import { UpdateDatabasePassword } from "~/components/shared/update-database-password";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
+import {
+	CopyValue,
+	InternalCredentials,
+	PasswordValue,
+	SecretValue,
+} from "~/components/dashboard/database/credentials";
 import { api } from "~/utils/api";
 
 interface Props {
 	mysqlId: string;
 }
+
 export const ShowInternalMysqlCredentials = ({ mysqlId }: Props) => {
 	const { data } = api.mysql.one.useQuery({ mysqlId });
 	const utils = api.useUtils();
 	const { mutateAsync: changePassword } =
 		api.mysql.changePassword.useMutation();
+	const refresh = () => utils.mysql.one.invalidate({ mysqlId });
 	return (
-		<>
-			<div className="flex w-full flex-col gap-5 ">
-				<Card className="bg-background">
-					<CardHeader>
-						<CardTitle className="text-xl">Internal Credentials</CardTitle>
-					</CardHeader>
-					<CardContent className="flex w-full flex-row gap-4">
-						<div className="grid w-full md:grid-cols-2 gap-4 md:gap-8">
-							<div className="flex flex-col gap-2">
-								<Label>User</Label>
-								<Input enableCopyButton disabled value={data?.databaseUser} />
-							</div>
-							<div className="flex flex-col gap-2">
-								<Label>Database Name</Label>
-								<Input enableCopyButton disabled value={data?.databaseName} />
-							</div>
-							<div className="flex flex-col gap-2">
-								<Label>Password</Label>
-								<div className="flex flex-row gap-2 items-center">
-									<ToggleVisibilityInput
-										disabled
-										value={data?.databasePassword}
-									/>
-									<UpdateDatabasePassword
-										onUpdatePassword={async (newPassword) => {
-											await changePassword({
-												mysqlId,
-												password: newPassword,
-												type: "user",
-											});
-											toast.success("Password updated successfully");
-											utils.mysql.one.invalidate({ mysqlId });
-										}}
-									/>
-								</div>
-							</div>
-							<div className="flex flex-col gap-2">
-								<Label>Root Password</Label>
-								<div className="flex flex-row gap-2 items-center">
-									<ToggleVisibilityInput
-										disabled
-										value={data?.databaseRootPassword}
-									/>
-									<UpdateDatabasePassword
-										label="Root Password"
-										onUpdatePassword={async (newPassword) => {
-											await changePassword({
-												mysqlId,
-												password: newPassword,
-												type: "root",
-											});
-											toast.success("Root password updated successfully");
-											utils.mysql.one.invalidate({ mysqlId });
-										}}
-									/>
-								</div>
-							</div>
-							<div className="flex flex-col gap-2">
-								<Label>Internal Port (Container)</Label>
-								<Input disabled value="3306" />
-							</div>
-
-							<div className="flex flex-col gap-2">
-								<Label>Internal Host</Label>
-								<Input enableCopyButton disabled value={data?.appName} />
-							</div>
-
-							<div className="flex flex-col gap-2 md:col-span-2">
-								<Label>Internal Connection URL </Label>
-								<ToggleVisibilityInput
-									disabled
-									value={`mysql://${data?.databaseUser}:${data?.databasePassword}@${data?.appName}:3306/${data?.databaseName}`}
-								/>
-							</div>
-						</div>
-					</CardContent>
-				</Card>
-			</div>
-		</>
+		<InternalCredentials
+			items={[
+				{ label: "User", value: <CopyValue value={data?.databaseUser} /> },
+				{
+					label: "Database name",
+					value: <CopyValue value={data?.databaseName} />,
+				},
+				{
+					label: "Password",
+					value: (
+						<PasswordValue
+							value={data?.databasePassword}
+							onUpdate={(password) =>
+								changePassword({ mysqlId, password, type: "user" }).then(
+									refresh,
+								)
+							}
+						/>
+					),
+				},
+				{
+					label: "Root password",
+					value: (
+						<PasswordValue
+							label="Root password"
+							value={data?.databaseRootPassword}
+							onUpdate={(password) =>
+								changePassword({ mysqlId, password, type: "root" }).then(
+									refresh,
+								)
+							}
+						/>
+					),
+				},
+				{ label: "Internal port (container)", value: "3306" },
+				{ label: "Internal host", value: <CopyValue value={data?.appName} /> },
+				{
+					label: "Internal connection URL",
+					value: (
+						<SecretValue
+							value={
+								data
+									? `mysql://${data?.databaseUser}:${data?.databasePassword}@${data.appName}:3306/${data?.databaseName}`
+									: undefined
+							}
+						/>
+					),
+				},
+			]}
+		/>
 	);
 };
