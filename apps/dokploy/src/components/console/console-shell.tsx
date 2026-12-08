@@ -20,6 +20,7 @@ import {
 	SidebarTrigger,
 } from "~/components/ui/sidebar";
 import { TimeBadge } from "~/components/ui/time-badge";
+import { SurfaceContext } from "~/lib/surface";
 import { api } from "~/utils/api";
 import { NoServerBanner } from "../dashboard/billing/no-server-banner";
 import { TrialBanner } from "../dashboard/billing/trial-banner";
@@ -59,55 +60,57 @@ export const ConsoleShell = ({ children }: { children: ReactNode }) => {
 	}, [pathname]);
 
 	return (
-		<SidebarProvider
-			open={open}
-			onOpenChange={(next) => {
-				setOpen(next);
-				// biome-ignore lint/suspicious/noDocumentCookie: shared with the classic sidebar so both shells remember the same state.
-				document.cookie = `${SIDEBAR_COOKIE_NAME}=${next}; path=/`;
-			}}
-			className="pt-10"
-			style={
-				{
-					"--sidebar-width": "15rem",
-					"--sidebar-width-mobile": "17rem",
-				} as CSSProperties
-			}
-		>
-			<TopBar />
-			<ConsoleNav />
-			<SidebarInset className="min-h-[calc(100svh-(--spacing(10)))]">
-				{isCloud === true && <TrialBanner />}
-				{isCloud === true && <NoServerBanner />}
-				{showHeader && (
-					<header className="flex h-12 shrink-0 items-center justify-between gap-2 px-4">
-						<div className="flex items-center gap-2">
-							<SidebarTrigger className="-ml-1" />
-							<Separator orientation="vertical" className="mr-2 h-4" />
-							<Breadcrumb>
-								<BreadcrumbList>
-									<BreadcrumbItem>
-										<BreadcrumbLink asChild>
-											<Link to={activeItem?.url || "/"}>
-												{activeItem?.title}
-											</Link>
-										</BreadcrumbLink>
-									</BreadcrumbItem>
-								</BreadcrumbList>
-							</Breadcrumb>
-						</div>
-						{!isCloud && <TimeBadge />}
-					</header>
-				)}
-				<div
-					id="main-content"
-					tabIndex={-1}
-					className="flex w-full flex-col p-2 pt-0 outline-none sm:p-4 sm:pt-0"
-				>
-					<Flashbar />
-					{children}
-				</div>
-			</SidebarInset>
-		</SidebarProvider>
+		<SurfaceContext.Provider value="console">
+			<SidebarProvider
+				open={open}
+				onOpenChange={(next) => {
+					setOpen(next);
+					// biome-ignore lint/suspicious/noDocumentCookie: shared with the classic sidebar so both shells remember the same state.
+					document.cookie = `${SIDEBAR_COOKIE_NAME}=${next}; path=/`;
+				}}
+				className="pt-10"
+				style={
+					{
+						"--sidebar-width": "15rem",
+						"--sidebar-width-mobile": "17rem",
+					} as CSSProperties
+				}
+			>
+				<TopBar />
+				<ConsoleNav />
+				<SidebarInset className="min-h-[calc(100svh-(--spacing(10)))]">
+					{isCloud === true && <TrialBanner />}
+					{isCloud === true && <NoServerBanner />}
+					{showHeader && (
+						<header className="flex h-12 shrink-0 items-center justify-between gap-2 px-4">
+							<div className="flex items-center gap-2">
+								<SidebarTrigger className="-ml-1" />
+								<Separator orientation="vertical" className="mr-2 h-4" />
+								<Breadcrumb>
+									<BreadcrumbList>
+										<BreadcrumbItem>
+											<BreadcrumbLink asChild>
+												<Link to={activeItem?.url || "/"}>
+													{activeItem?.title}
+												</Link>
+											</BreadcrumbLink>
+										</BreadcrumbItem>
+									</BreadcrumbList>
+								</Breadcrumb>
+							</div>
+							{!isCloud && <TimeBadge />}
+						</header>
+					)}
+					<div
+						id="main-content"
+						tabIndex={-1}
+						className="flex w-full flex-col p-2 pt-0 outline-none sm:p-4 sm:pt-0"
+					>
+						<Flashbar />
+						{children}
+					</div>
+				</SidebarInset>
+			</SidebarProvider>
+		</SurfaceContext.Provider>
 	);
 };

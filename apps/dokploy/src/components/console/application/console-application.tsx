@@ -9,7 +9,6 @@ import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
-import { SurfaceContext } from "~/lib/surface";
 import { api } from "~/utils/api";
 import { Container } from "../container";
 import { PageHeader } from "../page-header";
@@ -101,145 +100,143 @@ export const ConsoleApplication = () => {
 	].filter((t) => t.show);
 
 	return (
-		<SurfaceContext.Provider value="console">
-			<div className="pb-10">
-				<UseKeyboardNav forPage="application" />
-				<AdvanceBreadcrumb />
-				<div className="flex w-full flex-col gap-4">
-					<PageHeader
-						title={
-							<span className="inline-flex min-w-0 items-center gap-3">
-								<ShowIconSettings
-									serviceId={applicationId}
-									serviceType="application"
-									icon={application.icon}
-								/>
-								<span className="truncate">{application.name}</span>
-							</span>
-						}
-						description={application.description || undefined}
-						actions={
-							<ApplicationActions
-								application={application}
-								disabled={serverInactive}
+		<div className="pb-10">
+			<UseKeyboardNav forPage="application" />
+			<AdvanceBreadcrumb />
+			<div className="flex w-full flex-col gap-4">
+				<PageHeader
+					title={
+						<span className="inline-flex min-w-0 items-center gap-3">
+							<ShowIconSettings
+								serviceId={applicationId}
+								serviceType="application"
+								icon={application.icon}
 							/>
-						}
-					/>
+							<span className="truncate">{application.name}</span>
+						</span>
+					}
+					description={application.description || undefined}
+					actions={
+						<ApplicationActions
+							application={application}
+							disabled={serverInactive}
+						/>
+					}
+				/>
 
-					{serverInactive && (
-						<Container>
-							<StatusIndicator type="warning">
-								{application.server?.name} is inactive
-							</StatusIndicator>
-							<p className="mt-1 text-sm text-muted-foreground">
-								This application can't be deployed or managed until its server
-								is active again.{" "}
-								<Link
-									to="/dashboard/settings/servers"
-									className="text-primary hover:underline"
-								>
-									Go to servers
-								</Link>
-							</p>
-						</Container>
-					)}
+				{serverInactive && (
+					<Container>
+						<StatusIndicator type="warning">
+							{application.server?.name} is inactive
+						</StatusIndicator>
+						<p className="mt-1 text-sm text-muted-foreground">
+							This application can't be deployed or managed until its server is
+							active again.{" "}
+							<Link
+								to="/dashboard/settings/servers"
+								className="text-primary hover:underline"
+							>
+								Go to servers
+							</Link>
+						</p>
+					</Container>
+				)}
 
-					<ApplicationDetails
-						application={application}
-						hostIp={hostIp ?? undefined}
-						tabLink={tabLink}
-					/>
+				<ApplicationDetails
+					application={application}
+					hostIp={hostIp ?? undefined}
+					tabLink={tabLink}
+				/>
 
-					{!serverInactive && (
-						<Tabs
-							value={tab}
-							onValueChange={(next) => navigate({ search: { tab: next } })}
-							className="w-full"
-						>
-							<div className="overflow-x-auto border-b">
-								<TabsList variant="line" className="h-auto">
-									{tabs.map((t) => (
-										<TabsTrigger key={t.id} value={t.id}>
-											{t.label}
-										</TabsTrigger>
-									))}
-								</TabsList>
-							</div>
+				{!serverInactive && (
+					<Tabs
+						value={tab}
+						onValueChange={(next) => navigate({ search: { tab: next } })}
+						className="w-full"
+					>
+						<div className="overflow-x-auto border-b">
+							<TabsList variant="line" className="h-auto">
+								{tabs.map((t) => (
+									<TabsTrigger key={t.id} value={t.id}>
+										{t.label}
+									</TabsTrigger>
+								))}
+							</TabsList>
+						</div>
 
-							<TabsContent value="general" className="pt-4">
-								<ApplicationConfiguration
+						<TabsContent value="general" className="pt-4">
+							<ApplicationConfiguration
+								application={application}
+								canEdit={!!permissions?.service.create}
+							/>
+						</TabsContent>
+						{permissions?.envVars.read && (
+							<TabsContent value="environment" className="pt-4">
+								<EnvironmentPanel
 									application={application}
-									canEdit={!!permissions?.service.create}
+									canEdit={!!permissions?.envVars.write}
 								/>
 							</TabsContent>
-							{permissions?.envVars.read && (
-								<TabsContent value="environment" className="pt-4">
-									<EnvironmentPanel
-										application={application}
-										canEdit={!!permissions?.envVars.write}
-									/>
-								</TabsContent>
-							)}
-							{permissions?.domain.read && (
-								<TabsContent value="domains" className="pt-4">
-									<DomainsPanel
-										applicationId={applicationId}
-										serverId={application.serverId}
-										serverIp={
-											application.server?.ipAddress ?? hostIp ?? undefined
-										}
-									/>
-								</TabsContent>
-							)}
-							{permissions?.deployment.read && (
-								<>
-									<TabsContent value="deployments" className="pt-4">
-										<DeploymentsPanel application={application} />
-									</TabsContent>
-									<TabsContent value="preview-deployments" className="pt-4">
-										<PreviewDeploymentsPanel application={application} />
-									</TabsContent>
-								</>
-							)}
-							{permissions?.logs.read && (
-								<TabsContent value="logs" className="pt-4">
-									<LogsPanel
-										appName={application.appName}
-										serverId={application.serverId}
-										serviceId={applicationId}
-									/>
-								</TabsContent>
-							)}
-							{showMonitoring && (
-								<TabsContent value="monitoring" className="pt-4">
-									<MonitoringPanel application={application} />
-								</TabsContent>
-							)}
-							{permissions?.schedule.read && (
-								<TabsContent value="schedules" className="pt-4">
-									<SchedulesPanel applicationId={applicationId} />
-								</TabsContent>
-							)}
-							{permissions?.volumeBackup.read && (
-								<TabsContent value="volume-backups" className="pt-4">
-									<VolumeBackupsPanel
-										applicationId={applicationId}
-										serverId={application.serverId}
-									/>
-								</TabsContent>
-							)}
-							<TabsContent value="patches" className="pt-4">
-								<PatchesPanel applicationId={applicationId} />
+						)}
+						{permissions?.domain.read && (
+							<TabsContent value="domains" className="pt-4">
+								<DomainsPanel
+									applicationId={applicationId}
+									serverId={application.serverId}
+									serverIp={
+										application.server?.ipAddress ?? hostIp ?? undefined
+									}
+								/>
 							</TabsContent>
-							{permissions?.service.create && (
-								<TabsContent value="advanced" className="pt-4">
-									<AdvancedPanel application={application} />
+						)}
+						{permissions?.deployment.read && (
+							<>
+								<TabsContent value="deployments" className="pt-4">
+									<DeploymentsPanel application={application} />
 								</TabsContent>
-							)}
-						</Tabs>
-					)}
-				</div>
+								<TabsContent value="preview-deployments" className="pt-4">
+									<PreviewDeploymentsPanel application={application} />
+								</TabsContent>
+							</>
+						)}
+						{permissions?.logs.read && (
+							<TabsContent value="logs" className="pt-4">
+								<LogsPanel
+									appName={application.appName}
+									serverId={application.serverId}
+									serviceId={applicationId}
+								/>
+							</TabsContent>
+						)}
+						{showMonitoring && (
+							<TabsContent value="monitoring" className="pt-4">
+								<MonitoringPanel application={application} />
+							</TabsContent>
+						)}
+						{permissions?.schedule.read && (
+							<TabsContent value="schedules" className="pt-4">
+								<SchedulesPanel applicationId={applicationId} />
+							</TabsContent>
+						)}
+						{permissions?.volumeBackup.read && (
+							<TabsContent value="volume-backups" className="pt-4">
+								<VolumeBackupsPanel
+									applicationId={applicationId}
+									serverId={application.serverId}
+								/>
+							</TabsContent>
+						)}
+						<TabsContent value="patches" className="pt-4">
+							<PatchesPanel applicationId={applicationId} />
+						</TabsContent>
+						{permissions?.service.create && (
+							<TabsContent value="advanced" className="pt-4">
+								<AdvancedPanel application={application} />
+							</TabsContent>
+						)}
+					</Tabs>
+				)}
 			</div>
-		</SurfaceContext.Provider>
+		</div>
 	);
 };

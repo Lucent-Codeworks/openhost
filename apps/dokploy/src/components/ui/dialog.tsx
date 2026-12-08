@@ -3,6 +3,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { Button } from "~/components/ui/button";
 import { wasNestedPopupJustClosed } from "~/components/ui/nested-popup-context";
+import { useSurface } from "~/lib/surface";
 import { cn } from "~/lib/utils";
 
 function Dialog({
@@ -38,6 +39,8 @@ function DialogOverlay({
 			data-slot="dialog-overlay"
 			className={cn(
 				"fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+				useSurface() === "console" &&
+					"bg-black/40 supports-backdrop-filter:backdrop-blur-none",
 				className,
 			)}
 			{...props}
@@ -55,6 +58,7 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
 	showCloseButton?: boolean;
 }) {
+	const isConsole = useSurface() === "console";
 	return (
 		<DialogPortal>
 			<DialogOverlay />
@@ -62,6 +66,7 @@ function DialogContent({
 				data-slot="dialog-content"
 				className={cn(
 					"fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-lg data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+					isConsole && "rounded-lg border p-5 shadow-xl ring-0",
 					className,
 				)}
 				onPointerDownOutside={(event) => {
@@ -102,7 +107,13 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="dialog-header"
-			className={cn("flex flex-col gap-2", className)}
+			className={cn(
+				"flex flex-col gap-2",
+				// Full-bleed header band; the close button sits in its top-right corner.
+				useSurface() === "console" &&
+					"-mx-5 -mt-5 gap-1 border-b px-5 pt-4 pr-12 pb-3",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -121,6 +132,7 @@ function DialogFooter({
 			data-slot="dialog-footer"
 			className={cn(
 				"flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+				useSurface() === "console" && "-mx-5 border-t px-5 pt-4",
 				className,
 			)}
 			{...props}
@@ -142,7 +154,11 @@ function DialogTitle({
 	return (
 		<DialogPrimitive.Title
 			data-slot="dialog-title"
-			className={cn("text-base leading-none font-medium", className)}
+			className={cn(
+				"text-base leading-none font-medium",
+				className,
+				useSurface() === "console" && "text-lg leading-7 font-bold",
+			)}
 			{...props}
 		/>
 	);

@@ -2,6 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import type * as React from "react";
 
+import { useSurface } from "~/lib/surface";
 import { cn } from "~/lib/utils";
 
 function Tabs({
@@ -39,15 +40,24 @@ const tabsListVariants = cva(
 
 function TabsList({
 	className,
-	variant = "default",
+	variant,
 	...props
 }: React.ComponentProps<typeof TabsPrimitive.List> &
 	VariantProps<typeof tabsListVariants>) {
+	// Console pages use underlined tabs; classic panels reused there get them too
+	// unless they explicitly asked for a variant.
+	const consoleDefault = !variant && useSurface() === "console";
+	const resolved = variant ?? (consoleDefault ? "line" : "default");
 	return (
 		<TabsPrimitive.List
 			data-slot="tabs-list"
-			data-variant={variant}
-			className={cn(tabsListVariants({ variant }), className)}
+			data-variant={resolved}
+			className={cn(
+				tabsListVariants({ variant: resolved }),
+				consoleDefault &&
+					"no-scrollbar h-auto max-w-full justify-start overflow-x-auto rounded-none border-b",
+				className,
+			)}
 			{...props}
 		/>
 	);

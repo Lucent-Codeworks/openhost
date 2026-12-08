@@ -2,6 +2,7 @@
 
 import type * as React from "react";
 
+import { useSurface } from "~/lib/surface";
 import { cn } from "~/lib/utils";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
@@ -23,7 +24,11 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
 	return (
 		<thead
 			data-slot="table-header"
-			className={cn("[&_tr]:border-b", className)}
+			className={cn(
+				"[&_tr]:border-b",
+				useSurface() === "console" && "bg-muted/50 [&_tr]:hover:bg-transparent",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -71,6 +76,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
 			data-slot="table-head"
 			className={cn(
 				"h-12 px-4 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+				useSurface() === "console" && "h-9 px-3 font-semibold",
 				className,
 			)}
 			{...props}
@@ -84,6 +90,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
 			data-slot="table-cell"
 			className={cn(
 				"p-4 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+				useSurface() === "console" && "px-3 py-2",
 				className,
 			)}
 			{...props}
