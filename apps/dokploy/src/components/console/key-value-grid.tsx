@@ -1,5 +1,6 @@
+import Box from "@cloudscape-design/components/box";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
 import type { ReactNode } from "react";
-import { cn } from "~/lib/utils";
 
 export type KeyValueItem = {
 	label: string;
@@ -8,14 +9,8 @@ export type KeyValueItem = {
 	hint?: ReactNode;
 };
 
-const COLUMNS = {
-	1: "",
-	2: "sm:grid-cols-2",
-	3: "sm:grid-cols-2 lg:grid-cols-3",
-	4: "sm:grid-cols-2 lg:grid-cols-4",
-} as const;
-
-const EMPTY_VALUE = "-";
+const isEmpty = (value: ReactNode) =>
+	value === null || value === undefined || value === "";
 
 export const KeyValueGrid = ({
 	items,
@@ -23,28 +18,25 @@ export const KeyValueGrid = ({
 	className,
 }: {
 	items: KeyValueItem[];
-	columns?: keyof typeof COLUMNS;
+	columns?: 1 | 2 | 3 | 4;
 	className?: string;
 }) => (
-	<dl className={cn("grid gap-x-8 gap-y-3", COLUMNS[columns], className)}>
-		{items.map((item) => (
-			<div key={item.label} className="min-w-0">
-				<dt className="text-xs font-bold text-muted-foreground">
-					{item.label}
-				</dt>
-				<dd className="mt-0.5 break-words text-sm">
-					{item.value === null ||
-					item.value === undefined ||
-					item.value === "" ? (
-						<span className="text-muted-foreground">{EMPTY_VALUE}</span>
-					) : (
-						item.value
-					)}
-					{item.hint && (
-						<div className="text-xs text-muted-foreground">{item.hint}</div>
-					)}
-				</dd>
-			</div>
-		))}
-	</dl>
+	<div className={className}>
+		<KeyValuePairs
+			columns={columns}
+			items={items.map((item) => ({
+				label: item.label,
+				value: (
+					<>
+						{isEmpty(item.value) ? "-" : item.value}
+						{item.hint && (
+							<Box variant="small" color="text-body-secondary">
+								{item.hint}
+							</Box>
+						)}
+					</>
+				),
+			}))}
+		/>
+	</div>
 );

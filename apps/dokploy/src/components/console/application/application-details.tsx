@@ -3,7 +3,7 @@ import { ExternalLink } from "lucide-react";
 import type { BuildType } from "~/components/dashboard/application/build/show";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import type { RouterOutputs } from "~/utils/api";
-import { Container } from "../container";
+import { Container, ContainerHeader } from "../container";
 import { BUILD_TYPE_LABEL } from "../create-application/steps";
 import { KeyValueGrid } from "../key-value-grid";
 import { DEPLOY_STATUS } from "../service-status";
@@ -108,7 +108,7 @@ export const ApplicationDetails = ({
 		: "Off";
 
 	return (
-		<Container header={<h2 className="font-bold">Details</h2>}>
+		<Container header={<ContainerHeader title="Details" />}>
 			<KeyValueGrid
 				columns={4}
 				items={[
