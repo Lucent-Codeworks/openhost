@@ -1,15 +1,11 @@
-import { AlertCircle, GitBranch, Unlink } from "lucide-react";
-import {
-	BitbucketIcon,
-	GiteaIcon,
-	GithubIcon,
-	GitIcon,
-	GitlabIcon,
-} from "~/components/icons/data-tools-icons";
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { useState } from "react";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Alert, AlertDescription } from "~/components/ui/alert";
-import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import type { RouterOutputs } from "~/utils/api";
 
 interface Props {
@@ -19,131 +15,94 @@ interface Props {
 	onDisconnect: () => void;
 }
 
+const PROVIDER_NAMES: Record<string, string> = {
+	github: "GitHub",
+	gitlab: "GitLab",
+	bitbucket: "Bitbucket",
+	gitea: "Gitea",
+	git: "Git",
+};
+
+const repositoryInfo = (service: Props["service"]) => {
+	switch (service.sourceType) {
+		case "github":
+			return {
+				repo: service.repository,
+				branch: service.branch,
+				owner: service.owner,
+			};
+		case "gitlab":
+			return {
+				repo: service.gitlabRepository,
+				branch: service.gitlabBranch,
+				owner: service.gitlabOwner,
+			};
+		case "bitbucket":
+			return {
+				repo: service.bitbucketRepository,
+				branch: service.bitbucketBranch,
+				owner: service.bitbucketOwner,
+			};
+		case "gitea":
+			return {
+				repo: service.giteaRepository,
+				branch: service.giteaBranch,
+				owner: service.giteaOwner,
+			};
+		case "git":
+			return {
+				repo: service.customGitUrl,
+				branch: service.customGitBranch,
+				owner: null,
+			};
+		default:
+			return { repo: null, branch: null, owner: null };
+	}
+};
+
 export const UnauthorizedGitProvider = ({ service, onDisconnect }: Props) => {
-	const getProviderIcon = (sourceType: string) => {
-		switch (sourceType) {
-			case "github":
-				return <GithubIcon className="size-5 text-muted-foreground" />;
-			case "gitlab":
-				return <GitlabIcon className="size-5 text-muted-foreground" />;
-			case "bitbucket":
-				return <BitbucketIcon className="size-5 text-muted-foreground" />;
-			case "gitea":
-				return <GiteaIcon className="size-5 text-muted-foreground" />;
-			case "git":
-				return <GitIcon className="size-5 text-muted-foreground" />;
-			default:
-				return <GitBranch className="size-5 text-muted-foreground" />;
-		}
-	};
-
-	const getRepositoryInfo = () => {
-		switch (service.sourceType) {
-			case "github":
-				return {
-					repo: service.repository,
-					branch: service.branch,
-					owner: service.owner,
-				};
-			case "gitlab":
-				return {
-					repo: service.gitlabRepository,
-					branch: service.gitlabBranch,
-					owner: service.gitlabOwner,
-				};
-			case "bitbucket":
-				return {
-					repo: service.bitbucketRepository,
-					branch: service.bitbucketBranch,
-					owner: service.bitbucketOwner,
-				};
-			case "gitea":
-				return {
-					repo: service.giteaRepository,
-					branch: service.giteaBranch,
-					owner: service.giteaOwner,
-				};
-			case "git":
-				return {
-					repo: service.customGitUrl,
-					branch: service.customGitBranch,
-					owner: null,
-				};
-			default:
-				return { repo: null, branch: null, owner: null };
-		}
-	};
-
-	const { repo, branch, owner } = getRepositoryInfo();
+	const [confirming, setConfirming] = useState(false);
+	const { repo, branch, owner } = repositoryInfo(service);
+	const provider = PROVIDER_NAMES[service.sourceType] ?? service.sourceType;
 
 	return (
-		<div className="space-y-4">
-			<Alert>
-				<AlertCircle className="h-4 w-4" />
-				<AlertDescription>
-					This application is connected to a {service.sourceType} repository
-					through a git provider that you don't have access to. You can see
-					basic repository information below, but cannot modify the
-					configuration.
-				</AlertDescription>
+		<SpaceBetween size="m">
+			<Alert type="info">
+				This service uses a {provider} provider you don't have access to. You
+				can see the repository, but not change its configuration.
 			</Alert>
-
-			<Card className="border-dashed border-2 border-muted-foreground/20 bg-transparent">
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						{getProviderIcon(service.sourceType)}
-						<span className="capitalize text-sm font-medium">
-							{service.sourceType} Repository
-						</span>
-					</CardTitle>
-				</CardHeader>
-				<CardContent className="space-y-3">
-					{owner && (
-						<div>
-							<span className="text-sm font-medium text-muted-foreground">
-								Owner:
-							</span>
-							<p className="text-sm">{owner}</p>
-						</div>
-					)}
-					{repo && (
-						<div>
-							<span className="text-sm font-medium text-muted-foreground">
-								Repository:
-							</span>
-							<p className="text-sm">{repo}</p>
-						</div>
-					)}
-					{branch && (
-						<div>
-							<span className="text-sm font-medium text-muted-foreground">
-								Branch:
-							</span>
-							<p className="text-sm">{branch}</p>
-						</div>
-					)}
-
-					<div className="pt-4 border-t">
-						<DialogAction
-							title="Disconnect Repository"
-							description="Are you sure you want to disconnect this repository?"
-							type="default"
-							onClick={async () => {
-								onDisconnect();
-							}}
-						>
-							<Button variant="secondary" className="w-full">
-								<Unlink className="size-4 mr-2" />
-								Disconnect Repository
+			<Container
+				header={
+					<Header
+						variant="h3"
+						description="Disconnect to choose a repository from your own git providers."
+						actions={
+							<Button onClick={() => setConfirming(true)}>
+								Disconnect repository
 							</Button>
-						</DialogAction>
-						<p className="text-xs text-muted-foreground mt-2">
-							Disconnecting will allow you to configure a new repository with
-							your own git providers.
-						</p>
-					</div>
-				</CardContent>
-			</Card>
-		</div>
+						}
+					>
+						{provider} repository
+					</Header>
+				}
+			>
+				<KeyValuePairs
+					columns={3}
+					items={[
+						{ label: "Owner", value: owner || "-" },
+						{ label: "Repository", value: repo || "-" },
+						{ label: "Branch", value: branch || "-" },
+					]}
+				/>
+			</Container>
+			<DialogAction
+				open={confirming}
+				onOpenChange={setConfirming}
+				title="Disconnect repository"
+				confirmLabel="Disconnect"
+				description="You can then connect a repository from one of your own git providers."
+				onClick={async () => onDisconnect()}
+			/>
+		</SpaceBetween>
 	);
 };
