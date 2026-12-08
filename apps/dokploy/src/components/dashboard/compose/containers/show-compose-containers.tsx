@@ -1,10 +1,5 @@
-import { Loader2, MoreHorizontal, RefreshCw } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
-import { toast } from "sonner";
-import { ShowContainerConfig } from "~/components/dashboard/docker/config/show-container-config";
-import { ShowContainerMounts } from "~/components/dashboard/docker/mounts/show-container-mounts";
-import { ShowContainerNetworks } from "~/components/dashboard/docker/networks/show-container-networks";
-import { DockerTerminalModal } from "~/components/dashboard/docker/terminal/docker-terminal-modal";
+import { Loader2, RefreshCw } from "lucide-react";
+import { ContainerActionsMenu } from "~/components/dashboard/docker/container-actions-menu";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -15,22 +10,6 @@ import {
 	CardTitle,
 } from "~/components/ui/card";
 import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import {
 	Table,
 	TableBody,
 	TableCell,
@@ -39,12 +18,6 @@ import {
 	TableRow,
 } from "~/components/ui/table";
 import { api } from "~/utils/api";
-
-const DockerLogsId = lazy(() =>
-	import("~/components/dashboard/docker/logs/docker-logs-id").then((e) => ({
-		default: e.DockerLogsId,
-	})),
-);
 
 interface Props {
 	appName: string;
@@ -155,35 +128,6 @@ const ContainerRow = ({
 	serviceId,
 	onActionComplete,
 }: ContainerRowProps) => {
-	const [logsOpen, setLogsOpen] = useState(false);
-	const [actionLoading, setActionLoading] = useState<string | null>(null);
-
-	const restartMutation = api.docker.restartContainer.useMutation();
-	const startMutation = api.docker.startContainer.useMutation();
-	const stopMutation = api.docker.stopContainer.useMutation();
-	const killMutation = api.docker.killContainer.useMutation();
-
-	const handleAction = async (
-		action: string,
-		mutationFn: typeof restartMutation,
-	) => {
-		setActionLoading(action);
-		try {
-			await mutationFn.mutateAsync({
-				containerId: container.containerId,
-				serverId,
-			});
-			toast.success(`Container ${action} successfully`);
-			onActionComplete();
-		} catch (error) {
-			toast.error(
-				`Failed to ${action} container: ${error instanceof Error ? error.message : "Unknown error"}`,
-			);
-		} finally {
-			setActionLoading(null);
-		}
-	};
-
 	return (
 		<TableRow>
 			<TableCell className="font-medium">{container.name}</TableCell>
@@ -212,96 +156,12 @@ const ContainerRow = ({
 				{container.containerId || "-"}
 			</TableCell>
 			<TableCell className="text-right">
-				{!container.containerId ? null : (
-					<Dialog open={logsOpen} onOpenChange={setLogsOpen}>
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<Button variant="ghost" className="h-8 w-8 p-0">
-									{actionLoading ? (
-										<Loader2 className="h-4 w-4 animate-spin" />
-									) : (
-										<MoreHorizontal className="h-4 w-4" />
-									)}
-								</Button>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end">
-								<DropdownMenuLabel>Actions</DropdownMenuLabel>
-								<DialogTrigger asChild>
-									<DropdownMenuItem
-										className="cursor-pointer"
-										onSelect={(e) => e.preventDefault()}
-									>
-										View Logs
-									</DropdownMenuItem>
-								</DialogTrigger>
-								<ShowContainerConfig
-									containerId={container.containerId}
-									serverId={serverId || ""}
-								/>
-								<ShowContainerMounts
-									containerId={container.containerId}
-									serverId={serverId || ""}
-								/>
-								<ShowContainerNetworks
-									containerId={container.containerId}
-									serverId={serverId || ""}
-								/>
-								<DockerTerminalModal
-									containerId={container.containerId}
-									serverId={serverId || ""}
-									serviceId={serviceId}
-								>
-									Terminal
-								</DockerTerminalModal>
-								<DropdownMenuSeparator />
-								<DropdownMenuItem
-									className="cursor-pointer"
-									disabled={actionLoading !== null}
-									onClick={() => handleAction("restart", restartMutation)}
-								>
-									Restart
-								</DropdownMenuItem>
-								<DropdownMenuItem
-									className="cursor-pointer"
-									disabled={actionLoading !== null}
-									onClick={() => handleAction("start", startMutation)}
-								>
-									Start
-								</DropdownMenuItem>
-								<DropdownMenuItem
-									className="cursor-pointer"
-									disabled={actionLoading !== null}
-									onClick={() => handleAction("stop", stopMutation)}
-								>
-									Stop
-								</DropdownMenuItem>
-								<DropdownMenuItem
-									className="cursor-pointer text-red-500 focus:text-red-600"
-									disabled={actionLoading !== null}
-									onClick={() => handleAction("kill", killMutation)}
-								>
-									Kill
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
-						<DialogContent className="sm:max-w-7xl">
-							<DialogHeader>
-								<DialogTitle>View Logs</DialogTitle>
-								<DialogDescription>Logs for {container.name}</DialogDescription>
-							</DialogHeader>
-							<div className="flex flex-col gap-4 pt-2.5">
-								<Suspense>
-									<DockerLogsId
-										containerId={container.containerId}
-										serverId={serverId}
-										runType="native"
-										serviceId={serviceId}
-									/>
-								</Suspense>
-							</div>
-						</DialogContent>
-					</Dialog>
-				)}
+				<ContainerActionsMenu
+					container={container}
+					serverId={serverId}
+					serviceId={serviceId}
+					onActionComplete={onActionComplete}
+				/>
 			</TableCell>
 		</TableRow>
 	);
