@@ -1,37 +1,24 @@
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import type { IUpdateData } from "@dokploy/server/index";
-import {
-	Bug,
-	Download,
-	Info,
-	RefreshCcw,
-	Server,
-	Sparkles,
-	Stars,
-	X,
-} from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogClose,
-	DialogContent,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
+import { type ReactNode, useState } from "react";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
+import { AlertBlock } from "~/components/shared/alert-block";
 import { api } from "~/utils/api";
 import { ToggleAutoCheckUpdates } from "./toggle-auto-check-updates";
 import { UpdateWebServer } from "./update-webserver";
 
 interface Props {
 	updateData?: IUpdateData;
-	children?: React.ReactNode;
+	children?: ReactNode;
 	isOpen?: boolean;
 	onOpenChange?: (open: boolean) => void;
 }
@@ -46,253 +33,147 @@ export const UpdateServer = ({
 	const [isUpdateAvailable, setIsUpdateAvailable] = useState(
 		!!updateData?.updateAvailable,
 	);
-	const { mutateAsync: getUpdateData, isPending } =
-		api.settings.getUpdateData.useMutation();
-	const { data: dokployVersion } = api.settings.getDokployVersion.useQuery();
-	const { data: releaseTag } = api.settings.getReleaseTag.useQuery();
 	const [latestVersion, setLatestVersion] = useState(
 		updateData?.latestVersion ?? "",
 	);
 	const [isOpenInternal, setIsOpenInternal] = useState(false);
+	// Updating runs in its own modal; this one closes first so they never stack.
+	const [updating, setUpdating] = useState(false);
 
-	const handleCheckUpdates = async () => {
-		try {
-			const updateData = await getUpdateData();
-			const versionToUpdate = updateData.latestVersion || "";
-			setHasCheckedUpdate(true);
-			setIsUpdateAvailable(updateData.updateAvailable);
-			setLatestVersion(versionToUpdate);
+	const { mutateAsync: getUpdateData, isPending } =
+		api.settings.getUpdateData.useMutation();
+	const { data: version } = api.settings.getDokployVersion.useQuery();
+	const { data: releaseTag } = api.settings.getReleaseTag.useQuery();
 
-			if (updateData.updateAvailable) {
-				toast.success(versionToUpdate, {
-					description: "New version available!",
-				});
-			} else {
-				toast.info("No updates available");
-			}
-		} catch (error) {
-			console.error("Error checking for updates:", error);
-			setHasCheckedUpdate(true);
-			setIsUpdateAvailable(false);
-			toast.error(
-				"An error occurred while checking for updates, please try again.",
-			);
-		}
-	};
-
-	const isOpen = isOpenInternal || isOpenProp;
+	const isOpen = isOpenInternal || !!isOpenProp;
 	const onOpenChange = (open: boolean) => {
 		setIsOpenInternal(open);
 		onOpenChangeProp?.(open);
 	};
 
+	const handleCheckUpdates = async () => {
+		try {
+			const data = await getUpdateData();
+			setHasCheckedUpdate(true);
+			setIsUpdateAvailable(data.updateAvailable);
+			setLatestVersion(data.latestVersion || "");
+			if (data.updateAvailable) {
+				notify("success", {
+					header: "New version available",
+					content: data.latestVersion,
+				});
+			} else {
+				notify("info", { header: "No updates available" });
+			}
+		} catch {
+			setHasCheckedUpdate(true);
+			setIsUpdateAvailable(false);
+			notify("error", {
+				header: "Couldn't check for updates",
+				content: "Please try again.",
+			});
+		}
+	};
+
+	const channel =
+		releaseTag === "canary" || releaseTag === "feature" ? releaseTag : null;
+
 	return (
-		<Dialog open={isOpen} onOpenChange={onOpenChange}>
-			<DialogTrigger asChild>
-				{children ? (
-					children
-				) : (
-					<TooltipProvider delayDuration={0}>
-						<Tooltip>
-							<TooltipTrigger asChild>
+		<>
+			{children ? (
+				<Trigger onOpen={() => onOpenChange(true)}>{children}</Trigger>
+			) : (
+				<Button iconName="download" onClick={() => onOpenChange(true)}>
+					{updateData ? "Update available" : "Check for updates"}
+				</Button>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => onOpenChange(false)}
+				header={
+					<Header
+						variant="h2"
+						actions={
+							version && (
+								<Badge>
+									{version}
+									{channel ? ` (${channel})` : ""}
+								</Badge>
+							)
+						}
+					>
+						Web server update
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={() => onOpenChange(false)}
+						primaryLabel={isUpdateAvailable ? "Update server" : undefined}
+						onPrimary={() => {
+							onOpenChange(false);
+							setUpdating(true);
+						}}
+						extra={
+							!isUpdateAvailable && (
 								<Button
-									variant={updateData ? "outline" : "secondary"}
-									size="sm"
-									onClick={() => onOpenChange?.(true)}
+									iconName="refresh"
+									onClick={handleCheckUpdates}
+									loading={isPending}
 								>
-									<Download className="h-4 w-4 shrink-0" />
-									{updateData ? (
-										<span className="font-medium truncate group-data-[collapsible=icon]:hidden">
-											Update Available
-										</span>
-									) : (
-										<span className="font-medium truncate group-data-[collapsible=icon]:hidden">
-											Check for updates
-										</span>
-									)}
-									{updateData && (
-										<span className="absolute right-2 flex h-2 w-2 group-data-[collapsible=icon]:hidden">
-											<span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-											<span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-										</span>
-									)}
+									Check for updates
 								</Button>
-							</TooltipTrigger>
-							{updateData && (
-								<TooltipContent side="right" sideOffset={10}>
-									<p>Update Available</p>
-								</TooltipContent>
-							)}
-						</Tooltip>
-					</TooltipProvider>
-				)}
-			</DialogTrigger>
-			<DialogContent className="max-w-lg" showCloseButton={false}>
-				<div className="flex items-center gap-2 mb-8">
-					<DialogTitle className="text-2xl font-semibold mr-auto">
-						Web Server Update
-					</DialogTitle>
-					{dokployVersion && (
-						<div className="flex items-center gap-1.5 rounded-full px-3 py-1 bg-muted">
-							<Server className="h-4 w-4 text-muted-foreground" />
-							<span className="text-sm text-muted-foreground">
-								{dokployVersion}{" "}
-								{(releaseTag === "canary" || releaseTag === "feature") &&
-									`(${releaseTag})`}
-							</span>
-						</div>
+							)
+						}
+					/>
+				}
+			>
+				<SpaceBetween size="l">
+					{!hasCheckedUpdate && (
+						<Box>
+							Check for new openhost releases. Updating regularly keeps you on
+							the latest features and security fixes.
+						</Box>
 					)}
-					<DialogClose asChild>
-						<Button variant="ghost" size="icon-sm" className="shrink-0">
-							<X />
-							<span className="sr-only">Close</span>
-						</Button>
-					</DialogClose>
-				</div>
 
-				{/* Initial state */}
-				{!hasCheckedUpdate && (
-					<div className="mb-8">
-						<p className="text text-muted-foreground">
-							Check for new releases and update Dokploy.
-							<br />
-							<br />
-							We recommend checking for updates regularly to ensure you have the
-							latest features and security improvements.
-						</p>
-					</div>
-				)}
+					{hasCheckedUpdate && isPending && (
+						<StatusIndicator type="loading">
+							Checking Docker Hub for the latest version...
+						</StatusIndicator>
+					)}
 
-				{/* Update available state */}
-				{isUpdateAvailable && latestVersion && (
-					<div className="mb-8">
-						<div className="inline-flex items-center gap-2 rounded-lg px-3 py-2 border border-emerald-900 bg-emerald-900 dark:bg-emerald-900/40 mb-4 w-full">
-							<div className="flex items-center gap-1.5">
-								<Download className="h-4 w-4 text-emerald-400" />
-								<span className="text font-medium text-emerald-400 ">
-									New version available:
-								</span>
-							</div>
-							<span className="text font-semibold text-emerald-300">
-								{latestVersion}
-							</span>
-						</div>
+					{hasCheckedUpdate && !isUpdateAvailable && !isPending && (
+						<StatusIndicator type="success">
+							You're on the latest version.
+						</StatusIndicator>
+					)}
 
-						<div className="space-y-4 text-muted-foreground">
-							<p className="text">
-								A new version of the server software is available. Consider
-								updating if you:
-							</p>
-							<ul className="space-y-3">
-								<li className="flex items-start gap-2">
-									<Stars className="h-5 w-5 mt-0.5 text-[#5B9DFF]" />
-									<span className="text">
-										Want to access the latest features and improvements
-									</span>
-								</li>
-								<li className="flex items-start gap-2">
-									<Bug className="h-5 w-5 mt-0.5 text-[#5B9DFF]" />
-									<span className="text">
-										Are experiencing issues that may be resolved in the new
-										version
-									</span>
-								</li>
-							</ul>
-						</div>
-					</div>
-				)}
-
-				{/* Up to date state */}
-				{hasCheckedUpdate && !isUpdateAvailable && !isPending && (
-					<div className="mb-8">
-						<div className="flex flex-col items-center gap-6 mb-6">
-							<div className="rounded-full p-4 bg-emerald-400/40">
-								<Sparkles className="h-8 w-8 text-emerald-400" />
-							</div>
-							<div className="text-center space-y-2">
-								<h3 className="text-lg font-medium">
-									You are using the latest version
-								</h3>
-								<p className="text text-muted-foreground">
-									Your server is up to date with all the latest features and
-									security improvements.
-								</p>
-							</div>
-						</div>
-					</div>
-				)}
-
-				{hasCheckedUpdate && isPending && (
-					<div className="mb-8">
-						<div className="flex flex-col items-center gap-6 mb-6">
-							<div className="rounded-full p-4 bg-[#5B9DFF]/40 text-foreground">
-								<RefreshCcw className="h-8 w-8 animate-spin" />
-							</div>
-							<div className="text-center space-y-2">
-								<h3 className="text-lg font-medium">Checking for updates...</h3>
-								<p className="text text-muted-foreground">
-									Please wait while we pull the latest version information from
-									Docker Hub.
-								</p>
-							</div>
-						</div>
-					</div>
-				)}
-
-				{isUpdateAvailable && (
-					<div className="rounded-lg bg-[#16254D] p-4 mb-8">
-						<div className="flex gap-2">
-							<Info className="h-5 w-5 shrink-0 text-[#5B9DFF]" />
-							<div className="text-[#5B9DFF]">
-								We recommend reviewing the{" "}
-								<a
+					{isUpdateAvailable && latestVersion && (
+						<>
+							<AlertBlock
+								type="success"
+								header={`${latestVersion} is available`}
+							>
+								Update to get the latest features, or if you're hitting an issue
+								the new version may fix.
+							</AlertBlock>
+							<Box>
+								Review the{" "}
+								<Link
+									external
 									href="https://github.com/Lucent-Codeworks/openhost/releases"
-									target="_blank"
-									className="text-white underline hover:text-zinc-200"
-									rel="noopener"
 								>
 									release notes
-								</a>{" "}
-								for any breaking changes before updating.
-							</div>
-						</div>
-					</div>
-				)}
+								</Link>{" "}
+								for breaking changes before updating.
+							</Box>
+						</>
+					)}
 
-				<div className="flex items-center justify-between pt-2">
 					<ToggleAutoCheckUpdates disabled={isPending} />
-				</div>
-
-				<div className="flex items-center justify-end mt-4">
-					<div className="flex items-center gap-2">
-						<Button variant="outline" onClick={() => onOpenChange?.(false)}>
-							Cancel
-						</Button>
-						{isUpdateAvailable ? (
-							<UpdateWebServer buttonClassName="w-auto" />
-						) : (
-							<Button
-								variant="secondary"
-								onClick={handleCheckUpdates}
-								disabled={isPending}
-							>
-								{isPending ? (
-									<>
-										<RefreshCcw className="h-4 w-4 animate-spin" />
-										Checking for updates
-									</>
-								) : (
-									<>
-										<RefreshCcw className="h-4 w-4" />
-										Check for updates
-									</>
-								)}
-							</Button>
-						)}
-					</div>
-				</div>
-			</DialogContent>
-		</Dialog>
+				</SpaceBetween>
+			</Modal>
+			<UpdateWebServer open={updating} onOpenChange={setUpdating} />
+		</>
 	);
 };
 
