@@ -1,4 +1,4 @@
-import { Link, linkOptions, useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Layers } from "lucide-react";
 import {
 	SidebarGroup,
@@ -12,64 +12,11 @@ import { api } from "~/utils/api";
 import {
 	extractServicesFromEnvironment,
 	SERVICE_QUERY_KEYS,
-	type ServiceItem,
 } from "../shared/advance-breadcrumb";
 import { ServiceTypeIcon } from "../shared/service-type-icon";
+import { serviceLink } from "./service-link";
 
 const groupLabel = "h-7 text-[11px] font-bold uppercase tracking-wide";
-
-const base =
-	"/dashboard/project/$projectId/environment/$environmentId/services";
-
-const serviceLink = (
-	projectId: string,
-	environmentId: string,
-	service: ServiceItem,
-) => {
-	const params = { projectId, environmentId };
-	switch (service.type) {
-		case "application":
-			return linkOptions({
-				to: `${base}/application/$applicationId`,
-				params: { ...params, applicationId: service.id },
-			});
-		case "compose":
-			return linkOptions({
-				to: `${base}/compose/$composeId`,
-				params: { ...params, composeId: service.id },
-			});
-		case "postgres":
-			return linkOptions({
-				to: `${base}/postgres/$postgresId`,
-				params: { ...params, postgresId: service.id },
-			});
-		case "mysql":
-			return linkOptions({
-				to: `${base}/mysql/$mysqlId`,
-				params: { ...params, mysqlId: service.id },
-			});
-		case "mariadb":
-			return linkOptions({
-				to: `${base}/mariadb/$mariadbId`,
-				params: { ...params, mariadbId: service.id },
-			});
-		case "mongo":
-			return linkOptions({
-				to: `${base}/mongo/$mongoId`,
-				params: { ...params, mongoId: service.id },
-			});
-		case "redis":
-			return linkOptions({
-				to: `${base}/redis/$redisId`,
-				params: { ...params, redisId: service.id },
-			});
-		case "libsql":
-			return linkOptions({
-				to: `${base}/libsql/$libsqlId`,
-				params: { ...params, libsqlId: service.id },
-			});
-	}
-};
 
 export const ProjectNav = () => {
 	const params = useParams({ strict: false });

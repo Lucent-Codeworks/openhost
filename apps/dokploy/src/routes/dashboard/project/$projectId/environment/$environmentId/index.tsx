@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ConsoleEnvironment } from "~/components/console/environment/console-environment";
 import { AdvancedEnvironmentSelector } from "~/components/dashboard/project/advanced-environment-selector";
 import {
 	BulkServiceActions,
@@ -86,6 +87,7 @@ import {
 	SelectValue,
 } from "~/components/ui/select";
 import { pageTitle } from "~/lib/head";
+import { useUiMode } from "~/lib/ui-mode";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { useServiceActions } from "~/utils/hooks/use-service-actions";
@@ -95,6 +97,15 @@ type Services = EnvironmentService;
 export const Route = createFileRoute(
 	"/dashboard/project/$projectId/environment/$environmentId/",
 )({
+	validateSearch: (
+		search: Record<string, unknown>,
+	): { q?: string; serverId?: string; types?: string[] } => ({
+		q: search.q === undefined ? undefined : String(search.q),
+		serverId: typeof search.serverId === "string" ? search.serverId : undefined,
+		types: Array.isArray(search.types)
+			? search.types.filter((type): type is string => typeof type === "string")
+			: undefined,
+	}),
 	loader: async ({ context, params }) => {
 		const project = await context.trpc.project.one
 			.fetch({ projectId: params.projectId })
@@ -139,8 +150,13 @@ export const Route = createFileRoute(
 			matches,
 			`Environment: ${loaderData?.name} | ${loaderData?.projectName}`,
 		),
-	component: EnvironmentPage,
+	component: EnvironmentRoute,
 });
+
+function EnvironmentRoute() {
+	const [uiMode] = useUiMode();
+	return uiMode === "console" ? <ConsoleEnvironment /> : <EnvironmentPage />;
+}
 
 function EnvironmentPage() {
 	const utils = api.useUtils();
