@@ -1,30 +1,20 @@
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import Toggle from "@cloudscape-design/components/toggle";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { StateBadge } from "~/components/shared/state-badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Label } from "~/components/ui/label";
-import { Switch } from "~/components/ui/switch";
+import { notify } from "~/components/console/notify";
 import { api } from "~/utils/api";
 
 interface Props {
 	applicationId: string;
 }
-
-const Loading = ({ label }: { label: string }) => (
-	<div className="flex items-center gap-2 text-sm text-muted-foreground">
-		<Loader2 className="size-4 animate-spin" />
-		{label}
-	</div>
-);
 
 export const ShowHighAvailability = ({ applicationId }: Props) => {
 	const utils = api.useUtils();
@@ -55,11 +45,12 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 	const save = async (enabled: boolean, nextWorkersOnly: boolean) => {
 		await mutateAsync({ applicationId, enabled, workersOnly: nextWorkersOnly })
 			.then(async () => {
-				toast.success(
-					enabled
-						? "High availability saved. Redeploy to apply it."
-						: "High availability disabled. Redeploy to apply it.",
-				);
+				notify("success", {
+					header: enabled
+						? "High availability saved"
+						: "High availability disabled",
+					content: "Redeploy to apply it.",
+				});
 				setWorkersOnlyDraft(undefined);
 				await Promise.all([
 					refetch(),
@@ -67,7 +58,10 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 				]);
 			})
 			.catch((error) => {
-				toast.error(error.message);
+				notify("error", {
+					header: "Error saving high availability",
+					content: error.message,
+				});
 			});
 	};
 
@@ -75,11 +69,14 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 		await rebalance
 			.mutateAsync({ applicationId })
 			.then(async () => {
-				toast.success("Rebalancing replicas, one at a time.");
+				notify("success", { header: "Rebalancing replicas, one at a time" });
 				await replicas.refetch();
 			})
 			.catch((error) => {
-				toast.error(error.message);
+				notify("error", {
+					header: "Error rebalancing",
+					content: error.message,
+				});
 			});
 	};
 
@@ -94,134 +91,122 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 	const health = replicas.data?.health;
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between gap-4">
-				<div>
-					<CardTitle className="text-xl flex items-center gap-2">
-						High Availability
-						{data &&
-							(data.enabled ? (
-								<StateBadge tone="success">Enabled</StateBadge>
-							) : (
-								<StateBadge tone="stopped">Disabled</StateBadge>
-							))}
-					</CardTitle>
-					<CardDescription>
-						Run at least 2 replicas spread across swarm nodes, with rolling
-						updates and automatic rollback. For stateless applications only.
-					</CardDescription>
-				</div>
-				{data &&
-					(data.enabled ? (
-						<Button
-							variant="secondary"
-							isLoading={isPending}
-							onClick={() => save(false, false)}
-						>
-							Disable
-						</Button>
-					) : (
-						<Button
-							isLoading={isPending}
-							disabled={!data.canEnable}
-							onClick={() => save(true, workersOnly)}
-						>
-							Enable
-						</Button>
-					))}
-			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				<div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-					<div className="flex flex-col gap-1">
-						<Label htmlFor="ha-workers-only">
-							Run replicas only on worker nodes
-						</Label>
-						<span className="text-sm text-muted-foreground">
-							All traffic enters through Traefik on the manager. Keeping
-							replicas off the manager leaves its CPU and network for routing.
-							Needs at least 2 workers.
-						</span>
-					</div>
-					<Switch
-						id="ha-workers-only"
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description="Run at least 2 replicas spread across swarm nodes, with rolling updates and automatic rollback. For stateless applications only."
+					info={
+						data &&
+						(data.enabled ? (
+							<StatusIndicator type="success">Enabled</StatusIndicator>
+						) : (
+							<StatusIndicator type="stopped">Disabled</StatusIndicator>
+						))
+					}
+					actions={
+						data &&
+						(data.enabled ? (
+							<Button loading={isPending} onClick={() => save(false, false)}>
+								Disable
+							</Button>
+						) : (
+							<Button
+								variant="primary"
+								loading={isPending}
+								disabled={!data.canEnable}
+								onClick={() => save(true, workersOnly)}
+							>
+								Enable
+							</Button>
+						))
+					}
+				>
+					High availability
+				</Header>
+			}
+		>
+			<SpaceBetween size="l">
+				<FormField description="All traffic enters through Traefik on the manager. Keeping replicas off the manager leaves its CPU and network for routing. Needs at least 2 workers.">
+					<Toggle
 						checked={workersOnly}
 						disabled={!data || isPending}
-						onCheckedChange={onWorkersOnlyChange}
-					/>
-				</div>
+						onChange={({ detail }) => onWorkersOnlyChange(detail.checked)}
+					>
+						Run replicas only on worker nodes
+					</Toggle>
+				</FormField>
 				{data ? (
-					<ul className="flex flex-col gap-2">
+					<SpaceBetween size="xxs">
 						{data.checks.map((check) => (
-							<li key={check.id} className="flex items-start gap-2 text-sm">
-								{check.ok ? (
-									<CheckCircle2 className="size-4 mt-0.5 shrink-0 text-green-500" />
-								) : (
-									<XCircle className="size-4 mt-0.5 shrink-0 text-red-500" />
-								)}
-								<span className={check.ok ? "text-muted-foreground" : ""}>
-									{check.message}
-								</span>
-							</li>
+							<StatusIndicator
+								key={check.id}
+								type={check.ok ? "success" : "error"}
+							>
+								{check.message}
+							</StatusIndicator>
 						))}
-					</ul>
+					</SpaceBetween>
 				) : (
-					<Loading label="Checking requirements..." />
+					<StatusIndicator type="loading">
+						Checking requirements
+					</StatusIndicator>
 				)}
 				{data?.enabled && (
-					<div className="flex flex-col gap-3 rounded-lg border p-3">
-						{health && replicas.data ? (
-							<>
-								<div className="flex items-center justify-between gap-2">
-									<span className="text-sm font-medium">
-										{health.running}/{data.replicas} replicas running
-									</span>
-									{health.degraded ? (
-										<StateBadge tone="error">Degraded</StateBadge>
-									) : (
-										<StateBadge tone="success">Healthy</StateBadge>
-									)}
-								</div>
-								<ul className="flex flex-col gap-1 text-sm text-muted-foreground">
-									{replicas.data.tasks.map((task, index) => (
-										<li
-											key={`${task.node}-${index}`}
-											className="flex justify-between"
-										>
-											<span>{task.node}</span>
-											<span>{task.state}</span>
-										</li>
-									))}
-								</ul>
-								{health.degraded && (
-									<AlertBlock type="warning">
-										<div className="flex flex-col gap-2">
-											<span>{health.degraded}</span>
-											{health.canRebalance && (
-												<Button
-													size="sm"
-													variant="secondary"
-													className="w-fit"
-													isLoading={rebalance.isPending}
-													onClick={onRebalance}
-												>
-													Rebalance
-												</Button>
-											)}
-										</div>
-									</AlertBlock>
-								)}
-							</>
-						) : (
-							<Loading label="Loading replicas..." />
+					<SpaceBetween size="s">
+						{health?.degraded && (
+							<Alert
+								type="warning"
+								action={
+									health.canRebalance && (
+										<Button loading={rebalance.isPending} onClick={onRebalance}>
+											Rebalance
+										</Button>
+									)
+								}
+							>
+								{health.degraded}
+							</Alert>
 						)}
-						<span className="text-xs text-muted-foreground">
+						<Table
+							variant="embedded"
+							loading={!replicas.data}
+							loadingText="Loading replicas"
+							items={replicas.data?.tasks ?? []}
+							header={
+								<Header
+									variant="h3"
+									counter={
+										health
+											? `(${health.running}/${data.replicas} running)`
+											: undefined
+									}
+									info={
+										health &&
+										(health.degraded ? (
+											<StatusIndicator type="error">Degraded</StatusIndicator>
+										) : (
+											<StatusIndicator type="success">Healthy</StatusIndicator>
+										))
+									}
+								>
+									Replicas
+								</Header>
+							}
+							columnDefinitions={[
+								{ id: "node", header: "Node", cell: (t) => t.node },
+								{ id: "state", header: "State", cell: (t) => t.state },
+							]}
+							empty={<Box color="text-body-secondary">No replicas running</Box>}
+						/>
+						<Box variant="small" color="text-body-secondary">
 							Protects against an application or worker node going down. Traefik
 							runs on the manager node, so if the manager goes down, traffic
 							stops.
-						</span>
-					</div>
+						</Box>
+					</SpaceBetween>
 				)}
-			</CardContent>
-		</Card>
+			</SpaceBetween>
+		</Container>
 	);
 };
