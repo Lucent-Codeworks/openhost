@@ -36,12 +36,6 @@ const CONSOLE_ROW: Record<LogType, string> = {
 	info: "border-l-transparent",
 };
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-// Fixed width and 24-hour so the column never wraps and rows line up.
-const consoleTime = (date: Date) =>
-	`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-
 export function TerminalLine({ log, noTimestamp, searchTerm }: LogLineProps) {
 	const { timestamp, message, rawTimestamp } = log;
 	const { type, variant, color } = getLogType(message);
@@ -125,7 +119,7 @@ export function TerminalLine({ log, noTimestamp, searchTerm }: LogLineProps) {
 						className="shrink-0 select-none whitespace-nowrap tabular-nums text-muted-foreground"
 						title={rawTimestamp ?? undefined}
 					>
-						{timestamp ? consoleTime(timestamp) : "—"}
+						{formattedTime}
 					</span>
 				)}
 				<span
