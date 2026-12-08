@@ -55,6 +55,7 @@ import { Route as DashboardSettingsDnsIndexRouteImport } from './routes/dashboar
 import { Route as DashboardSettingsDnsDnsProviderIdIndexRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/index'
 import { Route as DashboardSettingsDnsDnsProviderIdZoneIdRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/$zoneId'
 import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/index'
+import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/create/application'
 import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId'
 import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId'
 import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId'
@@ -315,6 +316,14 @@ const DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute =
     path: '/project/$projectId/environment/$environmentId/',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute =
+  DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRouteImport.update(
+    {
+      id: '/project/$projectId/environment/$environmentId/create/application',
+      path: '/project/$projectId/environment/$environmentId/create/application',
+      getParentRoute: () => DashboardRouteRoute,
+    } as any,
+  )
 const DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute =
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRouteImport.update(
     {
@@ -427,6 +436,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId/': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
   '/dashboard/project/$projectId/environment/$environmentId/': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute
+  '/dashboard/project/$projectId/environment/$environmentId/create/application': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute
@@ -483,6 +493,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
   '/dashboard/project/$projectId/environment/$environmentId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute
+  '/dashboard/project/$projectId/environment/$environmentId/create/application': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute
@@ -540,6 +551,7 @@ export interface FileRoutesById {
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId/': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
   '/dashboard/project/$projectId/environment/$environmentId/': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute
+  '/dashboard/project/$projectId/environment/$environmentId/create/application': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute
@@ -598,6 +610,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId/'
     | '/dashboard/project/$projectId/environment/$environmentId/'
+    | '/dashboard/project/$projectId/environment/$environmentId/create/application'
     | '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId'
@@ -654,6 +667,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId'
     | '/dashboard/project/$projectId/environment/$environmentId'
+    | '/dashboard/project/$projectId/environment/$environmentId/create/application'
     | '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId'
@@ -710,6 +724,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId/'
     | '/dashboard/project/$projectId/environment/$environmentId/'
+    | '/dashboard/project/$projectId/environment/$environmentId/create/application'
     | '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId'
@@ -1056,6 +1071,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/project/$projectId/environment/$environmentId/create/application': {
+      id: '/dashboard/project/$projectId/environment/$environmentId/create/application'
+      path: '/project/$projectId/environment/$environmentId/create/application'
+      fullPath: '/dashboard/project/$projectId/environment/$environmentId/create/application'
+      preLoaderRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId': {
       id: '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId'
       path: '/project/$projectId/environment/$environmentId/services/application/$applicationId'
@@ -1153,6 +1175,7 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsDnsDnsProviderIdZoneIdRoute: typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   DashboardSettingsDnsDnsProviderIdIndexRoute: typeof DashboardSettingsDnsDnsProviderIdIndexRoute
   DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute
+  DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute
@@ -1204,6 +1227,8 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
     DashboardSettingsDnsDnsProviderIdIndexRoute,
   DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute:
     DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute,
+  DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute:
+    DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute,
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute:
     DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute,
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute:

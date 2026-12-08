@@ -1,0 +1,187 @@
+import { z } from "zod";
+import { BuildType } from "~/components/dashboard/application/build/show";
+import { APP_NAME_MESSAGE, APP_NAME_REGEX } from "~/utils/schema";
+
+export const SOURCES = ["github", "git", "docker", "later"] as const;
+export type Source = (typeof SOURCES)[number];
+
+export const DOMAIN_MODES = ["none", "generated", "custom"] as const;
+
+// Mirrors the server's branch rule so the mistake shows on the field instead
+// of as a failed save after the application already exists.
+const BRANCH_REGEX = /^[a-zA-Z0-9._\-/#]+$/;
+const HOST_REGEX =
+	/^(?=.{1,253}$)(?!-)[a-zA-Z0-9-]{1,63}(?<!-)(\.(?!-)[a-zA-Z0-9-]{1,63}(?<!-))+$/;
+const GIT_URL_REGEX = /^(https?:\/\/|ssh:\/\/|git@)\S+$/;
+
+const text = z.string();
+
+/**
+ * Every field is a plain string or boolean so the object always parses, and
+ * the rules live in superRefine: that way a step can validate its own fields
+ * while later steps still hold their (possibly empty) defaults.
+ */
+export const makeApplicationSchema = ({
+	requireServer,
+}: {
+	requireServer: boolean;
+}) =>
+	z
+		.object({
+			name: text,
+			appName: text,
+			description: text,
+			serverId: text,
+			source: z.enum(SOURCES),
+			github: z.object({
+				githubId: text,
+				repository: text,
+				branch: text,
+				buildPath: text,
+			}),
+			git: z.object({
+				url: text,
+				branch: text,
+				buildPath: text,
+				sshKeyId: text,
+			}),
+			docker: z.object({
+				image: text,
+				registryUrl: text,
+				username: text,
+				password: text,
+			}),
+			build: z.object({
+				type: z.nativeEnum(BuildType),
+				dockerfile: text,
+				dockerContextPath: text,
+				dockerBuildStage: text,
+				publishDirectory: text,
+				isStaticSpa: z.boolean(),
+				herokuVersion: text,
+				railpackVersion: text,
+			}),
+			domain: z.object({
+				mode: z.enum(DOMAIN_MODES),
+				host: text,
+				port: text,
+				https: z.boolean(),
+			}),
+			env: text,
+			deploy: z.boolean(),
+		})
+		.superRefine((values, ctx) => {
+			const require = (ok: boolean, path: string[], message: string) => {
+				if (!ok) ctx.addIssue({ code: "custom", path, message });
+			};
+
+			require(!!values.name.trim(), ["name"], "Enter a name.");
+			require(APP_NAME_REGEX.test(values.appName), [
+				"appName",
+			], APP_NAME_MESSAGE);
+			if (requireServer) {
+				require(!!values.serverId, ["serverId"], "Choose a server.");
+			}
+
+			if (values.source === "github") {
+				const { github } = values;
+				require(!!github.githubId, [
+					"github",
+					"githubId",
+				], "Choose a GitHub account.");
+				require(!!github.repository, [
+					"github",
+					"repository",
+				], "Choose a repository.");
+				require(BRANCH_REGEX.test(github.branch), [
+					"github",
+					"branch",
+				], "Choose a branch.");
+				require(github.buildPath.startsWith("/"), [
+					"github",
+					"buildPath",
+				], "Start the path with /.");
+			}
+			if (values.source === "git") {
+				const { git } = values;
+				require(GIT_URL_REGEX.test(git.url.trim()), [
+					"git",
+					"url",
+				], "Enter an https://, ssh:// or git@ repository URL.");
+				require(BRANCH_REGEX.test(git.branch), [
+					"git",
+					"branch",
+				], "Enter a valid branch name.");
+				require(git.buildPath.startsWith("/"), [
+					"git",
+					"buildPath",
+				], "Start the path with /.");
+			}
+			if (values.source === "docker") {
+				require(!!values.docker.image.trim(), [
+					"docker",
+					"image",
+				], "Enter an image, such as nginx:1.27.");
+			}
+
+			if (values.domain.mode !== "none") {
+				const port = Number(values.domain.port);
+				require(Number.isInteger(port) && port >= 1 && port <= 65535, [
+					"domain",
+					"port",
+				], "Enter a port between 1 and 65535.");
+			}
+			if (values.domain.mode === "custom") {
+				require(HOST_REGEX.test(values.domain.host.trim()), [
+					"domain",
+					"host",
+				], "Enter a domain name, such as app.example.com.");
+			}
+		});
+
+export type ApplicationForm = z.infer<ReturnType<typeof makeApplicationSchema>>;
+
+export const applicationDefaults = (slug: string): ApplicationForm => ({
+	name: "",
+	appName: `${slug}-`,
+	description: "",
+	serverId: "",
+	source: "github",
+	github: { githubId: "", repository: "", branch: "", buildPath: "/" },
+	git: { url: "", branch: "main", buildPath: "/", sshKeyId: "" },
+	docker: { image: "", registryUrl: "", username: "", password: "" },
+	build: {
+		type: BuildType.nixpacks,
+		dockerfile: "Dockerfile",
+		dockerContextPath: "",
+		dockerBuildStage: "",
+		publishDirectory: "",
+		isStaticSpa: false,
+		herokuVersion: "24",
+		railpackVersion: "0.15.4",
+	},
+	domain: { mode: "none", host: "", port: "3000", https: true },
+	env: "",
+	deploy: true,
+});
+
+/** The fields each step owns, validated before the wizard moves on. */
+export const STEP_FIELDS = {
+	basics: ["name", "appName", "description", "serverId"],
+	source: [
+		"source",
+		"github.githubId",
+		"github.repository",
+		"github.branch",
+		"github.buildPath",
+		"git.url",
+		"git.branch",
+		"git.buildPath",
+		"docker.image",
+	],
+	build: ["build"],
+	networking: ["domain.mode", "domain.host", "domain.port", "env"],
+} as const;
+
+export const buildsFromSource = (source: Source) =>
+	source === "github" || source === "git";

@@ -354,6 +354,7 @@ export const ConsoleEnvironment = () => {
 									/>
 									{canCreate && (
 										<CreateServiceMenu
+											projectId={projectId}
 											projectName={project?.name}
 											environmentId={environmentId}
 											size="sm"
@@ -404,6 +405,7 @@ export const ConsoleEnvironment = () => {
 									{canCreate && (
 										<div className="mt-2">
 											<CreateServiceMenu
+												projectId={projectId}
 												projectName={project?.name}
 												environmentId={environmentId}
 												size="sm"

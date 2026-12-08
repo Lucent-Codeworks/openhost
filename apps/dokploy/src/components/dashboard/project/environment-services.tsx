@@ -1,7 +1,9 @@
+import { Link } from "@tanstack/react-router";
 import {
 	Ban,
 	CheckCircle2,
 	ChevronDown,
+	Folder,
 	FolderInput,
 	Play,
 	PlusIcon,
@@ -33,6 +35,7 @@ import {
 import {
 	DropdownMenu,
 	DropdownMenuContent,
+	DropdownMenuItem,
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
@@ -713,11 +716,14 @@ export const BulkServiceActions = ({
 
 export const CreateServiceMenu = ({
 	projectName,
+	projectId,
 	environmentId,
 	label = "Create Service",
 	size = "default",
 }: {
 	projectName?: string;
+	/** When given, "Application" opens the create wizard instead of the dialog. */
+	projectId?: string;
 	environmentId: string;
 	label?: ReactNode;
 	size?: "default" | "sm";
@@ -735,7 +741,22 @@ export const CreateServiceMenu = ({
 				Actions
 			</DropdownMenuLabel>
 			<DropdownMenuSeparator />
-			<AddApplication projectName={projectName} environmentId={environmentId} />
+			{projectId ? (
+				<DropdownMenuItem asChild className="cursor-pointer space-x-3">
+					<Link
+						to="/dashboard/project/$projectId/environment/$environmentId/create/application"
+						params={{ projectId, environmentId }}
+					>
+						<Folder className="size-4 text-muted-foreground" />
+						<span>Application</span>
+					</Link>
+				</DropdownMenuItem>
+			) : (
+				<AddApplication
+					projectName={projectName}
+					environmentId={environmentId}
+				/>
+			)}
 			<AddDatabase projectName={projectName} environmentId={environmentId} />
 			<AddCompose projectName={projectName} environmentId={environmentId} />
 			<AddTemplate environmentId={environmentId} />
