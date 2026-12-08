@@ -26,6 +26,7 @@ import {
 	getTraefikOverview,
 	getUpdateData,
 	getWebServerSettings,
+	hasVerifiedSsoProvider,
 	IS_CLOUD,
 	isAdminPresent,
 	isPanelPortPublished,
@@ -92,7 +93,7 @@ import { appRouter } from "../root";
 import {
 	adminProcedure,
 	createTRPCRouter,
-	enterpriseProcedure,
+	instanceOwnerProcedure,
 	protectedProcedure,
 	publicProcedure,
 	requireSensitiveVerification,
@@ -577,14 +578,15 @@ export const settingsRouter = createTRPCRouter({
 			return true;
 		}),
 
-	updateEnforceSSO: enterpriseProcedure
+	updateEnforceSSO: instanceOwnerProcedure
 		.use(requireSensitiveVerification)
 		.input(z.object({ enforceSSO: z.boolean() }))
 		.mutation(async ({ input, ctx }) => {
-			if (IS_CLOUD) {
+			if (input.enforceSSO && !(await hasVerifiedSsoProvider())) {
 				throw new TRPCError({
 					code: "BAD_REQUEST",
-					message: "This feature is only available for self-hosted instances",
+					message:
+						"Add an SSO provider and verify its domain before enforcing SSO",
 				});
 			}
 

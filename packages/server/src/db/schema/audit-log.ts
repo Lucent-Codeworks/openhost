@@ -74,6 +74,7 @@ export const AUDIT_RESOURCE_TYPES = [
 	"deployment",
 	"user",
 	"customRole",
+	"ssoProvider",
 	"domain",
 	"certificate",
 	"registry",

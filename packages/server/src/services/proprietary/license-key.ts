@@ -5,7 +5,7 @@ import {
 	user,
 } from "@dokploy/server/db/schema";
 import { and, eq } from "drizzle-orm";
-import { getOrganizationOwnerId } from "./sso";
+import { getOrganizationOwnerId } from "../sso";
 
 export const hasValidLicense = async (organizationId: string) => {
 	const ownerId = await getOrganizationOwnerId(organizationId);

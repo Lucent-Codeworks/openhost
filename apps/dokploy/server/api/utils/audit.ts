@@ -55,7 +55,6 @@ export const SENSITIVE_QUERY_PATHS = new Set([
 	"vaultProvider.listSecretNames",
 	"telemetryProvider.one",
 	"certificates.one",
-	"sso.one",
 	"server.one",
 	"server.withSSHKey",
 	"application.one",

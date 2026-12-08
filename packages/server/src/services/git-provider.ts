@@ -1,6 +1,6 @@
 import { db } from "@dokploy/server/db";
 import { gitProvider, member } from "@dokploy/server/db/schema";
-import { getOrganizationOwnerId } from "@dokploy/server/services/proprietary/sso";
+import { getOrganizationOwnerId } from "@dokploy/server/services/sso";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 

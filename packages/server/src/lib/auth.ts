@@ -34,6 +34,10 @@ import {
 	SENSITIVE_VERIFICATION_REQUIRED,
 } from "../services/sensitive-action";
 import {
+	getSsoTrustedOrigins,
+	isEmailAllowedForSsoProvider,
+} from "../services/sso";
+import {
 	getWebServerSettings,
 	updateWebServerSettings,
 } from "../services/web-server-settings";
@@ -64,10 +68,15 @@ import { betterAuthSecret } from "./auth-secret";
 const resolveTrustedOrigins = async () => {
 	try {
 		if (IS_CLOUD) {
-			return await getTrustedOrigins();
+			const [trustedOrigins, ssoOrigins] = await Promise.all([
+				getTrustedOrigins(),
+				getSsoTrustedOrigins(),
+			]);
+			return [...trustedOrigins, ...ssoOrigins];
 		}
-		const [trustedOrigins, settings] = await Promise.all([
+		const [trustedOrigins, ssoOrigins, settings] = await Promise.all([
 			getTrustedOrigins(),
+			getSsoTrustedOrigins(),
 			getWebServerSettings(),
 		]);
 
@@ -82,6 +91,7 @@ const resolveTrustedOrigins = async () => {
 			...(settings?.host ? [`https://${settings?.host}`] : []),
 			...devOrigins,
 			...trustedOrigins,
+			...ssoOrigins,
 		];
 	} catch (error) {
 		console.error("Failed to resolve trusted origins:", error);
@@ -448,6 +458,18 @@ const createBetterAuth = () =>
 			user: {
 				create: {
 					before: async (_user, context) => {
+						if (context?.path.includes("/sso")) {
+							const providerId = context.params?.providerId;
+							if (
+								!providerId ||
+								!(await isEmailAllowedForSsoProvider(_user.email, providerId))
+							) {
+								throw new APIError("FORBIDDEN", {
+									message:
+										"This email address is not on a verified domain of the SSO provider",
+								});
+							}
+						}
 						if (context?.path.includes("/scim")) {
 							return { data: { emailVerified: true } };
 						}
@@ -764,7 +786,10 @@ const createBetterAuth = () =>
 				enableMetadata: true,
 				references: "user",
 			}),
-			sso({ trustEmailVerified: true }),
+			// Without verification, any registered IdP could assert another user's
+			// email and take over that account. Accounts are only linked for
+			// emails on the provider's DNS-verified domains.
+			sso({ domainVerification: { enabled: true } }),
 			scim({
 				beforeSCIMTokenGenerated: async ({ user }) => {
 					const dbUser = await db.query.user.findFirst({
@@ -827,6 +852,8 @@ const _auth = {
 	createApiKey: api.createApiKey,
 	registerSSOProvider: api.registerSSOProvider,
 	updateSSOProvider: api.updateSSOProvider,
+	requestDomainVerification: api.requestDomainVerification,
+	verifyDomain: api.verifyDomain,
 	generateSCIMToken: api.generateSCIMToken,
 	listSCIMProviderConnections: api.listSCIMProviderConnections,
 	deleteSCIMProviderConnection: api.deleteSCIMProviderConnection,
