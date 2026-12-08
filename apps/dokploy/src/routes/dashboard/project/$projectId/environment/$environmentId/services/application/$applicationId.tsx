@@ -7,6 +7,7 @@ import {
 import copy from "copy-to-clipboard";
 import { HelpCircle, ServerOff } from "lucide-react";
 import { toast } from "sonner";
+import { ConsoleApplication } from "~/components/console/application/console-application";
 import { ShowClusterSettings } from "~/components/dashboard/application/advanced/cluster/show-cluster-settings";
 import { ShowHighAvailability } from "~/components/dashboard/application/advanced/cluster/show-high-availability";
 import { AddCommand } from "~/components/dashboard/application/advanced/general/add-command";
@@ -53,6 +54,7 @@ import {
 } from "~/components/ui/tooltip";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
 import { pageTitle } from "~/lib/head";
+import { useUiMode } from "~/lib/ui-mode";
 import { api } from "~/utils/api";
 
 export const Route = createFileRoute(
@@ -79,8 +81,13 @@ export const Route = createFileRoute(
 			matches,
 			`Application: ${loaderData?.name} - ${loaderData?.projectName}`,
 		),
-	component: Service,
+	component: ApplicationRoute,
 });
+
+function ApplicationRoute() {
+	const [uiMode] = useUiMode();
+	return uiMode === "console" ? <ConsoleApplication /> : <Service />;
+}
 
 function Service() {
 	const { projectId, environmentId, applicationId } = Route.useParams();
