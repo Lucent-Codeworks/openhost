@@ -14,6 +14,8 @@ import {
 	type ApplicationForm,
 	applicationDefaults,
 	buildsFromSource,
+	type HostedSource,
+	isHostedSource,
 	makeApplicationSchema,
 	STEP_FIELDS,
 } from "./schema";
@@ -76,6 +78,9 @@ export const CreateApplicationWizard = () => {
 	const create = api.application.create.useMutation();
 	const saveGithub = api.application.saveGithubProvider.useMutation();
 	const saveGit = api.application.saveGitProvider.useMutation();
+	const saveGitlab = api.application.saveGitlabProvider.useMutation();
+	const saveBitbucket = api.application.saveBitbucketProvider.useMutation();
+	const saveGitea = api.application.saveGiteaProvider.useMutation();
 	const saveDocker = api.application.saveDockerProvider.useMutation();
 	const saveBuildType = api.application.saveBuildType.useMutation();
 	const saveEnvironment = api.application.saveEnvironment.useMutation();
@@ -83,6 +88,56 @@ export const CreateApplicationWizard = () => {
 	const createDomain = api.domain.create.useMutation();
 	const deploy = api.application.deploy.useMutation();
 	const [submitting, setSubmitting] = useState(false);
+
+	const saveHostedSource = (
+		provider: HostedSource,
+		applicationId: string,
+		hosted: ApplicationForm["hosted"],
+	) => {
+		const shared = { applicationId, watchPaths: [], enableSubmodules: false };
+		switch (provider) {
+			case "github":
+				return saveGithub.mutateAsync({
+					...shared,
+					githubId: hosted.providerId,
+					owner: hosted.owner,
+					repository: hosted.name,
+					branch: hosted.branch,
+					buildPath: hosted.buildPath,
+					triggerType: "push",
+				});
+			case "gitlab":
+				return saveGitlab.mutateAsync({
+					...shared,
+					gitlabId: hosted.providerId,
+					gitlabOwner: hosted.owner,
+					gitlabRepository: hosted.name,
+					gitlabProjectId: Number(hosted.projectId),
+					gitlabPathNamespace: hosted.pathNamespace,
+					gitlabBranch: hosted.branch,
+					gitlabBuildPath: hosted.buildPath,
+				});
+			case "bitbucket":
+				return saveBitbucket.mutateAsync({
+					...shared,
+					bitbucketId: hosted.providerId,
+					bitbucketOwner: hosted.owner,
+					bitbucketRepository: hosted.name,
+					bitbucketRepositorySlug: hosted.slug || hosted.name,
+					bitbucketBranch: hosted.branch,
+					bitbucketBuildPath: hosted.buildPath,
+				});
+			case "gitea":
+				return saveGitea.mutateAsync({
+					...shared,
+					giteaId: hosted.providerId,
+					giteaOwner: hosted.owner,
+					giteaRepository: hosted.name,
+					giteaBranch: hosted.branch,
+					giteaBuildPath: hosted.buildPath,
+				});
+		}
+	};
 
 	const validate = (fields: readonly string[]) => () =>
 		form.trigger(fields as (keyof ApplicationForm)[], { shouldFocus: true });
@@ -132,20 +187,10 @@ export const CreateApplicationWizard = () => {
 			}
 		};
 
-		if (values.source === "github") {
-			const [owner = "", repository = ""] = values.github.repository.split("/");
+		if (isHostedSource(values.source)) {
+			const provider = values.source;
 			await attempt("Source", () =>
-				saveGithub.mutateAsync({
-					applicationId,
-					githubId: values.github.githubId,
-					owner,
-					repository,
-					branch: values.github.branch,
-					buildPath: values.github.buildPath,
-					triggerType: "push",
-					watchPaths: [],
-					enableSubmodules: false,
-				}),
+				saveHostedSource(provider, applicationId, values.hosted),
 			);
 		}
 		if (values.source === "git") {

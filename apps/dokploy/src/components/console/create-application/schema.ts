@@ -2,8 +2,19 @@ import { z } from "zod";
 import { BuildType } from "~/components/dashboard/application/build/show";
 import { APP_NAME_MESSAGE, APP_NAME_REGEX } from "~/utils/schema";
 
-export const SOURCES = ["github", "git", "docker", "later"] as const;
+export const HOSTED_SOURCES = [
+	"github",
+	"gitlab",
+	"bitbucket",
+	"gitea",
+] as const;
+export type HostedSource = (typeof HOSTED_SOURCES)[number];
+
+export const SOURCES = [...HOSTED_SOURCES, "git", "docker", "later"] as const;
 export type Source = (typeof SOURCES)[number];
+
+export const isHostedSource = (source: Source): source is HostedSource =>
+	(HOSTED_SOURCES as readonly string[]).includes(source);
 
 export const DOMAIN_MODES = ["none", "generated", "custom"] as const;
 
@@ -33,9 +44,16 @@ export const makeApplicationSchema = ({
 			description: text,
 			serverId: text,
 			source: z.enum(SOURCES),
-			github: z.object({
-				githubId: text,
+			// Shared by GitHub, GitLab, Bitbucket and Gitea; the repository's
+			// owner, name and host-specific ids are copied in when it's picked.
+			hosted: z.object({
+				providerId: text,
 				repository: text,
+				owner: text,
+				name: text,
+				slug: text,
+				projectId: text,
+				pathNamespace: text,
 				branch: text,
 				buildPath: text,
 			}),
@@ -83,22 +101,22 @@ export const makeApplicationSchema = ({
 				require(!!values.serverId, ["serverId"], "Choose a server.");
 			}
 
-			if (values.source === "github") {
-				const { github } = values;
-				require(!!github.githubId, [
-					"github",
-					"githubId",
-				], "Choose a GitHub account.");
-				require(!!github.repository, [
-					"github",
+			if (isHostedSource(values.source)) {
+				const { hosted } = values;
+				require(!!hosted.providerId, [
+					"hosted",
+					"providerId",
+				], "Choose an account.");
+				require(!!hosted.repository, [
+					"hosted",
 					"repository",
 				], "Choose a repository.");
-				require(BRANCH_REGEX.test(github.branch), [
-					"github",
+				require(BRANCH_REGEX.test(hosted.branch), [
+					"hosted",
 					"branch",
 				], "Choose a branch.");
-				require(github.buildPath.startsWith("/"), [
-					"github",
+				require(hosted.buildPath.startsWith("/"), [
+					"hosted",
 					"buildPath",
 				], "Start the path with /.");
 			}
@@ -147,7 +165,17 @@ export const applicationDefaults = (slug: string): ApplicationForm => ({
 	description: "",
 	serverId: "",
 	source: "github",
-	github: { githubId: "", repository: "", branch: "", buildPath: "/" },
+	hosted: {
+		providerId: "",
+		repository: "",
+		owner: "",
+		name: "",
+		slug: "",
+		projectId: "",
+		pathNamespace: "",
+		branch: "",
+		buildPath: "/",
+	},
 	git: { url: "", branch: "main", buildPath: "/", sshKeyId: "" },
 	docker: { image: "", registryUrl: "", username: "", password: "" },
 	build: {
@@ -170,10 +198,10 @@ export const STEP_FIELDS = {
 	basics: ["name", "appName", "description", "serverId"],
 	source: [
 		"source",
-		"github.githubId",
-		"github.repository",
-		"github.branch",
-		"github.buildPath",
+		"hosted.providerId",
+		"hosted.repository",
+		"hosted.branch",
+		"hosted.buildPath",
 		"git.url",
 		"git.branch",
 		"git.buildPath",
@@ -184,4 +212,4 @@ export const STEP_FIELDS = {
 } as const;
 
 export const buildsFromSource = (source: Source) =>
-	source === "github" || source === "git";
+	source !== "docker" && source !== "later";

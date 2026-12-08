@@ -1,5 +1,4 @@
-import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { cn } from "~/lib/utils";
 
@@ -7,7 +6,7 @@ export type Choice<V extends string> = {
 	value: V;
 	label: string;
 	description?: ReactNode;
-	icon?: LucideIcon;
+	icon?: ComponentType<{ className?: string }>;
 	disabled?: boolean;
 };
 

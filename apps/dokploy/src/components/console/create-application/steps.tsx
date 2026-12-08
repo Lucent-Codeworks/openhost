@@ -1,10 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import {
 	Box,
 	Clock,
 	Container as ContainerIcon,
 	GitBranch,
-	Github,
 	Globe,
 	Link2,
 	Unplug,
@@ -14,6 +12,12 @@ import {
 	BuildType,
 	RAILPACK_VERSIONS,
 } from "~/components/dashboard/application/build/show";
+import {
+	BitbucketIcon,
+	GiteaIcon,
+	GithubIcon,
+	GitlabIcon,
+} from "~/components/icons/data-tools-icons";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
 	FormControl,
@@ -38,11 +42,15 @@ import { api } from "~/utils/api";
 import { type Choice, ChoiceTiles } from "../choice-tiles";
 import { Container } from "../container";
 import { KeyValueGrid } from "../key-value-grid";
-import { SearchSelect } from "../search-select";
-import { StatusIndicator } from "../status-indicator";
 import type { WizardControls } from "../wizard";
 import { WizardReviewSection } from "../wizard";
-import { type ApplicationForm, buildsFromSource, type Source } from "./schema";
+import { BuildPathField, HOSTED_LABEL, HostedSource } from "./hosted-source";
+import {
+	type ApplicationForm,
+	buildsFromSource,
+	isHostedSource,
+	type Source,
+} from "./schema";
 
 export const HOST_SERVER_LABEL = "openhost host";
 
@@ -179,27 +187,45 @@ const SOURCE_CHOICES: Choice<Source>[] = [
 	{
 		value: "github",
 		label: "GitHub",
-		icon: Github,
-		description: "Build from a repository in a connected GitHub account.",
+		icon: GithubIcon,
+		description: "A repository in a connected GitHub account.",
+	},
+	{
+		value: "gitlab",
+		label: "GitLab",
+		icon: GitlabIcon,
+		description: "A project in a connected GitLab account or instance.",
+	},
+	{
+		value: "bitbucket",
+		label: "Bitbucket",
+		icon: BitbucketIcon,
+		description: "A repository in a connected Bitbucket workspace.",
+	},
+	{
+		value: "gitea",
+		label: "Gitea",
+		icon: GiteaIcon,
+		description: "A repository on a connected Gitea server.",
 	},
 	{
 		value: "git",
 		label: "Git repository",
 		icon: GitBranch,
-		description: "Build from any Git URL, public or over SSH.",
+		description: "Any Git URL, public or over SSH.",
 	},
 	{
 		value: "docker",
 		label: "Docker image",
 		icon: ContainerIcon,
-		description: "Run an image from Docker Hub or a private registry.",
+		description: "An image from Docker Hub or a private registry.",
 	},
 	{
 		value: "later",
 		label: "Set up later",
 		icon: Clock,
 		description:
-			"Create the application now and connect GitLab, Bitbucket, Gitea or an upload from its page.",
+			"Create the application now and connect a source, or upload one, from its page.",
 	},
 ];
 
@@ -211,179 +237,21 @@ export const SourceStep = () => {
 			<ChoiceTiles
 				ariaLabel="Source"
 				value={source}
-				onChange={(value) => form.setValue("source", value)}
+				columns={3}
+				onChange={(value) => {
+					form.setValue("source", value);
+					// Accounts and repositories belong to one host, so a different
+					// host starts from an empty selection.
+					form.resetField("hosted");
+				}}
 				choices={SOURCE_CHOICES}
 			/>
-			{source === "github" && <GithubSource />}
+			{isHostedSource(source) && (
+				<HostedSource key={source} provider={source} />
+			)}
 			{source === "git" && <GitSource />}
 			{source === "docker" && <DockerSource />}
 		</div>
-	);
-};
-
-const GithubSource = () => {
-	const form = useFormContext<ApplicationForm>();
-	const githubId = useWatch({ control: form.control, name: "github.githubId" });
-	const repository = useWatch({
-		control: form.control,
-		name: "github.repository",
-	});
-	const [owner = "", repo = ""] = repository.split("/");
-
-	const { data: providers, isPending: loadingProviders } =
-		api.github.githubProviders.useQuery();
-	const { data: repositories, isFetching: loadingRepositories } =
-		api.github.getGithubRepositories.useQuery(
-			{ githubId },
-			{ enabled: !!githubId },
-		);
-	const { data: branches, isFetching: loadingBranches } =
-		api.github.getGithubBranches.useQuery(
-			{ owner, repo, githubId },
-			{ enabled: !!githubId && !!owner && !!repo },
-		);
-
-	if (!loadingProviders && (providers?.length ?? 0) === 0) {
-		return (
-			<Container>
-				<div className="flex flex-col items-start gap-2 text-sm">
-					<StatusIndicator type="info">
-						No GitHub account is connected
-					</StatusIndicator>
-					<p className="text-muted-foreground">
-						Connect one in{" "}
-						<Link
-							to="/dashboard/settings/git-providers"
-							className="text-primary hover:underline"
-						>
-							Git providers
-						</Link>
-						, or pick another source.
-					</p>
-				</div>
-			</Container>
-		);
-	}
-
-	return (
-		<Container>
-			<div className="grid max-w-xl gap-4">
-				<FormField
-					control={form.control}
-					name="github.githubId"
-					render={({ field, fieldState }) => (
-						<FormItem>
-							<FormLabel>GitHub account</FormLabel>
-							<SearchSelect
-								value={field.value}
-								onChange={(value) => {
-									field.onChange(value);
-									form.setValue("github.repository", "");
-									form.setValue("github.branch", "");
-								}}
-								loading={loadingProviders}
-								invalid={!!fieldState.error}
-								options={(providers ?? []).map((provider) => ({
-									value: provider.githubId,
-									label: provider.gitProvider.name,
-								}))}
-								placeholder="Choose an account"
-								searchPlaceholder="Find an account"
-								emptyText="No accounts found."
-							/>
-							<FormMessage />
-						</FormItem>
-					)}
-				/>
-				<FormField
-					control={form.control}
-					name="github.repository"
-					render={({ field, fieldState }) => (
-						<FormItem>
-							<FormLabel>Repository</FormLabel>
-							<SearchSelect
-								value={field.value}
-								onChange={(value) => {
-									field.onChange(value);
-									form.setValue("github.branch", "");
-								}}
-								disabled={!githubId}
-								loading={loadingRepositories}
-								invalid={!!fieldState.error}
-								options={(repositories ?? []).map((r) => ({
-									value: `${r.owner.login}/${r.name}`,
-									label: r.name,
-									hint: r.owner.login,
-								}))}
-								placeholder={
-									githubId ? "Choose a repository" : "Choose an account first"
-								}
-								searchPlaceholder="Find a repository"
-								emptyText="No repositories found."
-							/>
-							<FormMessage />
-						</FormItem>
-					)}
-				/>
-				<FormField
-					control={form.control}
-					name="github.branch"
-					render={({ field, fieldState }) => (
-						<FormItem>
-							<FormLabel>Branch</FormLabel>
-							<SearchSelect
-								value={field.value}
-								onChange={field.onChange}
-								disabled={!repository}
-								loading={loadingBranches}
-								invalid={!!fieldState.error}
-								options={(branches ?? []).map((b) => ({
-									value: b.name,
-									label: b.name,
-								}))}
-								placeholder={
-									repository ? "Choose a branch" : "Choose a repository first"
-								}
-								searchPlaceholder="Find a branch"
-								emptyText="No branches found."
-							/>
-							<FormDescription>
-								Pushes to this branch can trigger deploys.
-							</FormDescription>
-							<FormMessage />
-						</FormItem>
-					)}
-				/>
-				<BuildPathField name="github.buildPath" />
-			</div>
-		</Container>
-	);
-};
-
-const BuildPathField = ({
-	name,
-}: {
-	name: "github.buildPath" | "git.buildPath";
-}) => {
-	const form = useFormContext<ApplicationForm>();
-	return (
-		<FormField
-			control={form.control}
-			name={name}
-			render={({ field }) => (
-				<FormItem>
-					<FormLabel>Build path</FormLabel>
-					<FormControl>
-						<Input className="font-mono" {...field} />
-					</FormControl>
-					<FormDescription>
-						The folder inside the repository to build, for monorepos. Leave as /
-						for the repository root.
-					</FormDescription>
-					<FormMessage />
-				</FormItem>
-			)}
-		/>
 	);
 };
 
@@ -864,7 +732,7 @@ export const NetworkingStep = () => {
 };
 
 const SOURCE_LABEL: Record<Source, string> = {
-	github: "GitHub",
+	...HOSTED_LABEL,
 	git: "Git repository",
 	docker: "Docker image",
 	later: "Not set up yet",
@@ -911,11 +779,11 @@ export const ReviewStep = ({
 				<KeyValueGrid
 					items={[
 						{ label: "Source", value: SOURCE_LABEL[values.source] },
-						...(values.source === "github"
+						...(isHostedSource(values.source)
 							? [
-									{ label: "Repository", value: values.github.repository },
-									{ label: "Branch", value: values.github.branch },
-									{ label: "Build path", value: values.github.buildPath },
+									{ label: "Repository", value: values.hosted.repository },
+									{ label: "Branch", value: values.hosted.branch },
+									{ label: "Build path", value: values.hosted.buildPath },
 								]
 							: []),
 						...(values.source === "git"
