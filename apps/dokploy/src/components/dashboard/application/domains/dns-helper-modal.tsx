@@ -41,15 +41,18 @@ export const DnsHelperModal = ({
 
 	return (
 		<>
-			<Trigger onOpen={() => setVisible(true)}>
-				{children ?? (
+			{children ? (
+				<Trigger onOpen={() => setVisible(true)}>{children}</Trigger>
+			) : (
+				open === undefined && (
 					<Button
 						variant="icon"
 						iconName="status-info"
 						ariaLabel="DNS setup guide"
+						onClick={() => setVisible(true)}
 					/>
-				)}
-			</Trigger>
+				)
+			)}
 			<Modal
 				visible={visible}
 				onDismiss={() => setVisible(false)}
@@ -60,10 +63,7 @@ export const DnsHelperModal = ({
 					</Header>
 				}
 				footer={
-					<ModalFooter
-						onCancel={() => setVisible(false)}
-						cancelLabel="Close"
-					/>
+					<ModalFooter onCancel={() => setVisible(false)} cancelLabel="Close" />
 				}
 			>
 				<SpaceBetween size="l">
@@ -107,10 +107,7 @@ export const DnsHelperModal = ({
 					</Container>
 					<Container
 						header={
-							<Header
-								variant="h3"
-								description="After adding the records:"
-							>
+							<Header variant="h3" description="After adding the records:">
 								2. Verify the configuration
 							</Header>
 						}
@@ -123,8 +120,7 @@ export const DnsHelperModal = ({
 							</li>
 							<li>
 								<Box variant="span">
-									Test your domain by visiting{" "}
-									<Box variant="code">{url}</Box>
+									Test your domain by visiting <Box variant="code">{url}</Box>
 								</Box>
 							</li>
 							<li>

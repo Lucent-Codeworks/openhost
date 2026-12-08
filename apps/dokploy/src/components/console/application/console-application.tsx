@@ -180,13 +180,7 @@ export const ConsoleApplication = () => {
 						)}
 						{permissions?.domain.read && (
 							<TabsContent value="domains" className="pt-4">
-								<DomainsPanel
-									applicationId={applicationId}
-									serverId={application.serverId}
-									serverIp={
-										application.server?.ipAddress ?? hostIp ?? undefined
-									}
-								/>
+								<DomainsPanel applicationId={applicationId} />
 							</TabsContent>
 						)}
 						{permissions?.deployment.read && (
