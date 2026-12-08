@@ -18,8 +18,6 @@ import { ShowIconSettings } from "~/components/dashboard/application/icon/show-i
 import { ShowDockerLogs } from "~/components/dashboard/application/logs/show";
 import { ShowPatches } from "~/components/dashboard/application/patches/show-patches";
 import { ShowPreviewDeployments } from "~/components/dashboard/application/preview-deployments/show-preview-deployments";
-import { ShowSchedules } from "~/components/dashboard/application/schedules/show-schedules";
-import { ShowVolumeBackups } from "~/components/dashboard/application/volume-backups/show-volume-backups";
 import { ContainerFreeMonitoring } from "~/components/dashboard/monitoring/free/container/show-free-container-monitoring";
 import { ContainerPaidMonitoring } from "~/components/dashboard/monitoring/paid/container/show-paid-container-monitoring";
 import { AssignNetworks } from "~/components/dashboard/networks/assign-networks";
@@ -37,6 +35,7 @@ import { ApplicationConfiguration } from "./configuration";
 import { DeploymentsPanel } from "./deployments-panel";
 import { DomainsPanel } from "./domains-panel";
 import { EnvironmentPanel } from "./environment-panel";
+import { SchedulesPanel, VolumeBackupsPanel } from "./scheduled-jobs";
 
 const ROUTE =
 	"/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId";
@@ -242,15 +241,14 @@ export const ConsoleApplication = () => {
 						)}
 						{permissions?.schedule.read && (
 							<TabsContent value="schedules" className="pt-4">
-								<ShowSchedules id={applicationId} scheduleType="application" />
+								<SchedulesPanel applicationId={applicationId} />
 							</TabsContent>
 						)}
 						{permissions?.volumeBackup.read && (
 							<TabsContent value="volume-backups" className="pt-4">
-								<ShowVolumeBackups
-									id={applicationId}
-									type="application"
-									serverId={application.serverId || ""}
+								<VolumeBackupsPanel
+									applicationId={applicationId}
+									serverId={application.serverId}
 								/>
 							</TabsContent>
 						)}
