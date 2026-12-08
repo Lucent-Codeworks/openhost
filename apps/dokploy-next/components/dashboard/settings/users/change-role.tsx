@@ -147,8 +147,8 @@ export const ChangeRole = ({ memberId, currentRole, userEmail }: Props) => {
 										{customRoles && customRoles.length > 0 && (
 											<>
 												<br />
-												<strong>Custom roles:</strong> Enterprise-defined
-												permissions.
+												<strong>Custom roles:</strong> Permissions defined by
+												your organization.
 											</>
 										)}
 										<br />

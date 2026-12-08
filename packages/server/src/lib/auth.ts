@@ -27,8 +27,8 @@ import {
 	getUserByToken,
 } from "../services/admin";
 import { createAuditLog } from "../services/audit-log";
+import { getDefaultMemberRole } from "../services/custom-role";
 import { transferGitProvidersToOrganizationOwner } from "../services/git-provider";
-import { resolveOrganizationDefaultRole } from "../services/proprietary/license-key";
 import {
 	isSensitiveActionAllowed,
 	SENSITIVE_VERIFICATION_REQUIRED,
@@ -546,7 +546,7 @@ const createBetterAuth = () =>
 								where: eq(schema.member.userId, user.id),
 							});
 							if (membership) {
-								const defaultRole = await resolveOrganizationDefaultRole(
+								const defaultRole = await getDefaultMemberRole(
 									membership.organizationId,
 								);
 								if (defaultRole !== membership.role) {
@@ -612,7 +612,7 @@ const createBetterAuth = () =>
 								});
 							}
 							const defaultRole = provider.organizationId
-								? await resolveOrganizationDefaultRole(provider.organizationId)
+								? await getDefaultMemberRole(provider.organizationId)
 								: "member";
 							await db.insert(schema.member).values({
 								userId: user.id,

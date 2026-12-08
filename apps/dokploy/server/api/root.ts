@@ -38,7 +38,7 @@ import { previewDeploymentRouter } from "./routers/preview-deployment";
 import { projectRouter } from "./routers/project";
 import { projectExportImportRouter } from "./routers/project-export-import";
 import { cloudServerRouter } from "./routers/proprietary/cloud-server";
-import { customRoleRouter } from "./routers/proprietary/custom-role";
+import { customRoleRouter } from "./routers/custom-role";
 import { forwardAuthRouter } from "./routers/proprietary/forward-auth";
 import { licenseKeyRouter } from "./routers/proprietary/license-key";
 import { scimRouter } from "./routers/proprietary/scim";

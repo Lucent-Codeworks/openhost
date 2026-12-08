@@ -12,6 +12,7 @@ export * from "./services/account-deletion";
 export * from "./services/admin";
 export * from "./services/application";
 export * from "./services/audit-log";
+export * from "./services/custom-role";
 export * from "./services/backup";
 export * from "./services/bitbucket";
 export * from "./services/certificate";

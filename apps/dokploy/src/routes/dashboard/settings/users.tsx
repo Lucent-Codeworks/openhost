@@ -1,9 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { ManageCustomRoles } from "~/components/dashboard/settings/users/custom-roles/manage-custom-roles";
 import { ShowProjectAssignments } from "~/components/dashboard/settings/users/project-assignments/show-project-assignments";
 import { SecuritySettings } from "~/components/dashboard/settings/users/security-settings";
 import { ShowInvitations } from "~/components/dashboard/settings/users/show-invitations";
 import { ShowUsers } from "~/components/dashboard/settings/users/show-users";
-import { ManageCustomRoles } from "~/components/proprietary/roles/manage-custom-roles";
 import { pageTitle } from "~/lib/head";
 import { api } from "~/utils/api";
 
