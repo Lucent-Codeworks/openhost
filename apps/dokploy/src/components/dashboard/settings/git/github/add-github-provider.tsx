@@ -1,26 +1,36 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import Link from "@cloudscape-design/components/link";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Toggle from "@cloudscape-design/components/toggle";
 import { format } from "date-fns";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GithubIcon } from "~/components/icons/data-tools-icons";
-import { Button } from "~/components/ui/button";
-import { CardContent } from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Switch } from "~/components/ui/switch";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 import { DEFAULT_GITHUB_URL, resolveGithubBaseUrl } from "~/utils/github-utils";
 
-export const AddGithubProvider = () => {
-	const [isOpen, setIsOpen] = useState(false);
+interface Props {
+	/** Controlled mode; the built-in trigger button is hidden. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+}
+
+export const AddGithubProvider = ({ open, onOpenChange }: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	const formRef = useRef<HTMLFormElement>(null);
 	const { data: activeOrganization } = api.organization.active.useQuery();
 
 	const { data: session } = api.user.session.useQuery();
-	const { data } = api.user.get.useQuery();
 	const [manifest, setManifest] = useState("");
 	const [isOrganization, setIsOrganization] = useState(false);
 	const [organizationName, setOrganization] = useState("");
@@ -58,117 +68,91 @@ export const AddGithubProvider = () => {
 		setManifest(manifest);
 	}, [activeOrganization?.id, session?.user?.id, baseUrl]);
 
+	const disabled =
+		!!githubUrlError || (isOrganization && organizationName.length < 1);
+	const installationsUrl =
+		isOrganization && organizationName
+			? `${baseUrl}/organizations/${organizationName}/settings/installations`
+			: `${baseUrl}/settings/installations`;
+
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button variant="secondary" className="flex items-center space-x-1">
-					<GithubIcon className="text-current fill-current" />
-					<span>Github</span>
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl ">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						Github Provider <GithubIcon className="size-5" />
-					</DialogTitle>
-				</DialogHeader>
-
-				<div id="hook-form-add-project" className="grid w-full gap-1">
-					<CardContent className="p-0">
-						<div className="flex flex-col ">
-							<p className="text-muted-foreground text-sm">
-								To integrate your GitHub account with our services, you'll need
-								to create and install a GitHub app. This process is
-								straightforward and only takes a few minutes. Click the button
-								below to get started.
-							</p>
-							<div className="mt-4 flex flex-col gap-4">
-								<div className="flex flex-col gap-2">
-									<span className="text-sm">GitHub URL</span>
-									<Input
-										placeholder={DEFAULT_GITHUB_URL}
-										value={githubUrl}
-										onChange={(e) => setGithubUrl(e.target.value)}
-									/>
-									<span className="text-muted-foreground text-xs">
-										Leave as is for github.com. For GitHub Enterprise, use your
-										instance URL (e.g. https://acme.ghe.com or
-										https://github.acme.com).
-									</span>
-									{githubUrlError && (
-										<span className="text-destructive text-xs">
-											{githubUrlError}
-										</span>
-									)}
-								</div>
-
-								<div className="flex flex-row gap-4">
-									<span>Organization?</span>
-									<Switch
-										checked={isOrganization}
-										onCheckedChange={(checked) => setIsOrganization(checked)}
-									/>
-								</div>
-
-								{isOrganization && (
-									<Input
-										required
-										placeholder="Organization name"
-										onChange={(e) => setOrganization(e.target.value)}
-									/>
-								)}
-							</div>
-							<form
-								action={
-									isOrganization
-										? `${baseUrl}/organizations/${organizationName}/settings/apps/new?state=gh_init:${activeOrganization?.id}:${session?.user?.id ?? ""}`
-										: `${baseUrl}/settings/apps/new?state=gh_init:${activeOrganization?.id}:${session?.user?.id ?? ""}`
-								}
-								method="post"
-							>
-								<input
-									type="text"
-									name="manifest"
-									id="manifest"
-									defaultValue={manifest}
-									className="invisible"
+		<>
+			{open === undefined && (
+				<Trigger onOpen={() => setVisible(true)}>
+					<Button iconSvg={<GithubIcon />}>GitHub</Button>
+				</Trigger>
+			)}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				header="Connect GitHub"
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						primaryLabel="Create GitHub app"
+						onPrimary={() => formRef.current?.submit()}
+						disabled={disabled}
+					/>
+				}
+			>
+				{/* GitHub's app manifest flow needs a real POST navigation to GitHub. */}
+				<form
+					ref={formRef}
+					action={
+						isOrganization
+							? `${baseUrl}/organizations/${organizationName}/settings/apps/new?state=gh_init:${activeOrganization?.id}:${session?.user?.id ?? ""}`
+							: `${baseUrl}/settings/apps/new?state=gh_init:${activeOrganization?.id}:${session?.user?.id ?? ""}`
+					}
+					method="post"
+					onSubmit={(event) => {
+						if (disabled) event.preventDefault();
+					}}
+				>
+					<input type="hidden" name="manifest" value={manifest} />
+					<SpaceBetween size="l">
+						<Box variant="p" color="text-body-secondary">
+							To connect your GitHub account, create and install a GitHub app.
+							It only takes a few minutes.
+						</Box>
+						<FormField
+							label="GitHub URL"
+							constraintText="Leave as is for github.com. For GitHub Enterprise, use your instance URL (for example https://acme.ghe.com or https://github.acme.com)."
+							errorText={githubUrlError}
+						>
+							<Input
+								placeholder={DEFAULT_GITHUB_URL}
+								value={githubUrl}
+								onChange={({ detail }) => setGithubUrl(detail.value)}
+								invalid={!!githubUrlError}
+							/>
+						</FormField>
+						<Toggle
+							checked={isOrganization}
+							onChange={({ detail }) => setIsOrganization(detail.checked)}
+						>
+							Create the app in an organization
+						</Toggle>
+						{isOrganization && (
+							<FormField label="Organization name">
+								<Input
+									placeholder="Organization name"
+									value={organizationName}
+									onChange={({ detail }) => setOrganization(detail.value)}
 								/>
-								<br />
-
-								<div className="flex w-full items-center justify-between">
-									<a
-										href={
-											isOrganization && organizationName
-												? `${baseUrl}/organizations/${organizationName}/settings/installations`
-												: `${baseUrl}/settings/installations`
-										}
-										className={`text-muted-foreground text-sm hover:underline duration-300
-											 ${
-													isOrganization && !organizationName
-														? "pointer-events-none opacity-50"
-														: ""
-}`}
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										Unsure if you already have an app?
-									</a>
-									<Button
-										disabled={
-											!!githubUrlError ||
-											(isOrganization && organizationName.length < 1)
-										}
-										type="submit"
-										className="self-end"
-									>
-										Create GitHub App
-									</Button>
-								</div>
-							</form>
-						</div>
-					</CardContent>
-				</div>
-			</DialogContent>
-		</Dialog>
+							</FormField>
+						)}
+						{isOrganization && !organizationName ? (
+							<Box color="text-status-inactive">
+								Unsure if you already have an app?
+							</Box>
+						) : (
+							<Link href={installationsUrl} external>
+								Unsure if you already have an app?
+							</Link>
+						)}
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

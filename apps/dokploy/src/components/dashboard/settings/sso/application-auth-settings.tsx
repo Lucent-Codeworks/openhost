@@ -1,34 +1,21 @@
-import { Copy, Loader2, Server, ShieldCheck, Trash2 } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import Toggle from "@cloudscape-design/components/toggle";
 import { useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type Target = RouterOutputs["forwardAuth"]["listGates"][number];
@@ -36,6 +23,14 @@ type CertificateType = "none" | "letsencrypt" | "custom";
 
 const errorMessage = (err: unknown, fallback: string) =>
 	err instanceof Error ? err.message : fallback;
+
+const CERTIFICATE_OPTIONS: { value: CertificateType; label: string }[] = [
+	{ value: "letsencrypt", label: "Let's Encrypt" },
+	{ value: "none", label: "None" },
+	{ value: "custom", label: "Custom resolver" },
+];
+
+const targetKey = (target: Target) => target.serverId ?? "dokploy";
 
 const GateDialog = ({
 	target,
@@ -59,14 +54,22 @@ const GateDialog = ({
 	const [customCertResolver, setCustomCertResolver] = useState(
 		gate?.customCertResolver ?? "",
 	);
+	const [error, setError] = useState<string | null>(null);
 	const oidcProviders = (sso?.providers ?? []).filter((p) => p.type === "oidc");
+	const providerOptions = oidcProviders.map((p) => ({
+		value: p.providerId,
+		label: p.providerId,
+		description: p.issuer,
+	}));
 	const domain = authDomain.trim().toLowerCase();
 	const callbackUrl = domain
 		? `${https ? "https" : "http"}://${domain}/oauth2/callback`
 		: "";
+	const canSave = !!providerId && !!domain;
 
 	const handleSave = async () => {
-		if (!target) return;
+		if (!target || !canSave) return;
+		setError(null);
 		try {
 			await configure.mutateAsync({
 				serverId: target.serverId,
@@ -78,138 +81,149 @@ const GateDialog = ({
 					certificateType === "custom" ? customCertResolver.trim() : undefined,
 			});
 			await utils.forwardAuth.listGates.invalidate();
-			toast.success("Application authentication deployed");
+			notify("success", { header: "Application authentication deployed" });
 			onOpenChange(false);
 		} catch (err) {
-			toast.error(
-				errorMessage(err, "Could not deploy the authentication proxy"),
-			);
+			setError(errorMessage(err, "Could not deploy the authentication proxy"));
 		}
 	};
 
 	return (
-		<Dialog open={!!target} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle>
-						Application authentication on {target?.name}
-					</DialogTitle>
-					<DialogDescription>
+		<Modal
+			visible={!!target}
+			onDismiss={() => onOpenChange(false)}
+			size="medium"
+			header={`Application authentication on ${target?.name ?? ""}`}
+			footer={
+				<ModalFooter
+					onCancel={() => onOpenChange(false)}
+					primaryLabel={gate ? "Save and redeploy" : "Deploy"}
+					onPrimary={() => void handleSave()}
+					loading={configure.isPending}
+					disabled={!canSave}
+				/>
+			}
+		>
+			<form
+				onSubmit={(event) => {
+					event.preventDefault();
+					void handleSave();
+				}}
+			>
+				<SpaceBetween size="l">
+					<Box variant="p" color="text-body-secondary">
 						Deploys an authentication proxy (oauth2-proxy) on this server.
 						Protected domains send visitors to your identity provider before
 						they reach the application.
-					</DialogDescription>
-				</DialogHeader>
-				<div className="space-y-4">
-					<div className="space-y-2">
-						<Label htmlFor="gate-provider">Identity provider</Label>
-						<Select value={providerId} onValueChange={setProviderId}>
-							<SelectTrigger id="gate-provider">
-								<SelectValue placeholder="Select an OpenID Connect provider" />
-							</SelectTrigger>
-							<SelectContent>
-								{oidcProviders.map((p) => (
-									<SelectItem key={p.providerId} value={p.providerId}>
-										{p.providerId} ({p.issuer})
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						{sso && oidcProviders.length === 0 && (
-							<p className="text-xs text-muted-foreground">
-								Add an OpenID Connect provider under Single Sign-On first.
-							</p>
-						)}
-					</div>
-					<div className="space-y-2">
-						<Label htmlFor="gate-domain">Auth domain</Label>
+					</Box>
+					{error && (
+						<Alert type="error" header="Couldn't deploy the proxy">
+							{error}
+						</Alert>
+					)}
+					<FormField
+						label="Identity provider"
+						constraintText={
+							sso && oidcProviders.length === 0
+								? "Add an OpenID Connect provider under Single sign-on first."
+								: undefined
+						}
+					>
+						<Select
+							selectedOption={
+								providerOptions.find((o) => o.value === providerId) ?? null
+							}
+							onChange={({ detail }) =>
+								setProviderId(detail.selectedOption.value ?? "")
+							}
+							options={providerOptions}
+							placeholder="Choose an OpenID Connect provider"
+							empty="No OpenID Connect providers"
+						/>
+					</FormField>
+					<FormField
+						label="Auth domain"
+						constraintText="Point its DNS at this server. Only domains under the same base domain (for example app.example.com) can be protected."
+					>
 						<Input
-							id="gate-domain"
 							value={authDomain}
 							placeholder="auth.example.com"
-							onChange={(e) => setAuthDomain(e.target.value)}
+							onChange={({ detail }) => setAuthDomain(detail.value)}
 						/>
-						<p className="text-xs text-muted-foreground">
-							Point its DNS at this server. Only domains under the same base
-							domain (for example app.example.com) can be protected.
-						</p>
-					</div>
-					<div className="flex items-center justify-between rounded-md border px-3 py-2">
-						<Label htmlFor="gate-https">HTTPS</Label>
-						<Switch
-							id="gate-https"
-							checked={https}
-							onCheckedChange={setHttps}
-						/>
-					</div>
+					</FormField>
+					<Toggle
+						checked={https}
+						onChange={({ detail }) => setHttps(detail.checked)}
+					>
+						HTTPS
+					</Toggle>
 					{https && (
-						<div className="space-y-2">
-							<Label htmlFor="gate-cert">Certificate</Label>
-							<Select
-								value={certificateType}
-								onValueChange={(v) => setCertificateType(v as CertificateType)}
-							>
-								<SelectTrigger id="gate-cert">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="letsencrypt">Let's Encrypt</SelectItem>
-									<SelectItem value="none">None</SelectItem>
-									<SelectItem value="custom">Custom resolver</SelectItem>
-								</SelectContent>
-							</Select>
-							{certificateType === "custom" && (
-								<Input
-									aria-label="Certificate resolver"
-									value={customCertResolver}
-									placeholder="Resolver name"
-									onChange={(e) => setCustomCertResolver(e.target.value)}
+						<FormField label="Certificate">
+							<SpaceBetween size="xs">
+								<Select
+									selectedOption={
+										CERTIFICATE_OPTIONS.find(
+											(o) => o.value === certificateType,
+										) ?? null
+									}
+									onChange={({ detail }) =>
+										setCertificateType(
+											detail.selectedOption.value as CertificateType,
+										)
+									}
+									options={CERTIFICATE_OPTIONS}
 								/>
-							)}
-						</div>
+								{certificateType === "custom" && (
+									<Input
+										ariaLabel="Certificate resolver"
+										value={customCertResolver}
+										placeholder="Resolver name"
+										onChange={({ detail }) =>
+											setCustomCertResolver(detail.value)
+										}
+									/>
+								)}
+							</SpaceBetween>
+						</FormField>
 					)}
 					{callbackUrl && (
-						<AlertBlock type="info">
-							<div className="space-y-2">
-								<span>
-									Add this redirect URI to the provider's client in your
-									identity provider:
-								</span>
-								<div className="flex items-center gap-2">
-									<code className="flex-1 break-all rounded-md border bg-muted px-2 py-1 text-xs">
-										{callbackUrl}
-									</code>
-									<Button
-										type="button"
-										variant="ghost"
-										size="icon"
-										aria-label="Copy redirect URI"
-										onClick={() => {
-											navigator.clipboard.writeText(callbackUrl);
-											toast.success("Copied");
-										}}
-									>
-										<Copy className="size-4" />
-									</Button>
-								</div>
-							</div>
-						</AlertBlock>
+						<Alert type="info" header="Add this redirect URI to your provider">
+							<SpaceBetween size="xs">
+								<Box variant="p">
+									Register it on the provider's client in your identity
+									provider.
+								</Box>
+								<CopyToClipboard
+									variant="inline"
+									textToCopy={callbackUrl}
+									copyButtonAriaLabel="Copy redirect URI"
+									copySuccessText="Redirect URI copied"
+									copyErrorText="Couldn't copy the redirect URI"
+								/>
+							</SpaceBetween>
+						</Alert>
 					)}
-				</div>
-				<DialogFooter>
-					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
-					</Button>
-					<Button
-						onClick={handleSave}
-						isLoading={configure.isPending}
-						disabled={!providerId || !domain}
-					>
-						{gate ? "Save and redeploy" : "Deploy"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+				</SpaceBetween>
+			</form>
+		</Modal>
+	);
+};
+
+const GateStatus = ({ target }: { target: Target }) => {
+	if (!target.gate) {
+		return <StatusIndicator type="stopped">Not set up</StatusIndicator>;
+	}
+	return (
+		<SpaceBetween direction="horizontal" size="xs">
+			{target.gate.running ? (
+				<StatusIndicator type="success">Running</StatusIndicator>
+			) : (
+				<StatusIndicator type="error">Not running</StatusIndicator>
+			)}
+			{!target.gate.providerId && (
+				<StatusIndicator type="warning">Provider deleted</StatusIndicator>
+			)}
+		</SpaceBetween>
 	);
 };
 
@@ -218,111 +232,138 @@ export const ApplicationAuthSettings = () => {
 	const { data: targets, isPending } = api.forwardAuth.listGates.useQuery();
 	const remove = api.forwardAuth.removeGate.useMutation();
 	const [editing, setEditing] = useState<Target | null>(null);
+	const [selectedKey, setSelectedKey] = useState<string | null>(null);
+	const [removing, setRemoving] = useState<Target | null>(null);
+	const selected =
+		targets?.find((target) => targetKey(target) === selectedKey) ?? null;
 
 	const handleRemove = async (target: Target) => {
 		try {
 			await remove.mutateAsync({ serverId: target.serverId });
 			await utils.forwardAuth.listGates.invalidate();
-			toast.success("Authentication proxy removed");
+			notify("success", { header: "Authentication proxy removed" });
 		} catch (err) {
-			toast.error(errorMessage(err, "Could not remove the proxy"));
+			notify("error", {
+				header: "Couldn't remove the proxy",
+				content: errorMessage(err, "Could not remove the proxy"),
+			});
 		}
 	};
 
 	return (
 		<>
-			<CardHeader>
-				<CardTitle className="text-xl flex flex-row gap-2">
-					<ShieldCheck className="size-6 text-muted-foreground self-center" />
-					Application Authentication
-				</CardTitle>
-				<CardDescription>
-					Put deployed applications behind your identity provider. Set up the
-					authentication proxy per server here, then turn on SSO for individual
-					domains from each application's Domains tab.
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="px-3 sm:px-6 py-8 border-t">
-				{isPending ? (
-					<div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-						<span>Loading...</span>
-						<Loader2 className="size-4 animate-spin" />
-					</div>
-				) : !targets?.length ? (
-					<p className="text-sm text-muted-foreground">
-						No servers you can manage. Remote servers appear here, and the
-						Dokploy server is managed by the instance owner.
-					</p>
-				) : (
-					<div className="divide-y rounded-md border">
-						{targets.map((target) => (
-							<div
-								key={target.serverId ?? "dokploy"}
-								className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-							>
-								<div className="flex min-w-0 flex-col gap-1">
-									<div className="flex flex-wrap items-center gap-2">
-										<Server className="size-4 text-muted-foreground" />
-										<span className="font-medium">{target.name}</span>
-										{!target.gate ? (
-											<Badge variant="outline">Not set up</Badge>
-										) : target.gate.running ? (
-											<Badge variant="secondary">Running</Badge>
-										) : (
-											<Badge variant="destructive">Not running</Badge>
-										)}
-										{target.gate && !target.gate.providerId && (
-											<Badge variant="destructive">Provider deleted</Badge>
-										)}
-									</div>
-									{target.gate && (
-										<span className="truncate text-xs text-muted-foreground">
-											{target.gate.authDomain} · {target.gate.providerId} ·{" "}
-											{target.gate.protectedDomains} protected domain
-											{target.gate.protectedDomains === 1 ? "" : "s"}
-										</span>
-									)}
-								</div>
-								<div className="flex items-center gap-1">
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => setEditing(target)}
-									>
-										{target.gate ? "Configure" : "Set up"}
-									</Button>
-									{target.gate && (
-										<DialogAction
-											title={`Remove authentication from ${target.name}?`}
-											description={
-												target.gate.protectedDomains > 0
+			<Table
+				variant="container"
+				items={targets ?? []}
+				loading={isPending}
+				loadingText="Loading servers"
+				trackBy={targetKey}
+				selectionType="single"
+				selectedItems={selected ? [selected] : []}
+				onSelectionChange={({ detail }) =>
+					setSelectedKey(
+						detail.selectedItems[0] ? targetKey(detail.selectedItems[0]) : null,
+					)
+				}
+				ariaLabels={{
+					selectionGroupLabel: "Server selection",
+					itemSelectionLabel: (_, target) => `Select ${target.name}`,
+				}}
+				header={
+					<Header
+						variant="h2"
+						counter={targets ? `(${targets.length})` : undefined}
+						description="Put deployed applications behind your identity provider. Set up the authentication proxy per server here, then turn on SSO for individual domains from each application's Domains tab."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<ButtonDropdown
+									disabled={!selected?.gate}
+									items={[
+										{
+											id: "remove",
+											text: "Remove authentication",
+											disabledReason:
+												selected?.gate && selected.gate.protectedDomains > 0
 													? "Turn off SSO on the protected domains first."
-													: "The authentication proxy and its auth domain are removed."
-											}
-											disabled={
-												remove.isPending || target.gate.protectedDomains > 0
-											}
-											onClick={() => handleRemove(target)}
-										>
-											<Button
-												variant="ghost"
-												size="icon"
-												aria-label={`Remove authentication from ${target.name}`}
-											>
-												<Trash2 className="size-4 text-destructive" />
-											</Button>
-										</DialogAction>
-									)}
-								</div>
-							</div>
-						))}
-					</div>
-				)}
-			</CardContent>
+													: undefined,
+											disabled:
+												!!selected?.gate && selected.gate.protectedDomains > 0,
+										},
+									]}
+									onItemClick={({ detail }) => {
+										if (detail.id === "remove" && selected) {
+											setRemoving(selected);
+										}
+									}}
+								>
+									Actions
+								</ButtonDropdown>
+								<Button
+									variant="primary"
+									disabled={!selected}
+									onClick={() => selected && setEditing(selected)}
+								>
+									{selected?.gate ? "Configure" : "Set up"}
+								</Button>
+							</SpaceBetween>
+						}
+					>
+						Application authentication
+					</Header>
+				}
+				columnDefinitions={[
+					{
+						id: "name",
+						header: "Server",
+						isRowHeader: true,
+						cell: (target) => <Box fontWeight="bold">{target.name}</Box>,
+					},
+					{
+						id: "status",
+						header: "Status",
+						cell: (target) => <GateStatus target={target} />,
+					},
+					{
+						id: "authDomain",
+						header: "Auth domain",
+						cell: (target) => target.gate?.authDomain || "-",
+					},
+					{
+						id: "provider",
+						header: "Provider",
+						cell: (target) => target.gate?.providerId || "-",
+					},
+					{
+						id: "protected",
+						header: "Protected domains",
+						cell: (target) => (target.gate ? target.gate.protectedDomains : "-"),
+					},
+				]}
+				empty={
+					<Box textAlign="center" color="inherit">
+						<SpaceBetween size="m">
+							<b>No servers</b>
+							<Box variant="p" color="inherit">
+								No servers you can manage. Remote servers appear here, and the
+								Dokploy server is managed by the instance owner.
+							</Box>
+						</SpaceBetween>
+					</Box>
+				}
+			/>
 			<GateDialog
-				key={editing ? (editing.serverId ?? "dokploy") : "none"}
+				key={editing ? targetKey(editing) : "none"}
 				target={editing}
 				onOpenChange={(open) => !open && setEditing(null)}
+			/>
+			<DialogAction
+				open={!!removing}
+				onOpenChange={(open) => !open && setRemoving(null)}
+				title={`Remove authentication from ${removing?.name ?? ""}?`}
+				description="The authentication proxy and its auth domain are removed."
+				confirmLabel="Remove"
+				disabled={remove.isPending}
+				onClick={() => removing && handleRemove(removing)}
 			/>
 		</>
 	);

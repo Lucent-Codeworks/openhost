@@ -1,41 +1,20 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import {
 	STRONG_PASSWORD_MESSAGE,
 	STRONG_PASSWORD_REGEX,
 } from "@dokploy/server/utils/password-validation";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput, RhfSelect } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const addInvitation = z
@@ -99,7 +78,12 @@ const addInvitation = z
 
 type AddInvitation = z.infer<typeof addInvitation>;
 
-export const AddInvitation = () => {
+export const AddInvitation = ({
+	children,
+}: {
+	/** The element that opens the modal; defaults to an "Add invitation" button. */
+	children?: ReactNode;
+} = {}) => {
 	const [open, setOpen] = useState(false);
 	const utils = api.useUtils();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
@@ -161,7 +145,7 @@ export const AddInvitation = () => {
 					password: data.password!,
 					role: data.role,
 				});
-				toast.success("User created with initial credentials");
+				notify("success", { header: `Created user ${data.email}` });
 				setOpen(false);
 			} else {
 				const result = await inviteMember({
@@ -175,22 +159,26 @@ export const AddInvitation = () => {
 						notificationId: data.notificationId || "",
 					})
 						.then(() => {
-							toast.success("Invitation created and email sent");
+							notify("success", {
+								header: `Invited ${data.email} and sent the email`,
+							});
 						})
-						.catch((error: any) => {
-							toast.error(error.message);
+						.catch((error: Error) => {
+							notify("warning", {
+								header: "Created the invitation, but couldn't send the email",
+								content: error.message,
+							});
 						});
 				} else {
-					toast.success("Invitation created");
+					notify("success", { header: `Invited ${data.email}` });
 				}
 
 				setOpen(false);
 			}
 		} catch (error) {
-			const message =
-				error instanceof Error ? error.message : "Failed to create user";
-			setError(message);
-			toast.error(message);
+			setError(
+				error instanceof Error ? error.message : "Failed to create user",
+			);
 		} finally {
 			await Promise.all([
 				utils.organization.allInvitations.invalidate(),
@@ -199,218 +187,131 @@ export const AddInvitation = () => {
 		}
 	};
 
-	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger className="" asChild>
-				<Button>
-					<PlusIcon className="h-4 w-4" /> Add Invitation
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle>Add Invitation</DialogTitle>
-					<DialogDescription>
-						{mode === "credentials"
-							? "Create a user with initial credentials"
-							: "Invite a new user"}
-					</DialogDescription>
-				</DialogHeader>
-				{error && <AlertBlock type="error">{error}</AlertBlock>}
+	const submit = form.handleSubmit(onSubmit);
 
-				<Form {...form}>
-					<form
-						id="hook-form-add-invitation"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4 "
+	const roleOptions = [
+		{ value: "member", label: "Member" },
+		{ value: "admin", label: "Admin" },
+		...(customRoles ?? []).map((role) => ({
+			value: role.role,
+			label: role.role,
+		})),
+	];
+
+	return (
+		<>
+			<Trigger onOpen={() => setOpen(true)}>
+				{children ?? (
+					<Button variant="primary" iconName="add-plus">
+						Add invitation
+					</Button>
+				)}
+			</Trigger>
+			<Modal
+				visible={open}
+				onDismiss={() => setOpen(false)}
+				size="medium"
+				header={
+					<Header
+						description={
+							mode === "credentials"
+								? "Create a user with initial credentials."
+								: "Invite a new user by email."
+						}
 					>
+						Add invitation
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={() => setOpen(false)}
+						primaryLabel={mode === "credentials" ? "Create user" : "Invite"}
+						onPrimary={() => void submit()}
+						loading={isInviting || isCreating}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void submit();
+					}}
+				>
+					<SpaceBetween size="l">
+						{error && (
+							<Alert type="error" header="Couldn't add the user">
+								{error}
+							</Alert>
+						)}
 						{!isCloud && (
-							<FormField
+							<RhfSelect
 								control={form.control}
 								name="mode"
-								render={({ field }) => {
-									return (
-										<FormItem>
-											<FormLabel>Invite Method</FormLabel>
-											<Select
-												onValueChange={field.onChange}
-												value={field.value}
-											>
-												<FormControl>
-													<SelectTrigger>
-														<SelectValue placeholder="Select invite method" />
-													</SelectTrigger>
-												</FormControl>
-												<SelectContent>
-													<SelectItem value="invitation">
-														Invitation Link
-													</SelectItem>
-													<SelectItem value="credentials">
-														Initial Credentials
-													</SelectItem>
-												</SelectContent>
-											</Select>
-											<FormDescription>
-												Choose between invitation link flow or direct
-												credentials provisioning
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									);
-								}}
+								label="Invite method"
+								description="Send an invitation link, or create the user with a password they can use right away."
+								options={[
+									{ value: "invitation", label: "Invitation link" },
+									{ value: "credentials", label: "Initial credentials" },
+								]}
 							/>
 						)}
 
-						<FormField
+						<RhfInput
 							control={form.control}
 							name="email"
-							render={({ field }) => {
-								return (
-									<FormItem>
-										<FormLabel>Email</FormLabel>
-										<FormControl>
-											<Input placeholder={"email@dokploy.com"} {...field} />
-										</FormControl>
-										<FormDescription>
-											This will be the email of the new user
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								);
-							}}
+							label="Email"
+							type="email"
+							placeholder="email@example.com"
+							description="The email address of the new user."
 						/>
 
-						<FormField
+						<RhfSelect
 							control={form.control}
 							name="role"
-							render={({ field }) => {
-								return (
-									<FormItem>
-										<FormLabel>Role</FormLabel>
-										<Select onValueChange={field.onChange} value={field.value}>
-											<FormControl>
-												<SelectTrigger>
-													<SelectValue placeholder="Select a role" />
-												</SelectTrigger>
-											</FormControl>
-											<SelectContent>
-												<SelectItem value="member">Member</SelectItem>
-												<SelectItem value="admin">Admin</SelectItem>
-												{customRoles?.map((role) => (
-													<SelectItem key={role.role} value={role.role}>
-														{role.role}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										<FormDescription>
-											Select the role for the new user
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								);
-							}}
+							label="Role"
+							placeholder="Choose a role"
+							options={roleOptions}
+							description="The role for the new user."
 						/>
 
 						{!isCloud && mode === "invitation" && (
-							<FormField
+							<RhfSelect
 								control={form.control}
 								name="notificationId"
-								render={({ field }) => {
-									return (
-										<FormItem>
-											<FormLabel>Email Provider</FormLabel>
-											<Select
-												onValueChange={field.onChange}
-												value={field.value}
-											>
-												<FormControl>
-													<SelectTrigger>
-														<SelectValue placeholder="Select an email provider" />
-													</SelectTrigger>
-												</FormControl>
-												<SelectContent>
-													{emailProviders?.map((provider) => (
-														<SelectItem
-															key={provider.notificationId}
-															value={provider.notificationId}
-														>
-															{provider.name}
-														</SelectItem>
-													))}
-													<SelectItem value="none" disabled>
-														None
-													</SelectItem>
-												</SelectContent>
-											</Select>
-											<FormDescription>
-												Select the email provider to send the invitation
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									);
-								}}
+								label="Email provider"
+								optional
+								placeholder="Choose an email provider"
+								description="The email provider that sends the invitation. Without one, copy the invitation link from the list."
+								options={(emailProviders ?? []).map((provider) => ({
+									value: provider.notificationId,
+									label: provider.name,
+								}))}
+								empty="No email providers"
 							/>
 						)}
 
 						{!isCloud && mode === "credentials" && (
 							<>
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="password"
-									render={({ field }) => {
-										return (
-											<FormItem>
-												<FormLabel>Password</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Enter initial password"
-														{...field}
-													/>
-												</FormControl>
-												<FormDescription>
-													The user can sign in with this password immediately
-												</FormDescription>
-												<FormMessage />
-											</FormItem>
-										);
-									}}
+									label="Password"
+									type="password"
+									placeholder="Enter initial password"
+									description="The user can sign in with this password immediately."
 								/>
-
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="confirmPassword"
-									render={({ field }) => {
-										return (
-											<FormItem>
-												<FormLabel>Confirm Password</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Confirm initial password"
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										);
-									}}
+									label="Confirm password"
+									type="password"
+									placeholder="Confirm initial password"
 								/>
 							</>
 						)}
-
-						<DialogFooter className="flex w-full flex-row">
-							<Button
-								isLoading={isInviting || isCreating}
-								form="hook-form-add-invitation"
-								type="submit"
-							>
-								Create
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

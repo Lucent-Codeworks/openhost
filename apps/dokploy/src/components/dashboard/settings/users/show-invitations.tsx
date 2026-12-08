@@ -1,36 +1,79 @@
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Header from "@cloudscape-design/components/header";
+import Pagination from "@cloudscape-design/components/pagination";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
 import copy from "copy-to-clipboard";
 import { format, isPast } from "date-fns";
-import { Loader2, Mail, MoreHorizontal, Users } from "lucide-react";
-import { toast } from "sonner";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import {
-	Table,
-	TableBody,
-	TableCaption,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
+import { notify } from "~/components/console/notify";
 import { authClient } from "~/lib/auth-client";
 import { withSensitiveVerification } from "~/lib/sensitive-action";
-import { api } from "~/utils/api";
+import { api, type RouterOutputs } from "~/utils/api";
 import { AddInvitation } from "./add-invitation";
+
+type Invitation = RouterOutputs["organization"]["allInvitations"][number];
+
+const STATUS: Record<string, StatusIndicatorProps.Type> = {
+	pending: "pending",
+	accepted: "success",
+	rejected: "stopped",
+	canceled: "error",
+};
+
+const isExpired = (invitation: Invitation) =>
+	isPast(new Date(invitation.expiresAt));
+
+const COLUMNS: TableProps.ColumnDefinition<Invitation>[] = [
+	{
+		id: "email",
+		header: "Email",
+		isRowHeader: true,
+		sortingComparator: (a, b) => a.email.localeCompare(b.email),
+		cell: (invitation) => invitation.email,
+	},
+	{
+		id: "role",
+		header: "Role",
+		cell: (invitation) => (
+			<Badge color={invitation.role === "owner" ? "blue" : "grey"}>
+				{invitation.role}
+			</Badge>
+		),
+	},
+	{
+		id: "status",
+		header: "Status",
+		cell: (invitation) => (
+			<StatusIndicator type={STATUS[invitation.status] ?? "info"}>
+				{invitation.status.charAt(0).toUpperCase() + invitation.status.slice(1)}
+			</StatusIndicator>
+		),
+	},
+	{
+		id: "expires",
+		header: "Expires",
+		sortingComparator: (a, b) =>
+			new Date(a.expiresAt).getTime() - new Date(b.expiresAt).getTime(),
+		cell: (invitation) => (
+			<>
+				{format(new Date(invitation.expiresAt), "PPpp")}
+				{isExpired(invitation) && (
+					<Box variant="span" color="text-body-secondary">
+						{" "}
+						(expired)
+					</Box>
+				)}
+			</>
+		),
+	},
+];
 
 export const ShowInvitations = () => {
 	const { data, isPending, refetch } =
@@ -39,190 +82,116 @@ export const ShowInvitations = () => {
 	const { mutateAsync: removeInvitation } =
 		api.organization.removeInvitation.useMutation();
 
+	const { items, collectionProps, paginationProps } = useCollection(
+		data ?? [],
+		{
+			sorting: {},
+			pagination: { pageSize: 25 },
+			selection: { trackBy: "id", keepSelection: false },
+		},
+	);
+	const selected = collectionProps.selectedItems?.[0];
+	const isOpenInvitation =
+		!!selected && !isExpired(selected) && selected.status === "pending";
+
+	const onAction = async (id: string) => {
+		if (!selected) return;
+		if (id === "copy") {
+			copy(`${origin}/invitation?token=${selected.id}`);
+			notify("success", { header: "Copied the invitation link" });
+		} else if (id === "cancel") {
+			const result = await withSensitiveVerification(() =>
+				authClient.organization.cancelInvitation({
+					invitationId: selected.id,
+				}),
+			);
+			if (result.error) {
+				notify("error", {
+					header: "Couldn't cancel the invitation",
+					content: result.error.message,
+				});
+			} else {
+				notify("success", { header: "Canceled the invitation" });
+				refetch();
+			}
+		} else if (id === "remove") {
+			await removeInvitation({ invitationId: selected.id })
+				.then(() => {
+					refetch();
+					notify("success", { header: "Removed the invitation" });
+				})
+				.catch((error: Error) => {
+					notify("error", {
+						header: "Couldn't remove the invitation",
+						content: error.message,
+					});
+				});
+		}
+	};
+
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar  p-1.5 sm:p-2.5 rounded-xl  max-w-5xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md ">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<Mail className="size-6 text-muted-foreground self-center" />
-							Invitations
-						</CardTitle>
-						<CardDescription>
-							Create invitations to your organization.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-2 py-8 border-t">
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<>
-								{data?.length === 0 ? (
-									<div className="flex flex-col items-center gap-3  min-h-[25vh] justify-center">
-										<Users className="size-8 self-center text-muted-foreground" />
-										<span className="text-base text-muted-foreground">
-											Invite users to your organization
-										</span>
-										<AddInvitation />
-									</div>
-								) : (
-									<div className="flex flex-col gap-4  min-h-[25vh]">
-										<Table>
-											<TableCaption>See all invitations</TableCaption>
-											<TableHeader>
-												<TableRow>
-													<TableHead className="w-[100px]">Email</TableHead>
-													<TableHead className="text-center">Role</TableHead>
-													<TableHead className="text-center">Status</TableHead>
-													<TableHead className="text-center">
-														Expires At
-													</TableHead>
-													<TableHead className="text-right">Actions</TableHead>
-												</TableRow>
-											</TableHeader>
-											<TableBody>
-												{data?.map((invitation) => {
-													const isExpired = isPast(
-														new Date(invitation.expiresAt),
-													);
-													return (
-														<TableRow key={invitation.id}>
-															<TableCell className="w-[100px]">
-																{invitation.email}
-															</TableCell>
-															<TableCell className="text-center">
-																<Badge
-																	variant={
-																		invitation.role === "owner"
-																			? "default"
-																			: "secondary"
-																	}
-																>
-																	{invitation.role}
-																</Badge>
-															</TableCell>
-															<TableCell className="text-center">
-																<Badge
-																	variant={
-																		invitation.status === "pending"
-																			? "secondary"
-																			: invitation.status === "canceled"
-																				? "destructive"
-																				: "default"
-																	}
-																>
-																	{invitation.status}
-																</Badge>
-															</TableCell>
-															<TableCell className="text-center">
-																{format(new Date(invitation.expiresAt), "PPpp")}{" "}
-																{isExpired ? (
-																	<span className="text-muted-foreground">
-																		(Expired)
-																	</span>
-																) : null}
-															</TableCell>
-
-															<TableCell className="text-right flex justify-end">
-																<DropdownMenu>
-																	<DropdownMenuTrigger asChild>
-																		<Button
-																			variant="ghost"
-																			className="h-8 w-8 p-0"
-																		>
-																			<span className="sr-only">Open menu</span>
-																			<MoreHorizontal className="h-4 w-4" />
-																		</Button>
-																	</DropdownMenuTrigger>
-																	<DropdownMenuContent align="end">
-																		<DropdownMenuLabel>
-																			Actions
-																		</DropdownMenuLabel>
-																		{!isExpired && (
-																			<>
-																				{invitation.status === "pending" && (
-																					<DropdownMenuItem
-																						className="w-full cursor-pointer"
-																						onSelect={() => {
-																							copy(
-																								`${origin}/invitation?token=${invitation.id}`,
-																							);
-																							toast.success(
-																								"Invitation Copied to clipboard",
-																							);
-																						}}
-																					>
-																						Copy Invitation
-																					</DropdownMenuItem>
-																				)}
-
-																				{invitation.status === "pending" && (
-																					<DropdownMenuItem
-																						className="w-full cursor-pointer"
-																						onSelect={async () => {
-																							const result =
-																								await withSensitiveVerification(
-																									() =>
-																										authClient.organization.cancelInvitation(
-																											{
-																												invitationId:
-																													invitation.id,
-																											},
-																										),
-																								);
-
-																							if (result.error) {
-																								toast.error(
-																									result.error.message,
-																								);
-																							} else {
-																								toast.success(
-																									"Invitation deleted",
-																								);
-																								refetch();
-																							}
-																						}}
-																					>
-																						Cancel Invitation
-																					</DropdownMenuItem>
-																				)}
-																			</>
-																		)}
-																		<DropdownMenuItem
-																			className="w-full cursor-pointer"
-																			onSelect={async () => {
-																				await removeInvitation({
-																					invitationId: invitation.id,
-																				}).then(() => {
-																					refetch();
-																					toast.success("Invitation removed");
-																				});
-																			}}
-																		>
-																			Remove Invitation
-																		</DropdownMenuItem>
-																	</DropdownMenuContent>
-																</DropdownMenu>
-															</TableCell>
-														</TableRow>
-													);
-												})}
-											</TableBody>
-										</Table>
-
-										<div className="flex flex-row gap-2 flex-wrap w-full justify-end mr-4">
-											<AddInvitation />
-										</div>
-									</div>
-								)}
-							</>
-						)}
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+		<Table
+			{...collectionProps}
+			variant="container"
+			trackBy="id"
+			selectionType="single"
+			ariaLabels={{
+				selectionGroupLabel: "Invitation selection",
+				itemSelectionLabel: (_, invitation) => `Select ${invitation.email}`,
+			}}
+			items={items}
+			loading={isPending}
+			loadingText="Loading invitations"
+			columnDefinitions={COLUMNS}
+			header={
+				<Header
+					variant="h2"
+					counter={data ? `(${data.length})` : undefined}
+					description="Invite people to join your organization."
+					actions={
+						<SpaceBetween direction="horizontal" size="xs">
+							<ButtonDropdown
+								disabled={!selected}
+								items={[
+									{
+										id: "copy",
+										text: "Copy invitation link",
+										disabled: !isOpenInvitation,
+									},
+									{
+										id: "cancel",
+										text: "Cancel invitation",
+										disabled: !isOpenInvitation,
+									},
+									{ id: "remove", text: "Remove invitation" },
+								]}
+								onItemClick={({ detail }) => void onAction(detail.id)}
+							>
+								Actions
+							</ButtonDropdown>
+							<AddInvitation />
+						</SpaceBetween>
+					}
+				>
+					Invitations
+				</Header>
+			}
+			pagination={<Pagination {...paginationProps} />}
+			empty={
+				<Box textAlign="center" color="inherit">
+					<SpaceBetween size="m">
+						<SpaceBetween size="xxs">
+							<b>No invitations</b>
+							<Box variant="p" color="inherit">
+								Invite users to your organization.
+							</Box>
+						</SpaceBetween>
+						<AddInvitation>
+							<Button>Add invitation</Button>
+						</AddInvitation>
+					</SpaceBetween>
+				</Box>
+			}
+		/>
 	);
 };

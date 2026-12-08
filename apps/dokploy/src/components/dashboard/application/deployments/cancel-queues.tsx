@@ -1,17 +1,6 @@
-import { Ban } from "lucide-react";
-import { toast } from "sonner";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "~/components/ui/alert-dialog";
-import { Button } from "~/components/ui/button";
+import Button from "@cloudscape-design/components/button";
+import { notify } from "~/components/console/notify";
+import { DialogAction } from "~/components/shared/dialog-action";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -31,42 +20,26 @@ export const CancelQueues = ({ id, type }: Props) => {
 	}
 
 	return (
-		<AlertDialog>
-			<AlertDialogTrigger asChild>
-				<Button variant="destructive" className="w-fit" isLoading={isPending}>
-					Cancel Queues
-					<Ban className="size-4" />
-				</Button>
-			</AlertDialogTrigger>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>
-						Are you sure to cancel the incoming deployments?
-					</AlertDialogTitle>
-					<AlertDialogDescription>
-						This will cancel all the incoming deployments
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<AlertDialogAction
-						onClick={async () => {
-							await mutateAsync({
-								applicationId: id || "",
-								composeId: id || "",
-							})
-								.then(() => {
-									toast.success("Queues are being cleaned");
-								})
-								.catch((err) => {
-									toast.error(err.message);
-								});
-						}}
-					>
-						Confirm
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+		<DialogAction
+			title="Cancel queued deployments?"
+			description="All deployments waiting in the queue will be cancelled."
+			confirmLabel="Cancel queued deployments"
+			onClick={async () => {
+				await mutateAsync({ applicationId: id || "", composeId: id || "" })
+					.then(() => {
+						notify("success", { header: "Cancelling queued deployments" });
+					})
+					.catch((err) => {
+						notify("error", {
+							header: "Couldn't cancel the queued deployments",
+							content: err.message,
+						});
+					});
+			}}
+		>
+			<Button iconName="close" loading={isPending}>
+				Cancel queues
+			</Button>
+		</DialogAction>
 	);
 };

@@ -1,31 +1,19 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Palette, PenBoxIcon, PlusIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { type ReactNode, useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { TagBadge } from "~/components/shared/tag-badge";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
+import { TagLabel } from "~/components/console/shared/tag-label";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const TagSchema = z.object({
@@ -51,6 +39,8 @@ const TagSchema = z.object({
 
 type Tag = z.infer<typeof TagSchema>;
 
+const DEFAULT_COLOR = "#3b82f6";
+
 interface HandleTagProps {
 	tagId?: string;
 	/**
@@ -58,12 +48,26 @@ interface HandleTagProps {
 	 * this dialog (e.g. the tag selector) can select the tag right away.
 	 */
 	onCreated?: (tagId: string) => void;
+	children?: ReactNode;
+	/** Controlled mode; without children no trigger is rendered. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const HandleTag = ({ tagId, onCreated }: HandleTagProps) => {
+export const HandleTag = ({
+	tagId,
+	onCreated,
+	children,
+	open,
+	onOpenChange,
+}: HandleTagProps) => {
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
-	const colorInputRef = useRef<HTMLInputElement>(null);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 
 	const { mutateAsync, error, isError } = tagId
 		? api.tag.update.useMutation()
@@ -81,7 +85,7 @@ export const HandleTag = ({ tagId, onCreated }: HandleTagProps) => {
 	const form = useForm<Tag>({
 		defaultValues: {
 			name: "",
-			color: "#3b82f6",
+			color: DEFAULT_COLOR,
 		},
 		resolver: zodResolver(TagSchema),
 	});
@@ -90,12 +94,12 @@ export const HandleTag = ({ tagId, onCreated }: HandleTagProps) => {
 		if (tag) {
 			form.reset({
 				name: tag.name ?? "",
-				color: tag.color ?? "#3b82f6",
+				color: tag.color ?? DEFAULT_COLOR,
 			});
 		} else {
 			form.reset({
 				name: "",
-				color: "#3b82f6",
+				color: DEFAULT_COLOR,
 			});
 		}
 	}, [form, form.reset, tag]);
@@ -111,146 +115,132 @@ export const HandleTag = ({ tagId, onCreated }: HandleTagProps) => {
 				if (!tagId && result?.tagId) {
 					onCreated?.(result.tagId);
 				}
-				toast.success(tagId ? "Tag Updated" : "Tag Created");
+				notify("success", {
+					header: tagId ? `Updated tag ${data.name}` : `Created tag ${data.name}`,
+				});
 				setIsOpen(false);
 				form.reset();
 			})
 			.catch(() => {
-				toast.error(tagId ? "Error updating tag" : "Error creating tag");
+				notify("error", {
+					header: tagId ? "Couldn't update the tag" : "Couldn't create the tag",
+				});
 			});
 	};
 
+	const submit = () => void form.handleSubmit(onSubmit)();
 	const colorValue = form.watch("color");
+	const showTrigger = open === undefined || children !== undefined;
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				{tagId ? (
-					<Button variant="ghost" size="icon" className="h-8 w-8">
-						<PenBoxIcon className="h-4 w-4" />
-					</Button>
-				) : (
-					<Button>
-						<PlusIcon className="h-4 w-4" />
-						Create Tag
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>{tagId ? "Update" : "Create"} Tag</DialogTitle>
-					<DialogDescription>
-						{tagId
-							? "Update the tag name and color"
-							: "Create a new tag to organize your projects"}
-					</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				<Form {...form}>
-					{/*
-					 * This dialog can be rendered inside another form (e.g. the tag
-					 * selector in the project dialog). React propagates events through the
-					 * React tree, not the DOM tree, so without stopPropagation submitting
-					 * this form would also submit the outer one.
-					 */}
-					<form
-						id="hook-form-tag"
-						onSubmit={(e) => {
-							e.stopPropagation();
-							form.handleSubmit(onSubmit)(e);
-						}}
-						className="grid w-full gap-4"
-					>
-						<FormField
+		<>
+			{showTrigger && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					{children ??
+						(tagId ? (
+							<Button variant="icon" iconName="edit" ariaLabel="Edit tag" />
+						) : (
+							<Button variant="primary">Create tag</Button>
+						))}
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header={tagId ? "Edit tag" : "Create tag"}
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel={tagId ? "Save changes" : "Create tag"}
+						onPrimary={submit}
+						loading={form.formState.isSubmitting}
+					/>
+				}
+			>
+				{/*
+				 * This dialog can be rendered inside another form (e.g. the tag
+				 * selector in the project dialog). React propagates events through the
+				 * React tree, not the DOM tree, so without stopPropagation submitting
+				 * this form would also submit the outer one.
+				 */}
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						e.stopPropagation();
+						submit();
+					}}
+				>
+					<SpaceBetween size="l">
+						<Box variant="p" color="text-body-secondary">
+							{tagId
+								? "Change the tag's name and colour."
+								: "Tags help you organize and filter your projects."}
+						</Box>
+						{isError && <Alert type="error">{error?.message}</Alert>}
+						<RhfInput
 							control={form.control}
 							name="name"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Name</FormLabel>
-									<FormControl>
-										<Input
-											placeholder="e.g., Production, Client, Internal"
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Name"
+							placeholder="e.g. Production, Client, Internal"
 						/>
-
-						<FormField
+						<Controller
 							control={form.control}
 							name="color"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Color (Optional)</FormLabel>
-									<FormControl>
-										<div className="flex items-center gap-3">
-											<FormLabel
-												className="relative flex items-center justify-center w-12 h-12 rounded-md border-2 cursor-pointer hover:opacity-80 transition-opacity"
-												style={{
-													backgroundColor: field.value || "#3b82f6",
+							render={({ field, fieldState }) => (
+								<FormField
+									label={
+										<span>
+											Colour <i>- optional</i>
+										</span>
+									}
+									description="Choose a colour to easily identify this tag."
+									errorText={fieldState.error?.message}
+								>
+									<div className="flex items-center gap-2">
+										<input
+											type="color"
+											aria-label="Pick a colour"
+											className="shrink-0 cursor-pointer"
+											style={{
+												width: 32,
+												height: 32,
+												padding: 0,
+												border: "none",
+												background: "none",
+											}}
+											value={field.value || DEFAULT_COLOR}
+											onChange={(e) => field.onChange(e.target.value)}
+										/>
+										<div className="min-w-0 flex-1">
+											<Input
+												placeholder={DEFAULT_COLOR}
+												value={field.value || ""}
+												onBlur={field.onBlur}
+												onChange={({ detail }) => {
+													if (
+														detail.value.startsWith("#") ||
+														detail.value === ""
+													) {
+														field.onChange(detail.value);
+													}
 												}}
-												onClick={() => colorInputRef.current?.click()}
-											>
-												<div className="flex items-center justify-center">
-													{!field.value && (
-														<Palette className="h-5 w-5 text-white" />
-													)}
-												</div>
-												<input
-													ref={colorInputRef}
-													type="color"
-													className="absolute opacity-0 pointer-events-none w-12 h-12 top-0 left-0"
-													value={field.value || "#3b82f6"}
-													onChange={field.onChange}
-												/>
-											</FormLabel>
-											<div className="flex-1">
-												<Input
-													placeholder="#3b82f6"
-													{...field}
-													value={field.value || ""}
-													onChange={(e) => {
-														const value = e.target.value;
-														if (value.startsWith("#") || value === "") {
-															field.onChange(value);
-														}
-													}}
-												/>
-												<FormDescription className="mt-1">
-													Choose a color to easily identify this tag
-												</FormDescription>
-											</div>
+											/>
 										</div>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
+									</div>
+								</FormField>
 							)}
 						/>
-
 						{colorValue && (
-							<div className="flex items-center gap-2">
-								<span className="text-sm text-muted-foreground">Preview:</span>
-								<TagBadge
-									name={form.watch("name") || "Tag Name"}
+							<FormField label="Preview">
+								<TagLabel
+									name={form.watch("name") || "Tag name"}
 									color={colorValue}
 								/>
-							</div>
+							</FormField>
 						)}
-					</form>
-				</Form>
-
-				<DialogFooter>
-					<Button
-						isLoading={form.formState.isSubmitting}
-						form="hook-form-tag"
-						type="submit"
-					>
-						{tagId ? "Update" : "Create"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

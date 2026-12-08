@@ -1,47 +1,47 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { DownloadIcon, PenBoxIcon, PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import type { z } from "zod";
 import {
 	sshKeyCreate,
 	type sshKeyType,
 	sshKeyUpdate,
 } from "@/server/db/validations";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import { Textarea } from "~/components/ui/textarea";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput, RhfTextarea } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 type SSHKey = z.infer<typeof sshKeyCreate>;
 
 interface Props {
 	sshKeyId?: string;
+	children?: ReactNode;
+	/** Controlled mode; without children no trigger is rendered. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const HandleSSHKeys = ({ sshKeyId }: Props) => {
+export const HandleSSHKeys = ({
+	sshKeyId,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
 	const utils = api.useUtils();
 
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 
 	const { data } = api.sshKey.one.useQuery(
 		{
@@ -88,41 +88,40 @@ export const HandleSSHKeys = ({ sshKeyId }: Props) => {
 			sshKeyId: sshKeyId || "",
 		})
 			.then(async () => {
-				toast.success(
-					sshKeyId
-						? "SSH key updated successfully"
-						: "SSH key created successfully",
-				);
+				notify("success", {
+					header: sshKeyId ? "Updated the SSH key" : "Created the SSH key",
+				});
 				await utils.sshKey.all.invalidate();
 				form.reset();
 				setIsOpen(false);
 			})
 			.catch(() => {
-				toast.error(
-					sshKeyId
-						? "Error updating the SSH key"
-						: "Error creating the SSH key",
-				);
+				notify("error", {
+					header: sshKeyId
+						? "Couldn't update the SSH key"
+						: "Couldn't create the SSH key",
+				});
 			});
 	};
+
+	const submit = () => void form.handleSubmit(onSubmit)();
 
 	const onGenerateSSHKey = (type: z.infer<typeof sshKeyType>) =>
 		generateMutation
 			.mutateAsync(type)
 			.then(async (data) => {
-				toast.success("SSH Key Generated");
+				notify("success", { header: "Generated an SSH key pair" });
 				form.setValue("privateKey", data.privateKey);
 				form.setValue("publicKey", data.publicKey);
 			})
 			.catch(() => {
-				toast.error("Error generating the SSH Key");
+				notify("error", { header: "Couldn't generate the SSH key" });
 			});
 
 	const downloadKey = (content: string, keyType: "private" | "public") => {
 		const keyName = form.watch("name");
 		const publicKey = form.watch("publicKey");
 
-		// Extract algorithm type from public key
 		const isEd25519 = publicKey.startsWith("ssh-ed25519");
 		const defaultName = isEd25519 ? "id_ed25519" : "id_rsa";
 
@@ -140,177 +139,118 @@ export const HandleSSHKeys = ({ sshKeyId }: Props) => {
 		window.URL.revokeObjectURL(url);
 	};
 
-	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger className="" asChild>
-				{sshKeyId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 "
-					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<Button className="cursor-pointer space-x-3">
-						<PlusIcon className="h-4 w-4" />
-						Add SSH Key
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle>SSH Key</DialogTitle>
-					<DialogDescription className="space-y-4">
-						<div>
-							In this section you can add one of your keys or generate a new
-							one.
-						</div>
-						{!sshKeyId && (
-							<div className="flex gap-4">
-								<Button
-									variant={"secondary"}
-									disabled={generateMutation.isPending}
-									className="max-sm:w-full"
-									onClick={() =>
-										onGenerateSSHKey({
-											type: "rsa",
-										})
-									}
-									type="button"
-								>
-									Generate RSA SSH Key
-								</Button>
-								<Button
-									variant={"secondary"}
-									disabled={generateMutation.isPending}
-									className="max-sm:w-full"
-									onClick={() =>
-										onGenerateSSHKey({
-											type: "ed25519",
-										})
-									}
-									type="button"
-								>
-									Generate ED25519 SSH Key
-								</Button>
-							</div>
-						)}
-					</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
+	const privateKey = form.watch("privateKey");
+	const publicKey = form.watch("publicKey");
+	const showTrigger = open === undefined || children !== undefined;
 
-				<Form {...form}>
-					<form
-						className="grid w-full gap-4 "
-						onSubmit={form.handleSubmit(onSubmit)}
-					>
-						<FormField
+	return (
+		<>
+			{showTrigger && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					{children ??
+						(sshKeyId ? (
+							<Button
+								variant="icon"
+								iconName="edit"
+								ariaLabel="Edit SSH key"
+							/>
+						) : (
+							<Button variant="primary">Add SSH key</Button>
+						))}
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				size="large"
+				header={sshKeyId ? "Edit SSH key" : "Add SSH key"}
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel={sshKeyId ? "Save changes" : "Add SSH key"}
+						onPrimary={submit}
+						loading={isPending}
+						extra={
+							<>
+								{privateKey && (
+									<Button
+										iconName="download"
+										onClick={() => downloadKey(privateKey, "private")}
+									>
+										Private key
+									</Button>
+								)}
+								{publicKey && (
+									<Button
+										iconName="download"
+										onClick={() => downloadKey(publicKey, "public")}
+									>
+										Public key
+									</Button>
+								)}
+							</>
+						}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						submit();
+					}}
+				>
+					<SpaceBetween size="l">
+						<Box variant="p" color="text-body-secondary">
+							Paste one of your existing keys or generate a new pair.
+						</Box>
+						{!sshKeyId && (
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									formAction="none"
+									loading={generateMutation.isPending}
+									onClick={() => void onGenerateSSHKey({ type: "rsa" })}
+								>
+									Generate RSA key
+								</Button>
+								<Button
+									formAction="none"
+									loading={generateMutation.isPending}
+									onClick={() => void onGenerateSSHKey({ type: "ed25519" })}
+								>
+									Generate ED25519 key
+								</Button>
+							</SpaceBetween>
+						)}
+						{isError && <Alert type="error">{error?.message}</Alert>}
+						<RhfInput
 							control={form.control}
 							name="name"
-							render={({ field }) => {
-								return (
-									<FormItem>
-										<FormLabel>Name</FormLabel>
-										<FormControl>
-											<Input placeholder={"Personal projects"} {...field} />
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								);
-							}}
+							label="Name"
+							placeholder="Personal projects"
 						/>
-
-						<FormField
+						<RhfInput
 							control={form.control}
 							name="description"
-							render={({ field }) => {
-								return (
-									<FormItem>
-										<FormLabel>Description</FormLabel>
-										<FormControl>
-											<Input
-												placeholder={"Used on my personal Hetzner VPS"}
-												{...field}
-											/>
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								);
-							}}
+							label="Description"
+							optional
+							placeholder="Used on my personal Hetzner VPS"
 						/>
-						<FormField
+						<RhfTextarea
 							control={form.control}
 							name="privateKey"
-							render={({ field }) => (
-								<FormItem>
-									<div className="space-y-0.5">
-										<FormLabel>Private Key</FormLabel>
-									</div>
-									<FormControl>
-										<Textarea
-											placeholder={"-----BEGIN RSA PRIVATE KEY-----"}
-											rows={5}
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Private key"
+							rows={5}
+							placeholder="-----BEGIN RSA PRIVATE KEY-----"
 						/>
-						<FormField
+						<RhfInput
 							control={form.control}
 							name="publicKey"
-							render={({ field }) => (
-								<FormItem>
-									<div className="space-y-0.5">
-										<FormLabel>Public Key</FormLabel>
-									</div>
-									<FormControl>
-										<Input placeholder={"ssh-rsa AAAAB3NzaC1yc2E"} {...field} />
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Public key"
+							placeholder="ssh-rsa AAAAB3NzaC1yc2E"
 						/>
-						<DialogFooter className="flex items-center justify-between">
-							<div className="flex items-center gap-4">
-								{form.watch("privateKey") && (
-									<Button
-										type="button"
-										variant="outline"
-										size="default"
-										onClick={() =>
-											downloadKey(form.watch("privateKey"), "private")
-										}
-										className="flex items-center gap-2"
-									>
-										<DownloadIcon className="h-4 w-4" />
-										Private Key
-									</Button>
-								)}
-								{form.watch("publicKey") && (
-									<Button
-										type="button"
-										variant="outline"
-										size="default"
-										onClick={() =>
-											downloadKey(form.watch("publicKey"), "public")
-										}
-										className="flex items-center gap-2"
-									>
-										<DownloadIcon className="h-4 w-4" />
-										Public Key
-									</Button>
-								)}
-							</div>
-							<Button isLoading={isPending} type="submit">
-								{sshKeyId ? "Update" : "Create"}
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

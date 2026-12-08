@@ -1,27 +1,16 @@
+import FormField from "@cloudscape-design/components/form-field";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { useEffect, useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Button } from "~/components/ui/button";
+import { RhfSelect } from "~/components/kit/rhf";
+import { KeyValueEditor } from "./key-value-editor";
 import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { api } from "~/utils/api";
+	type SwarmServiceType,
+	SwarmForm,
+	useSwarmSave,
+	useSwarmService,
+} from "./swarm-form";
 
 const LOG_DRIVERS = [
 	"json-file",
@@ -49,60 +38,19 @@ export const logDriverFormSchema = z.object({
 
 interface LogDriverFormProps {
 	id: string;
-	type:
-		| "postgres"
-		| "mariadb"
-		| "mongo"
-		| "mysql"
-		| "redis"
-		| "application"
-		| "libsql";
+	type: SwarmServiceType;
 }
 
 export const LogDriverForm = ({ id, type }: LogDriverFormProps) => {
-	const [isLoading, setIsLoading] = useState(false);
+	const { data, refetch, mutateAsync, ids } = useSwarmService(id, type);
+	const { saving, error, run, errorHeader } = useSwarmSave(
+		"Updated the log driver",
+		"Couldn't update the log driver",
+	);
 
-	const queryMap = {
-		postgres: () =>
-			api.postgres.one.useQuery({ postgresId: id }, { enabled: !!id }),
-		redis: () => api.redis.one.useQuery({ redisId: id }, { enabled: !!id }),
-		mysql: () => api.mysql.one.useQuery({ mysqlId: id }, { enabled: !!id }),
-		mariadb: () =>
-			api.mariadb.one.useQuery({ mariadbId: id }, { enabled: !!id }),
-		application: () =>
-			api.application.one.useQuery({ applicationId: id }, { enabled: !!id }),
-		mongo: () => api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id }),
-		libsql: () => api.libsql.one.useQuery({ libsqlId: id }, { enabled: !!id }),
-	};
-	const { data, refetch } = queryMap[type]
-		? queryMap[type]()
-		: api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id });
-
-	const mutationMap = {
-		postgres: () => api.postgres.update.useMutation(),
-		redis: () => api.redis.update.useMutation(),
-		mysql: () => api.mysql.update.useMutation(),
-		mariadb: () => api.mariadb.update.useMutation(),
-		application: () => api.application.update.useMutation(),
-		mongo: () => api.mongo.update.useMutation(),
-		libsql: () => api.libsql.update.useMutation(),
-	};
-
-	const { mutateAsync } = mutationMap[type]
-		? mutationMap[type]()
-		: api.mongo.update.useMutation();
-
-	const form = useForm<any>({
+	const form = useForm<z.infer<typeof logDriverFormSchema>>({
 		resolver: zodResolver(logDriverFormSchema),
-		defaultValues: {
-			Name: undefined,
-			Options: [],
-		},
-	});
-
-	const { fields, append, remove } = useFieldArray({
-		control: form.control,
-		name: "Options",
+		defaultValues: { Name: undefined, Options: [] },
 	});
 
 	useEffect(() => {
@@ -118,9 +66,8 @@ export const LogDriverForm = ({ id, type }: LogDriverFormProps) => {
 		}
 	}, [data, form]);
 
-	const onSubmit = async (formData: z.infer<typeof logDriverFormSchema>) => {
-		setIsLoading(true);
-		try {
+	const onSubmit = form.handleSubmit((formData) =>
+		run(async () => {
 			const options =
 				formData.Options?.reduce(
 					(acc, { key, value }) => {
@@ -131,137 +78,51 @@ export const LogDriverForm = ({ id, type }: LogDriverFormProps) => {
 					},
 					{} as Record<string, string>,
 				) ?? {};
-
 			const logDriverSwarm = formData.Name
 				? {
 						Name: formData.Name,
 						...(Object.keys(options).length > 0 && { Options: options }),
 					}
 				: null;
-
-			await mutateAsync({
-				applicationId: id || "",
-				postgresId: id || "",
-				redisId: id || "",
-				mysqlId: id || "",
-				mariadbId: id || "",
-				mongoId: id || "",
-				libsqlId: id || "",
-				logDriverSwarm,
-			});
-
-			toast.success("Log driver updated successfully");
+			await mutateAsync({ ...ids, logDriverSwarm });
 			refetch();
-		} catch (error) {
-			toast.error("Error updating log driver", {
-				description: error instanceof Error ? error.message : undefined,
-			});
-		} finally {
-			setIsLoading(false);
-		}
-	};
+		}),
+	);
 
 	return (
-		<Form {...form}>
-			<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-				<FormField
+		<SwarmForm
+			onSubmit={() => void onSubmit()}
+			onClear={() => form.reset({ Name: undefined, Options: [] })}
+			saving={saving}
+			error={error}
+			errorHeader={errorHeader}
+			submitLabel="Save log driver"
+		>
+			<RhfSelect
+				control={form.control}
+				name="Name"
+				label="Driver"
+				description="Log driver for the service's containers. Leave empty to use the Docker daemon default."
+				options={LOG_DRIVERS.map((driver) => ({
+					value: driver,
+					label: driver,
+				}))}
+				placeholder="Docker daemon default"
+			/>
+			<FormField
+				label="Options"
+				description="Driver options, such as max-size=10m and max-file=3 to rotate json-file logs."
+				stretch
+			>
+				<KeyValueEditor
 					control={form.control}
-					name="Name"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Driver</FormLabel>
-							<FormDescription>
-								Log driver for the service containers. Leave empty to use the
-								Docker daemon default.
-							</FormDescription>
-							<Select onValueChange={field.onChange} value={field.value}>
-								<FormControl>
-									<SelectTrigger>
-										<SelectValue placeholder="Docker daemon default" />
-									</SelectTrigger>
-								</FormControl>
-								<SelectContent>
-									{LOG_DRIVERS.map((driver) => (
-										<SelectItem key={driver} value={driver}>
-											{driver}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<FormMessage />
-						</FormItem>
-					)}
+					name="Options"
+					addButtonText="Add option"
+					empty="No options."
+					keyPlaceholder="max-size"
+					valuePlaceholder="10m"
 				/>
-
-				<div>
-					<FormLabel>Options</FormLabel>
-					<FormDescription>
-						Driver options, e.g. max-size=10m and max-file=3 to rotate json-file
-						logs
-					</FormDescription>
-					<div className="space-y-2 mt-2">
-						{fields.map((field, index) => (
-							<div key={field.id} className="flex gap-2">
-								<FormField
-									control={form.control}
-									name={`Options.${index}.key`}
-									render={({ field }) => (
-										<FormItem className="flex-1">
-											<FormControl>
-												<Input {...field} placeholder="max-size" />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name={`Options.${index}.value`}
-									render={({ field }) => (
-										<FormItem className="flex-1">
-											<FormControl>
-												<Input {...field} placeholder="10m" />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-								<Button
-									type="button"
-									variant="destructive"
-									size="sm"
-									onClick={() => remove(index)}
-								>
-									Remove
-								</Button>
-							</div>
-						))}
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							onClick={() => append({ key: "", value: "" })}
-						>
-							Add Option
-						</Button>
-					</div>
-				</div>
-
-				<div className="flex justify-end gap-2">
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							form.reset({ Name: undefined, Options: [] });
-						}}
-					>
-						Clear
-					</Button>
-					<Button type="submit" isLoading={isLoading}>
-						Save Log Driver
-					</Button>
-				</div>
-			</form>
-		</Form>
+			</FormField>
+		</SwarmForm>
 	);
 };

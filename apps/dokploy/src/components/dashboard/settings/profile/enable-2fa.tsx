@@ -1,42 +1,24 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Spinner from "@cloudscape-design/components/spinner";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import copy from "copy-to-clipboard";
-import { CopyIcon, DownloadIcon, Fingerprint, QrCode } from "lucide-react";
+import { Fingerprint } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	InputOTP,
-	InputOTPGroup,
-	InputOTPSeparator,
-	InputOTPSlot,
-} from "~/components/ui/input-otp";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { authClient } from "~/lib/auth-client";
 import { withSensitiveVerification } from "~/lib/sensitive-action";
 import { api } from "~/utils/api";
@@ -48,12 +30,6 @@ const PasswordSchema = z.object({
 	issuer: z.string().optional(),
 });
 
-const PinSchema = z.object({
-	pin: z.string().min(6, {
-		message: "Pin is required",
-	}),
-});
-
 type TwoFactorSetupData = {
 	qrCodeUrl: string;
 	secret: string;
@@ -61,7 +37,6 @@ type TwoFactorSetupData = {
 };
 
 type PasswordForm = z.infer<typeof PasswordSchema>;
-type PinForm = z.infer<typeof PinSchema>;
 
 export const USERNAME_PLACEHOLDER = "%username%";
 export const DATE_PLACEHOLDER = "%date%";
@@ -83,6 +58,90 @@ Generated on: ${DATE_PLACEHOLDER}
 ${BACKUP_CODES_PLACEHOLDER}
 `;
 
+const formatBackupCodes = (codes: string[], email: string, date: Date) =>
+	backupCodeTemplate
+		.replace(USERNAME_PLACEHOLDER, email || "unknown")
+		.replace(DATE_PLACEHOLDER, date.toLocaleString())
+		.replace(
+			BACKUP_CODES_PLACEHOLDER,
+			codes.map((code, index) => ` ${index + 1}. ${code}`).join("\n"),
+		);
+
+export const downloadBackupCodes = (codes: string[], email: string) => {
+	if (codes.length === 0) {
+		notify("error", { header: "No backup codes to download" });
+		return;
+	}
+	const date = new Date();
+	const year = date.getFullYear();
+	const month = String(date.getMonth() + 1).padStart(2, "0");
+	const day = String(date.getDate()).padStart(2, "0");
+	const blob = new Blob([formatBackupCodes(codes, email, date)], {
+		type: "text/plain",
+	});
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = `dokploy-2fa-backup-codes-${year}${month}${day}.txt`;
+	document.body.appendChild(a);
+	a.click();
+	document.body.removeChild(a);
+	URL.revokeObjectURL(url);
+};
+
+export const copyBackupCodes = (codes: string[], email: string) => {
+	copy(formatBackupCodes(codes, email, new Date()));
+	notify("success", { header: "Copied backup codes to the clipboard" });
+};
+
+/** Backup codes in a two-column grid, with copy and download actions. */
+export const BackupCodes = ({
+	codes,
+	email,
+	description,
+}: {
+	codes: string[];
+	email: string;
+	description: string;
+}) => (
+	<Container
+		header={
+			<Header
+				variant="h3"
+				description={description}
+				actions={
+					<SpaceBetween direction="horizontal" size="xs">
+						<Button
+							iconName="copy"
+							formAction="none"
+							onClick={() => copyBackupCodes(codes, email)}
+						>
+							Copy
+						</Button>
+						<Button
+							iconName="download"
+							formAction="none"
+							onClick={() => downloadBackupCodes(codes, email)}
+						>
+							Download
+						</Button>
+					</SpaceBetween>
+				}
+			>
+				Backup codes
+			</Header>
+		}
+	>
+		<div className="grid grid-cols-2 gap-2">
+			{codes.map((code, index) => (
+				<Box key={`${code}-${index}`} variant="code" textAlign="center">
+					{code}
+				</Box>
+			))}
+		</div>
+	</Container>
+);
+
 export const Enable2FA = () => {
 	const utils = api.useUtils();
 	const [data, setData] = useState<TwoFactorSetupData | null>(null);
@@ -90,59 +149,16 @@ export const Enable2FA = () => {
 	const [isDialogOpen, setIsDialogOpen] = useState(false);
 	const [step, setStep] = useState<"password" | "verify">("password");
 	const [isPasswordLoading, setIsPasswordLoading] = useState(false);
+	const [isVerifying, setIsVerifying] = useState(false);
+	const [verifyError, setVerifyError] = useState<string | null>(null);
 	const [otpValue, setOtpValue] = useState("");
 	const { data: currentUser } = api.user.get.useQuery();
-
-	const handleVerifySubmit = async (e: React.FormEvent) => {
-		e.preventDefault();
-		try {
-			const result = await authClient.twoFactor.verifyTotp({
-				code: otpValue,
-			});
-
-			if (result.error) {
-				if (result.error.code === "INVALID_CODE") {
-					toast.error("Invalid verification code");
-					return;
-				}
-
-				throw result.error;
-			}
-
-			if (!result.data) {
-				throw new Error("No response received from server");
-			}
-
-			toast.success("2FA configured successfully");
-			utils.user.get.invalidate();
-			setIsDialogOpen(false);
-		} catch (error) {
-			if (error instanceof Error) {
-				const errorMessage =
-					error.message === "Failed to fetch"
-						? "Connection error. Please check your internet connection."
-						: error.message;
-
-				toast.error(errorMessage);
-			} else {
-				toast.error("Error verifying 2FA code", {
-					description: error instanceof Error ? error.message : "Unknown error",
-				});
-			}
-		}
-	};
+	const email = currentUser?.user?.email ?? "";
 
 	const passwordForm = useForm<PasswordForm>({
 		resolver: zodResolver(PasswordSchema),
 		defaultValues: {
 			password: "",
-		},
-	});
-
-	const pinForm = useForm<PinForm>({
-		resolver: zodResolver(PinSchema),
-		defaultValues: {
-			pin: "",
 		},
 	});
 
@@ -152,6 +168,7 @@ export const Enable2FA = () => {
 			setData(null);
 			setBackupCodes([]);
 			setOtpValue("");
+			setVerifyError(null);
 			passwordForm.reset({
 				password: "",
 				issuer: "",
@@ -164,6 +181,46 @@ export const Enable2FA = () => {
 			setOtpValue("");
 		}
 	}, [step]);
+
+	const handleVerifySubmit = async () => {
+		if (otpValue.length !== 6) return;
+		setIsVerifying(true);
+		setVerifyError(null);
+		try {
+			const result = await authClient.twoFactor.verifyTotp({
+				code: otpValue,
+			});
+
+			if (result.error) {
+				if (result.error.code === "INVALID_CODE") {
+					setVerifyError("Invalid verification code");
+					return;
+				}
+
+				throw result.error;
+			}
+
+			if (!result.data) {
+				throw new Error("No response received from server");
+			}
+
+			notify("success", { header: "Turned on two-factor authentication" });
+			utils.user.get.invalidate();
+			setIsDialogOpen(false);
+		} catch (error) {
+			if (error instanceof Error) {
+				setVerifyError(
+					error.message === "Failed to fetch"
+						? "Connection error. Check your internet connection."
+						: error.message,
+				);
+			} else {
+				setVerifyError("Error verifying 2FA code");
+			}
+		} finally {
+			setIsVerifying(false);
+		}
+	};
 
 	const handlePasswordSubmit = async (formData: PasswordForm) => {
 		setIsPasswordLoading(true);
@@ -193,14 +250,10 @@ export const Enable2FA = () => {
 				});
 
 				setStep("verify");
-				toast.success("Scan the QR code with your authenticator app");
 			} else {
 				throw new Error("No TOTP URI received from server");
 			}
 		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error setting up 2FA",
-			);
 			passwordForm.setError("password", {
 				message:
 					error instanceof Error ? error.message : "Error setting up 2FA",
@@ -210,261 +263,139 @@ export const Enable2FA = () => {
 		}
 	};
 
-	const handleDownloadBackupCodes = () => {
-		if (!backupCodes || backupCodes.length === 0) {
-			toast.error("No backup codes to download.");
-			return;
-		}
-
-		const backupCodesFormatted = backupCodes
-			.map((code, index) => ` ${index + 1}. ${code}`)
-			.join("\n");
-
-		const date = new Date();
-		const year = date.getFullYear();
-		const month = String(date.getMonth() + 1).padStart(2, "0");
-		const day = String(date.getDate()).padStart(2, "0");
-		const filename = `dokploy-2fa-backup-codes-${year}${month}${day}.txt`;
-
-		const backupCodesText = backupCodeTemplate
-			.replace(USERNAME_PLACEHOLDER, currentUser?.user?.email || "unknown")
-			.replace(DATE_PLACEHOLDER, date.toLocaleString())
-			.replace(BACKUP_CODES_PLACEHOLDER, backupCodesFormatted);
-
-		const blob = new Blob([backupCodesText], { type: "text/plain" });
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement("a");
-		a.href = url;
-		a.download = filename;
-		document.body.appendChild(a);
-		a.click();
-		document.body.removeChild(a);
-		URL.revokeObjectURL(url);
-	};
-
-	const handleCopyBackupCodes = () => {
-		const date = new Date();
-
-		const backupCodesFormatted = backupCodes
-			.map((code, index) => ` ${index + 1}. ${code}`)
-			.join("\n");
-
-		const backupCodesText = backupCodeTemplate
-			.replace(USERNAME_PLACEHOLDER, currentUser?.user?.email || "unknown")
-			.replace(DATE_PLACEHOLDER, date.toLocaleString())
-			.replace(BACKUP_CODES_PLACEHOLDER, backupCodesFormatted);
-
-		copy(backupCodesText);
-		toast.success("Backup codes copied to clipboard");
-	};
+	const submitPassword = passwordForm.handleSubmit(handlePasswordSubmit);
+	const close = () => setIsDialogOpen(false);
 
 	return (
-		<Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-			<DialogTrigger asChild>
-				<Button variant="ghost">
-					<Fingerprint className="size-4 text-muted-foreground" />
-					Enable 2FA
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-xl">
-				<DialogHeader>
-					<DialogTitle>2FA Setup</DialogTitle>
-					<DialogDescription>
-						{step === "password"
-							? "Enter your password to begin 2FA setup"
-							: "Scan the QR code and verify with your authenticator app"}
-					</DialogDescription>
-				</DialogHeader>
-
+		<>
+			<Trigger onOpen={() => setIsDialogOpen(true)}>
+				<Button iconSvg={<Fingerprint />}>Enable 2FA</Button>
+			</Trigger>
+			<Modal
+				visible={isDialogOpen}
+				onDismiss={close}
+				size="medium"
+				header="Set up two-factor authentication"
+				footer={
+					step === "password" ? (
+						<ModalFooter
+							onCancel={close}
+							primaryLabel="Continue"
+							onPrimary={() => void submitPassword()}
+							loading={isPasswordLoading}
+						/>
+					) : (
+						<ModalFooter
+							onCancel={close}
+							primaryLabel="Enable 2FA"
+							onPrimary={() => void handleVerifySubmit()}
+							loading={isVerifying}
+							disabled={otpValue.length !== 6}
+						/>
+					)
+				}
+			>
 				{step === "password" ? (
-					<Form {...passwordForm}>
-						<form
-							id="password-form"
-							onSubmit={passwordForm.handleSubmit(handlePasswordSubmit)}
-							className="space-y-4"
-						>
-							<FormField
+					<form
+						onSubmit={(event) => {
+							event.preventDefault();
+							void submitPassword();
+						}}
+					>
+						<SpaceBetween size="l">
+							<Box variant="p" color="text-body-secondary">
+								Enter your password to begin setting up two-factor
+								authentication.
+							</Box>
+							<RhfInput
 								control={passwordForm.control}
 								name="password"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Password</FormLabel>
-										<FormControl>
-											<Input
-												type="password"
-												placeholder="Enter your password"
-												{...field}
-											/>
-										</FormControl>
-										<FormDescription>
-											Enter your password to enable 2FA
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Password"
+								type="password"
+								placeholder="Enter your password"
+								autoFocus
 							/>
-							<FormField
+							<RhfInput
 								control={passwordForm.control}
 								name="issuer"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Issuer</FormLabel>
-										<FormControl>
-											<Input
-												type="text"
-												placeholder="Enter your issuer"
-												{...field}
-											/>
-										</FormControl>
-										<FormDescription>
-											Use a custom issuer to identify the service you're
-											authenticating with.
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Issuer"
+								optional
+								description="A custom issuer identifies this service in your authenticator app."
+								placeholder="Enter your issuer"
 							/>
-							<Button
-								type="submit"
-								className="w-full"
-								isLoading={isPasswordLoading}
-							>
-								Continue
-							</Button>
-						</form>
-					</Form>
+						</SpaceBetween>
+					</form>
 				) : (
-					<Form {...pinForm}>
-						<form onSubmit={handleVerifySubmit} className="space-y-6">
+					<form
+						onSubmit={(event) => {
+							event.preventDefault();
+							void handleVerifySubmit();
+						}}
+					>
+						<SpaceBetween size="l">
 							{/* ph-no-capture keeps the TOTP secret, QR code and backup codes out of session replay. */}
-							<div className="ph-no-capture flex flex-col gap-6 justify-center items-center">
+							<div className="ph-no-capture">
 								{data?.qrCodeUrl ? (
-									<>
-										<div className="flex flex-col items-center gap-4 p-6 border rounded-lg">
-											<QrCode className="size-5 text-muted-foreground" />
-											<span className="text-sm font-medium">
-												Scan this QR code with your authenticator app
-											</span>
-											{/** biome-ignore lint/performance/noImgElement: This is a valid use case for an img element */}
-											<img
-												src={data.qrCodeUrl}
-												alt="2FA QR Code"
-												className="rounded-lg w-48 h-48"
+									<SpaceBetween size="l">
+										<Container>
+											<SpaceBetween size="s" alignItems="center">
+												<Box variant="strong">
+													Scan this QR code with your authenticator app
+												</Box>
+												{/** biome-ignore lint/performance/noImgElement: a generated data URL */}
+												<img
+													src={data.qrCodeUrl}
+													alt="2FA QR code"
+													className="h-48 w-48"
+												/>
+												<Box
+													variant="small"
+													color="text-body-secondary"
+													textAlign="center"
+												>
+													Can't scan the QR code? Enter this key instead:
+												</Box>
+												<Box variant="code">{data.secret}</Box>
+											</SpaceBetween>
+										</Container>
+										{backupCodes.length > 0 && (
+											<BackupCodes
+												codes={backupCodes}
+												email={email}
+												description="Save these codes in a secure place. You can use them to sign in if you lose access to your authenticator device."
 											/>
-											<div className="flex flex-col gap-2 text-center">
-												<span className="text-sm text-muted-foreground">
-													Can't scan the QR code?
-												</span>
-												<span className="text-xs font-mono bg-muted p-2 rounded">
-													{data.secret}
-												</span>
-											</div>
-										</div>
-
-										{backupCodes && backupCodes.length > 0 && (
-											<div className="w-full space-y-3 border rounded-lg p-4">
-												<div className="flex items-center justify-between">
-													<h4 className="font-medium">Backup Codes</h4>
-													<div className="flex items-center gap-2">
-														<TooltipProvider>
-															<Tooltip delayDuration={0}>
-																<TooltipTrigger asChild>
-																	<Button
-																		type="button"
-																		variant="outline"
-																		size="icon"
-																		onClick={handleCopyBackupCodes}
-																	>
-																		<CopyIcon className="size-4" />
-																	</Button>
-																</TooltipTrigger>
-																<TooltipContent>
-																	<p>Copy</p>
-																</TooltipContent>
-															</Tooltip>
-														</TooltipProvider>
-
-														<TooltipProvider>
-															<Tooltip delayDuration={0}>
-																<TooltipTrigger asChild>
-																	<Button
-																		type="button"
-																		variant="outline"
-																		size="icon"
-																		onClick={handleDownloadBackupCodes}
-																	>
-																		<DownloadIcon className="size-4" />
-																	</Button>
-																</TooltipTrigger>
-																<TooltipContent>
-																	<p>Download</p>
-																</TooltipContent>
-															</Tooltip>
-														</TooltipProvider>
-													</div>
-												</div>
-												<div className="grid grid-cols-2 gap-2">
-													{backupCodes.map((code, index) => (
-														<code
-															key={`${code}-${index}`}
-															className="bg-muted p-2 rounded text-sm font-mono"
-														>
-															{code}
-														</code>
-													))}
-												</div>
-												<p className="text-sm text-muted-foreground">
-													Save these backup codes in a secure place. You can use
-													them to access your account if you lose access to your
-													authenticator device.
-												</p>
-											</div>
 										)}
-									</>
+									</SpaceBetween>
 								) : (
-									<div className="flex items-center justify-center w-full h-48 bg-muted rounded-lg">
-										<QrCode className="size-8 text-muted-foreground animate-pulse" />
-									</div>
+									<Box textAlign="center" padding="xxl">
+										<Spinner size="large" />
+									</Box>
 								)}
 							</div>
-
-							<div className="flex flex-col gap-2">
-								<FormLabel>Verification Code</FormLabel>
-								<InputOTP
-									maxLength={6}
-									value={otpValue}
-									onChange={setOtpValue}
-									autoFocus
-								>
-									<InputOTPGroup>
-										<InputOTPSlot index={0} />
-										<InputOTPSlot index={1} />
-										<InputOTPSlot index={2} />
-									</InputOTPGroup>
-									<InputOTPSeparator />
-									<InputOTPGroup>
-										<InputOTPSlot index={3} />
-										<InputOTPSlot index={4} />
-										<InputOTPSlot index={5} />
-									</InputOTPGroup>
-								</InputOTP>
-								<FormDescription>
-									Enter the 6-digit code from your authenticator app
-								</FormDescription>
-							</div>
-
-							<Button
-								type="submit"
-								className="w-full"
-								isLoading={isPasswordLoading}
-								disabled={otpValue.length !== 6}
+							{verifyError && (
+								<Alert type="error" header="Couldn't verify the code">
+									{verifyError}
+								</Alert>
+							)}
+							<FormField
+								label="Verification code"
+								description="Enter the 6-digit code from your authenticator app."
 							>
-								Enable 2FA
-							</Button>
-						</form>
-					</Form>
+								<Input
+									value={otpValue}
+									onChange={({ detail }) =>
+										setOtpValue(detail.value.replace(/\D/g, "").slice(0, 6))
+									}
+									inputMode="numeric"
+									autoComplete="one-time-code"
+									placeholder="123456"
+									autoFocus
+								/>
+							</FormField>
+						</SpaceBetween>
+					</form>
 				)}
-			</DialogContent>
-		</Dialog>
+			</Modal>
+		</>
 	);
 };

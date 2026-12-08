@@ -1,24 +1,12 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import ExpandableSection from "@cloudscape-design/components/expandable-section";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Settings } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import {
-	Accordion,
-	AccordionContent,
-	AccordionItem,
-	AccordionTrigger,
-} from "~/components/ui/accordion";
-import { Button, buttonVariants } from "~/components/ui/button";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import { cn } from "~/lib/utils";
+import { RhfInput } from "~/components/kit/rhf";
 
 const Schema = z.object({
 	port: z.number().min(1, "Port must be higher than 0"),
@@ -56,92 +44,44 @@ const LocalServerConfig = ({ onSave }: Props) => {
 		resolver: zodResolver(Schema),
 	});
 
-	const onSubmit = (data: Schema) => {
+	const onSubmit = form.handleSubmit((data: Schema) => {
 		localStorage.setItem("localServerData", JSON.stringify(data));
 		form.reset(data);
 		onSave();
-	};
+	});
 
 	return (
-		<Accordion collapsible type="single">
-			<AccordionItem value="connectionSettings">
-				<AccordionTrigger
-					className={cn(
-						buttonVariants({ variant: "ghost" }),
-						"hover:no-underline px-1 mb-2 active:hover:transform-none",
-					)}
-				>
-					<div className="flex flex-row items-center gap-2 justify-between w-full">
-						<div className="flex flex-row gap-2 items-center">
-							<Settings className="h-4 w-4" />
-							<span className="dark:hover:text-white">Connection settings</span>
-						</div>
-					</div>
-				</AccordionTrigger>
-
-				<AccordionContent className="px-1 flex flex-col gap-2">
-					<Form {...form}>
-						<form
-							id="hook-form-add-server"
-							onSubmit={form.handleSubmit(onSubmit)}
-							className="w-full grid grid-cols-2 gap-4"
-						>
-							<FormField
-								control={form.control}
-								name="port"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Port</FormLabel>
-										<FormControl>
-											<Input
-												{...field}
-												onChange={(e) => {
-													const value = e.target.value;
-													if (value === "") {
-														field.onChange(1);
-													} else {
-														const number = Number.parseInt(value, 10);
-														if (!Number.isNaN(number)) {
-															field.onChange(number);
-														}
-													}
-												}}
-											/>
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="username"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Username</FormLabel>
-										<FormControl>
-											<Input placeholder="root" {...field} />
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-						</form>
-					</Form>
-
-					<Button
-						form="hook-form-add-server"
-						type="submit"
-						className="ml-auto"
-						disabled={!form.formState.isDirty}
-					>
-						Save
-					</Button>
-				</AccordionContent>
-			</AccordionItem>
-		</Accordion>
+		<ExpandableSection headerText="Connection settings" variant="footer">
+			<form
+				onSubmit={(event) => {
+					event.preventDefault();
+					void onSubmit();
+				}}
+			>
+				<SpaceBetween size="m">
+					<ColumnLayout columns={2}>
+						<RhfInput
+							control={form.control}
+							name="port"
+							label="SSH port"
+							type="number"
+							inputMode="numeric"
+						/>
+						<RhfInput
+							control={form.control}
+							name="username"
+							label="Username"
+							placeholder="root"
+						/>
+					</ColumnLayout>
+					<Box float="right">
+						<Button formAction="submit" disabled={!form.formState.isDirty}>
+							Save
+						</Button>
+					</Box>
+				</SpaceBetween>
+			</form>
+		</ExpandableSection>
 	);
 };
 

@@ -1,23 +1,19 @@
-import { Link } from "@tanstack/react-router";
-import { EyeIcon, Globe, Loader2, Trash2 } from "lucide-react";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
+import { useFollow } from "~/components/console/use-follow";
 import { dnsProviderIcons } from "~/components/icons/dns-provider-icons";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
-import { api } from "~/utils/api";
+import { api, type RouterOutputs } from "~/utils/api";
 import { HandleDnsProvider } from "./handle-dns-provider";
 
 const providerLabels: Record<string, string> = {
@@ -28,152 +24,213 @@ const providerLabels: Record<string, string> = {
 	ovh: "OVHcloud",
 };
 
+type Provider = RouterOutputs["dnsProvider"]["all"][number];
+
+const providerHref = (provider: Provider) =>
+	`/dashboard/settings/dns/${provider.dnsProviderId}`;
+
+const NameCell = ({ provider }: { provider: Provider }) => {
+	const follow = useFollow();
+	return (
+		<Link href={providerHref(provider)} onFollow={follow}>
+			{provider.name}
+		</Link>
+	);
+};
+
+const COLUMNS: TableProps.ColumnDefinition<Provider>[] = [
+	{
+		id: "name",
+		header: "Name",
+		isRowHeader: true,
+		sortingField: "name",
+		cell: (provider) => <NameCell provider={provider} />,
+	},
+	{
+		id: "type",
+		header: "Provider",
+		sortingField: "providerType",
+		cell: (provider) => {
+			const ProviderIcon = dnsProviderIcons[provider.providerType];
+			return (
+				<div className="flex items-center gap-2">
+					{ProviderIcon && <ProviderIcon className="size-4 shrink-0" />}
+					<span>
+						{providerLabels[provider.providerType] ?? provider.providerType}
+					</span>
+				</div>
+			);
+		},
+	},
+];
+
+type Dialog = { kind: "edit" | "delete"; provider: Provider } | null;
+
 export const ShowDnsProviders = () => {
-	const [removingId, setRemovingId] = useState<string | null>(null);
+	const navigate = useNavigate();
+	const [dialog, setDialog] = useState<Dialog>(null);
 	const { mutateAsync } = api.dnsProvider.remove.useMutation();
-	const { data, isPending, refetch } = api.dnsProvider.all.useQuery();
+	const { data, isPending, isFetching, refetch } =
+		api.dnsProvider.all.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 
+	const {
+		items,
+		collectionProps,
+		filterProps,
+		filteredItemsCount,
+		actions,
+	} = useCollection(data ?? [], {
+		filtering: {
+			filteringFunction: (provider, text) => {
+				const needle = text.toLowerCase();
+				return (
+					provider.name.toLowerCase().includes(needle) ||
+					(providerLabels[provider.providerType] ?? provider.providerType)
+						.toLowerCase()
+						.includes(needle)
+				);
+			},
+		},
+		sorting: { defaultState: { sortingColumn: COLUMNS[0]! } },
+		selection: { trackBy: "dnsProviderId", keepSelection: false },
+	});
+	const selected = collectionProps.selectedItems?.[0] ?? null;
+	const total = data?.length ?? 0;
+
+	const actionItems = [
+		{ id: "view", text: "View domains" },
+		...(permissions?.dnsProvider.update ? [{ id: "edit", text: "Edit" }] : []),
+		...(permissions?.dnsProvider.delete
+			? [{ id: "delete", text: "Delete" }]
+			: []),
+	];
+
 	return (
-		<div className="w-full max-w-5xl mx-auto">
-			<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl">
-				<div className="rounded-xl bg-background shadow-md">
-					<div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6">
-						<CardHeader className="flex-1 p-0">
-							<CardTitle className="text-xl flex flex-row gap-2">
-								<Globe className="size-6 text-muted-foreground self-center" />
-								DNS Providers
-							</CardTitle>
-							<CardDescription>
-								Connect a DNS provider so Dokploy can create the A/CNAME record
-								for a domain instead of you setting it up by hand.
-							</CardDescription>
-						</CardHeader>
-						{permissions?.dnsProvider.create && <HandleDnsProvider />}
-					</div>
-
-					<CardContent className="px-3 sm:px-6 flex min-h-[60vh] flex-col gap-4 border-t py-8">
-						{isPending ? (
-							<div className="flex flex-1 flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : data?.length === 0 ? (
-							<div className="flex min-h-[50vh] flex-col items-center justify-center gap-3">
-								<Globe className="size-8 text-muted-foreground" />
-								<span className="font-medium text-muted-foreground">
-									No DNS providers connected
-								</span>
-								<span className="max-w-sm text-center text-sm text-muted-foreground">
-									Add Cloudflare or Route53 credentials to manage domain records
-									without leaving Dokploy.
-								</span>
-							</div>
-						) : (
-							<ul className="flex flex-col gap-2">
-								{data?.map((provider) => {
-									const ProviderIcon = dnsProviderIcons[provider.providerType];
-									return (
-										<li
-											key={provider.dnsProviderId}
-											className="group relative flex items-center gap-3 rounded-lg border bg-background px-4 py-3 transition-colors duration-150 ease-out hover:border-foreground/20 hover:bg-muted/50 focus-within:border-ring"
-										>
-											<Link
-												to="/dashboard/settings/dns/$dnsProviderId"
-												params={{ dnsProviderId: provider.dnsProviderId }}
-												aria-label={`View domains for ${provider.name}`}
-												className="absolute inset-0 rounded-lg outline-none"
-											/>
-											<ProviderIcon className="size-7 shrink-0" />
-											<div className="flex min-w-0 flex-col gap-0.5">
-												<span className="truncate text-sm font-medium">
-													{provider.name}
-												</span>
-												<span className="text-xs text-muted-foreground">
-													{providerLabels[provider.providerType] ??
-														provider.providerType}
-												</span>
-											</div>
-
-											<div className="relative z-10 ml-auto flex flex-row items-center gap-1">
-												<Tooltip>
-													<TooltipTrigger asChild>
-														<Button
-															variant="ghost"
-															size="icon"
-															className="text-muted-foreground"
-															asChild
-														>
-															<Link
-																to="/dashboard/settings/dns/$dnsProviderId"
-																params={{
-																	dnsProviderId: provider.dnsProviderId,
-																}}
-															>
-																<EyeIcon className="size-4" />
-																<span className="sr-only">View domains</span>
-															</Link>
-														</Button>
-													</TooltipTrigger>
-													<TooltipContent>View domains</TooltipContent>
-												</Tooltip>
-
-												{permissions?.dnsProvider.update && (
-													<HandleDnsProvider
-														dnsProviderId={provider.dnsProviderId}
-													/>
-												)}
-												{permissions?.dnsProvider.delete && (
-													<Tooltip>
-														<DialogAction
-															title="Delete DNS Provider"
-															description="Domains that rely on this provider to manage their records will need to be updated manually. Are you sure?"
-															type="destructive"
-															onClick={async () => {
-																setRemovingId(provider.dnsProviderId);
-																await mutateAsync({
-																	dnsProviderId: provider.dnsProviderId,
-																})
-																	.then(() => {
-																		toast.success("DNS provider deleted");
-																		refetch();
-																	})
-																	.catch(() => {
-																		toast.error(
-																			"Error deleting the DNS provider",
-																		);
-																	})
-																	.finally(() => setRemovingId(null));
-															}}
-														>
-															<TooltipTrigger asChild>
-																<Button
-																	variant="ghost"
-																	size="icon"
-																	className="text-muted-foreground hover:bg-red-500/10 hover:text-red-500"
-																	isLoading={
-																		removingId === provider.dnsProviderId
-																	}
-																>
-																	<Trash2 className="size-4" />
-																	<span className="sr-only">
-																		Delete provider
-																	</span>
-																</Button>
-															</TooltipTrigger>
-														</DialogAction>
-														<TooltipContent>Delete provider</TooltipContent>
-													</Tooltip>
-												)}
-											</div>
-										</li>
-									);
-								})}
-							</ul>
-						)}
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+		<>
+			<Table
+				{...collectionProps}
+				variant="full-page"
+				trackBy="dnsProviderId"
+				selectionType="single"
+				ariaLabels={{
+					selectionGroupLabel: "DNS provider selection",
+					itemSelectionLabel: (_, provider) => `Select ${provider.name}`,
+				}}
+				items={items}
+				loading={isPending}
+				loadingText="Loading DNS providers"
+				columnDefinitions={COLUMNS}
+				header={
+					<Header
+						variant="h1"
+						counter={isPending ? undefined : `(${total})`}
+						description="Connect a DNS provider so the A and CNAME records for a domain are created for you instead of by hand."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									iconName="refresh"
+									ariaLabel="Refresh DNS providers"
+									loading={isFetching && !isPending}
+									onClick={() => void refetch()}
+								/>
+								<ButtonDropdown
+									disabled={!selected}
+									items={actionItems}
+									onItemClick={({ detail }) => {
+										if (!selected) return;
+										if (detail.id === "view") {
+											void navigate({ href: providerHref(selected) });
+											return;
+										}
+										setDialog({
+											kind: detail.id as "edit" | "delete",
+											provider: selected,
+										});
+									}}
+								>
+									Actions
+								</ButtonDropdown>
+								{permissions?.dnsProvider.create && <HandleDnsProvider />}
+							</SpaceBetween>
+						}
+					>
+						DNS providers
+					</Header>
+				}
+				filter={
+					<TextFilter
+						{...filterProps}
+						filteringPlaceholder="Find DNS providers"
+						filteringAriaLabel="Find DNS providers"
+						countText={
+							filterProps.filteringText
+								? `${filteredItemsCount} ${filteredItemsCount === 1 ? "match" : "matches"}`
+								: undefined
+						}
+					/>
+				}
+				empty={
+					total === 0 ? (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No DNS providers</b>
+								<Box variant="p" color="inherit">
+									Add Cloudflare, Route53 or another provider's credentials to
+									manage domain records from here.
+								</Box>
+								{permissions?.dnsProvider.create && (
+									<HandleDnsProvider>
+										<Button>Add provider</Button>
+									</HandleDnsProvider>
+								)}
+							</SpaceBetween>
+						</Box>
+					) : (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No matches</b>
+								<Box variant="p" color="inherit">
+									No DNS providers match the filter.
+								</Box>
+								<Button onClick={() => actions.setFiltering("")}>
+									Clear filter
+								</Button>
+							</SpaceBetween>
+						</Box>
+					)
+				}
+			/>
+			{dialog?.kind === "edit" && (
+				<HandleDnsProvider
+					dnsProviderId={dialog.provider.dnsProviderId}
+					open
+					onOpenChange={(open) => !open && setDialog(null)}
+				/>
+			)}
+			<DialogAction
+				open={dialog?.kind === "delete"}
+				onOpenChange={(open) => !open && setDialog(null)}
+				title={`Delete ${dialog?.provider.name ?? "DNS provider"}?`}
+				description="Domains that rely on this provider to manage their records will need to be updated by hand."
+				confirmLabel="Delete"
+				onClick={async () => {
+					if (!dialog) return;
+					const { provider } = dialog;
+					await mutateAsync({ dnsProviderId: provider.dnsProviderId })
+						.then(() => {
+							notify("success", {
+								header: `Deleted DNS provider ${provider.name}`,
+							});
+							refetch();
+						})
+						.catch(() => {
+							notify("error", {
+								header: "Couldn't delete the DNS provider",
+							});
+						});
+				}}
+			/>
+		</>
 	);
 };

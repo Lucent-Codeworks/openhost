@@ -1,137 +1,217 @@
-import { Database, FolderUp, Loader2, Lock, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
+import { useState } from "react";
+import { notify } from "~/components/console/notify";
+import { RelativeTime } from "~/components/console/shared/relative-time";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { api } from "~/utils/api";
+import { api, type RouterOutputs } from "~/utils/api";
+import { S3_PROVIDERS } from "./constants";
 import { HandleDestinations } from "./handle-destinations";
 
-export const ShowDestinations = () => {
-	const { data, isPending, refetch } = api.destination.all.useQuery();
-	const { mutateAsync, isPending: isRemoving } =
-		api.destination.remove.useMutation();
-	const { data: permissions } = api.user.getPermissions.useQuery();
-	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar  p-1.5 sm:p-2.5 rounded-xl  max-w-5xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md ">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<Database className="size-6 text-muted-foreground self-center" />
-							S3 Destinations
-						</CardTitle>
-						<CardDescription>
-							Add your providers like AWS S3, Cloudflare R2, Wasabi,
-							DigitalOcean Spaces etc.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-2 py-8 border-t">
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<>
-								{data?.length === 0 ? (
-									<div className="flex flex-col items-center gap-3  min-h-[25vh] justify-center">
-										<FolderUp className="size-8 self-center text-muted-foreground" />
-										<span className="text-base text-muted-foreground">
-											To create a backup it is required to set at least 1
-											provider.
-										</span>
-										{permissions?.destination.create && <HandleDestinations />}
-									</div>
-								) : (
-									<div className="flex flex-col gap-4  min-h-[25vh]">
-										<div className="flex flex-col gap-4 rounded-lg ">
-											{data?.map((destination, index) => (
-												<div
-													key={destination.destinationId}
-													className="flex items-center justify-between bg-sidebar p-1 w-full rounded-lg"
-												>
-													<div className="flex items-center justify-between p-3.5 rounded-lg bg-background border  w-full">
-														<div className="flex flex-col gap-1">
-															<span className="flex items-center gap-1.5 text-sm">
-																{index + 1}. {destination.name}
-																{destination.encryptionEnabled && (
-																	<Lock
-																		className="size-3.5 text-muted-foreground"
-																		aria-label="Encrypted"
-																	/>
-																)}
-															</span>
-															<span className="text-xs text-muted-foreground">
-																Created at:{" "}
-																{new Date(
-																	destination.createdAt,
-																).toLocaleDateString()}
-															</span>
-														</div>
-														<div className="flex flex-row gap-1">
-															<HandleDestinations
-																destinationId={destination.destinationId}
-															/>
-															{permissions?.destination.delete && (
-																<DialogAction
-																	title="Delete Destination"
-																	description={
-																		destination.encryptionKey === null
-																			? "Are you sure you want to delete this destination?"
-																			: "This destination has an encryption key. Deleting it removes the only copy of the key stored in Dokploy, and encrypted backups cannot be restored without it. Make sure the key is stored elsewhere."
-																	}
-																	type="destructive"
-																	onClick={async () => {
-																		await mutateAsync({
-																			destinationId: destination.destinationId,
-																		})
-																			.then(() => {
-																				toast.success(
-																					"Destination deleted successfully",
-																				);
-																				refetch();
-																			})
-																			.catch(() => {
-																				toast.error(
-																					"Error deleting destination",
-																				);
-																			});
-																	}}
-																>
-																	<Button
-																		variant="ghost"
-																		size="icon"
-																		className="group hover:bg-red-500/10 "
-																		isLoading={isRemoving}
-																	>
-																		<Trash2 className="size-4 text-primary group-hover:text-red-500" />
-																	</Button>
-																</DialogAction>
-															)}
-														</div>
-													</div>
-												</div>
-											))}
-										</div>
+type Destination = RouterOutputs["destination"]["all"][number];
 
-										{permissions?.destination.create && (
-											<div className="flex flex-row gap-2 flex-wrap w-full justify-end mr-4">
-												<HandleDestinations />
-											</div>
-										)}
-									</div>
+const providerName = (key: string | null) =>
+	S3_PROVIDERS.find((p) => p.key === key)?.name ?? key ?? "-";
+
+const COLUMNS: TableProps.ColumnDefinition<Destination>[] = [
+	{
+		id: "name",
+		header: "Name",
+		isRowHeader: true,
+		sortingField: "name",
+		cell: (d) => d.name,
+	},
+	{
+		id: "provider",
+		header: "Provider",
+		cell: (d) => providerName(d.provider),
+	},
+	{
+		id: "bucket",
+		header: "Bucket",
+		sortingField: "bucket",
+		cell: (d) => d.bucket,
+	},
+	{
+		id: "encryption",
+		header: "Encryption",
+		cell: (d) =>
+			d.encryptionEnabled ? (
+				<StatusIndicator type="success">Encrypted</StatusIndicator>
+			) : (
+				<StatusIndicator type="stopped">Not encrypted</StatusIndicator>
+			),
+	},
+	{
+		id: "created",
+		header: "Created",
+		sortingComparator: (a, b) =>
+			new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+		cell: (d) => <RelativeTime date={d.createdAt} />,
+	},
+];
+
+export const ShowDestinations = () => {
+	const { data, isPending, isFetching, refetch } =
+		api.destination.all.useQuery();
+	const { mutateAsync } = api.destination.remove.useMutation();
+	const { data: permissions } = api.user.getPermissions.useQuery();
+	const [dialog, setDialog] = useState<"create" | "edit" | "delete" | null>(
+		null,
+	);
+
+	const { items, collectionProps, filterProps, filteredItemsCount, actions } =
+		useCollection(data ?? [], {
+			filtering: {
+				filteringFunction: (item, text) => {
+					const needle = text.toLowerCase();
+					return [item.name, item.bucket, providerName(item.provider)].some(
+						(value) => value.toLowerCase().includes(needle),
+					);
+				},
+			},
+			sorting: {
+				defaultState: { sortingColumn: COLUMNS[0]! },
+			},
+			selection: { trackBy: "destinationId", keepSelection: false },
+		});
+	const selected = collectionProps.selectedItems?.[0];
+	const total = data?.length ?? 0;
+	const canCreate = !!permissions?.destination.create;
+
+	const actionItems = [
+		{ id: "edit", text: "Edit" },
+		...(permissions?.destination.delete
+			? [{ id: "delete", text: "Delete" }]
+			: []),
+	];
+
+	return (
+		<>
+			<Table
+				{...collectionProps}
+				variant="full-page"
+				trackBy="destinationId"
+				selectionType="single"
+				ariaLabels={{
+					selectionGroupLabel: "Destination selection",
+					itemSelectionLabel: (_, d) => `Select ${d.name}`,
+				}}
+				items={items}
+				loading={isPending}
+				loadingText="Loading destinations"
+				columnDefinitions={COLUMNS}
+				header={
+					<Header
+						variant="awsui-h1-sticky"
+						counter={isPending ? undefined : `(${total})`}
+						description="S3-compatible buckets for your backups, such as AWS S3, Cloudflare R2, Wasabi or DigitalOcean Spaces."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									iconName="refresh"
+									ariaLabel="Refresh destinations"
+									loading={isFetching && !isPending}
+									onClick={() => void refetch()}
+								/>
+								<ButtonDropdown
+									disabled={!selected}
+									items={actionItems}
+									onItemClick={({ detail }) =>
+										setDialog(detail.id as "edit" | "delete")
+									}
+								>
+									Actions
+								</ButtonDropdown>
+								{canCreate && (
+									<Button variant="primary" onClick={() => setDialog("create")}>
+										Create destination
+									</Button>
 								)}
-							</>
-						)}
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+							</SpaceBetween>
+						}
+					>
+						S3 destinations
+					</Header>
+				}
+				filter={
+					<TextFilter
+						{...filterProps}
+						filteringPlaceholder="Find destinations"
+						filteringAriaLabel="Find destinations"
+						countText={`${filteredItemsCount ?? 0} ${filteredItemsCount === 1 ? "match" : "matches"}`}
+					/>
+				}
+				empty={
+					total === 0 ? (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No destinations</b>
+								<Box variant="p" color="inherit">
+									Backups need at least one destination to upload to.
+								</Box>
+								{canCreate && (
+									<Button onClick={() => setDialog("create")}>
+										Create destination
+									</Button>
+								)}
+							</SpaceBetween>
+						</Box>
+					) : (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No matches</b>
+								<Button onClick={() => actions.setFiltering("")}>
+									Clear filter
+								</Button>
+							</SpaceBetween>
+						</Box>
+					)
+				}
+			/>
+			<HandleDestinations
+				open={dialog === "create"}
+				onOpenChange={(open) => !open && setDialog(null)}
+			/>
+			{selected && (
+				<HandleDestinations
+					destinationId={selected.destinationId}
+					open={dialog === "edit"}
+					onOpenChange={(open) => !open && setDialog(null)}
+				/>
+			)}
+			{selected && (
+				<DialogAction
+					open={dialog === "delete"}
+					onOpenChange={(open) => !open && setDialog(null)}
+					title={`Delete ${selected.name}?`}
+					confirmLabel="Delete"
+					description={
+						selected.encryptionKey === null
+							? "Backups that use this destination will stop working. You can't undo this action."
+							: "This destination has an encryption key. Deleting it removes the only copy of the key stored in openhost, and encrypted backups can't be restored without it. Make sure the key is stored elsewhere."
+					}
+					onClick={async () => {
+						await mutateAsync({ destinationId: selected.destinationId })
+							.then(() => {
+								notify("success", {
+									header: `Deleted destination ${selected.name}`,
+								});
+								refetch();
+							})
+							.catch(() => {
+								notify("error", { header: "Couldn't delete the destination" });
+							});
+					}}
+				/>
+			)}
+		</>
 	);
 };

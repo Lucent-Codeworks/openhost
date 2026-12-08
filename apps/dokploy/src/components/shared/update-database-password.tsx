@@ -1,28 +1,13 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBox } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
 
 const DATABASE_PASSWORD_REGEX = /^[a-zA-Z0-9@#%^&*()_+\-=[\]{}|;:,.<>?~`]*$/;
 
@@ -73,7 +58,7 @@ export const UpdateDatabasePassword = ({
 			const raw = e instanceof Error ? e.message : "Error updating password";
 			if (/No running container found/i.test(raw)) {
 				setError(
-					"The database container is not running. Please start the service before changing the password.",
+					"The database container isn't running. Start the service before changing the password.",
 				);
 			} else {
 				setError(raw);
@@ -82,82 +67,70 @@ export const UpdateDatabasePassword = ({
 			setIsPending(false);
 		}
 	};
+	const setOpen = (open: boolean) => {
+		setIsOpen(open);
+		if (!open) {
+			form.reset();
+			setError(null);
+		}
+	};
+	const submit = form.handleSubmit(onSubmit);
+	const lower = label.toLowerCase();
+
 	return (
-		<Dialog
-			open={isOpen}
-			onOpenChange={(open) => {
-				setIsOpen(open);
-				if (!open) {
-					form.reset();
-					setError(null);
+		<>
+			<Button
+				iconName="edit"
+				variant="icon"
+				ariaLabel={`Change ${lower}`}
+				onClick={() => setOpen(true)}
+			/>
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setOpen(false)}
+				header={`Change ${lower}`}
+				footer={
+					<ModalFooter
+						onCancel={() => setOpen(false)}
+						primaryLabel={`Change ${lower}`}
+						onPrimary={() => void submit()}
+						loading={isPending}
+					/>
 				}
-			}}
-		>
-			<DialogTrigger asChild>
-				<Button variant="ghost" size="icon">
-					<PenBox className="size-3.5 text-muted-foreground" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>Update {label}</DialogTitle>
-					<DialogDescription>
-						Enter the new {label.toLowerCase()} for the database
-					</DialogDescription>
-				</DialogHeader>
-				{error && <AlertBlock type="error">{error}</AlertBlock>}
-				<AlertBlock type="warning" className="my-4">
-					This will change the {label.toLowerCase()} both in the running
-					database container and in Dokploy. The container must be running for
-					this operation to succeed.
-				</AlertBlock>
-				<Form {...form}>
-					<form
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
-					>
-						<FormField
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void submit();
+					}}
+				>
+					<SpaceBetween size="l">
+						{error && (
+							<Alert type="error" header={`Couldn't change the ${lower}`}>
+								{error}
+							</Alert>
+						)}
+						<Alert type="warning">
+							This changes the {lower} in the running database container and in
+							openhost. The container must be running.
+						</Alert>
+						<RhfInput
 							control={form.control}
 							name="password"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>New {label}</FormLabel>
-									<FormControl>
-										<Input
-											type="password"
-											placeholder={`Enter new ${label.toLowerCase()}`}
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							type="password"
+							label={`New ${lower}`}
+							placeholder={`Enter the new ${lower}`}
 						/>
-						<FormField
+						<RhfInput
 							control={form.control}
 							name="confirmPassword"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Confirm {label}</FormLabel>
-									<FormControl>
-										<Input
-											type="password"
-											placeholder={`Confirm new ${label.toLowerCase()}`}
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							type="password"
+							label={`Confirm ${lower}`}
+							placeholder={`Enter the new ${lower} again`}
 						/>
-						<DialogFooter>
-							<Button isLoading={isPending} type="submit">
-								Update
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

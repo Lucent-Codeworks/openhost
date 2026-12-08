@@ -1,29 +1,17 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBoxIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { GithubIcon } from "~/components/icons/data-tools-icons";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { CardContent } from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const Schema = z.object({
@@ -39,9 +27,20 @@ type Schema = z.infer<typeof Schema>;
 
 interface Props {
 	githubId: string;
+	/** Controlled mode; the built-in trigger button is hidden. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const EditGithubProvider = ({ githubId }: Props) => {
+type TestResult = { type: "success" | "error"; message: string } | null;
+
+export const EditGithubProvider = ({ githubId, open, onOpenChange }: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const { data: github } = api.github.one.useQuery(
 		{
 			githubId,
@@ -51,10 +50,11 @@ export const EditGithubProvider = ({ githubId }: Props) => {
 		},
 	);
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
-	const { mutateAsync, error, isError } = api.github.update.useMutation();
+	const { mutateAsync, error, isError, reset } =
+		api.github.update.useMutation();
 	const { mutateAsync: testConnection, isPending } =
 		api.github.testConnection.useMutation();
+	const [testResult, setTestResult] = useState<TestResult>(null);
 	const form = useForm<Schema>({
 		defaultValues: {
 			name: "",
@@ -64,13 +64,16 @@ export const EditGithubProvider = ({ githubId }: Props) => {
 	});
 
 	useEffect(() => {
+		if (!isOpen) return;
 		form.reset({
 			name: github?.gitProvider.name || "",
 			appName: github?.githubAppName || "",
 		});
-	}, [form, isOpen]);
+		setTestResult(null);
+		reset();
+	}, [form, isOpen, github, reset]);
 
-	const onSubmit = async (data: Schema) => {
+	const onSubmit = form.handleSubmit(async (data) => {
 		await mutateAsync({
 			githubId,
 			name: data.name || "",
@@ -79,111 +82,98 @@ export const EditGithubProvider = ({ githubId }: Props) => {
 		})
 			.then(async () => {
 				await utils.gitProvider.getAll.invalidate();
-				toast.success("Github updated successfully");
+				notify("success", { header: "Updated the GitHub provider" });
 				setIsOpen(false);
 			})
-			.catch(() => {
-				toast.error("Error updating Github");
-			});
-	};
+			.catch(() => {});
+	});
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-blue-500/10 "
+		<>
+			{open === undefined && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					<Button variant="icon" iconName="edit" ariaLabel="Edit provider" />
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header="Edit GitHub provider"
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel="Save changes"
+						onPrimary={() => void onSubmit()}
+						loading={form.formState.isSubmitting}
+						extra={
+							<Button
+								loading={isPending}
+								onClick={async () => {
+									setTestResult(null);
+									await testConnection({
+										githubId,
+									})
+										.then((message) =>
+											setTestResult({ type: "success", message }),
+										)
+										.catch((error) =>
+											setTestResult({ type: "error", message: error.message }),
+										);
+								}}
+							>
+								Test connection
+							</Button>
+						}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void onSubmit();
+					}}
 				>
-					<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl ">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						Update Github <GithubIcon className="size-5" />
-					</DialogTitle>
-				</DialogHeader>
-
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				<Form {...form}>
-					<form
-						id="hook-form-add-github"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-1"
-					>
-						<CardContent className="p-0">
-							<div className="flex flex-col gap-4">
-								<FormField
-									control={form.control}
-									name="name"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Name</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="appName"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>App Name</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="pp Name eg(my-personal)"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<div className="flex flex-col gap-2">
-									<span className="text-sm font-medium">GitHub URL</span>
-									<Input value={github?.githubUrl ?? ""} readOnly />
-									<span className="text-muted-foreground text-xs">
-										Set when the app was created and not editable, the app
-										credentials belong to this instance.
-									</span>
-								</div>
-
-								<div className="flex w-full justify-between gap-4 mt-4">
-									<Button
-										type="button"
-										variant={"secondary"}
-										isLoading={isPending}
-										onClick={async () => {
-											await testConnection({
-												githubId,
-											})
-												.then(async (message) => {
-													toast.info(`Message: ${message}`);
-												})
-												.catch((error) => {
-													toast.error(`Error: ${error.message}`);
-												});
-										}}
-									>
-										Test Connection
-									</Button>
-									<Button type="submit" isLoading={form.formState.isSubmitting}>
-										Update
-									</Button>
-								</div>
-							</div>
-						</CardContent>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					<SpaceBetween size="l">
+						{isError && (
+							<Alert type="error" header="Couldn't update the provider">
+								{error?.message}
+							</Alert>
+						)}
+						{testResult && (
+							<Alert
+								type={testResult.type}
+								header={
+									testResult.type === "success"
+										? "Connection works"
+										: "Connection failed"
+								}
+								dismissible
+								onDismiss={() => setTestResult(null)}
+							>
+								{testResult.message}
+							</Alert>
+						)}
+						<RhfInput
+							control={form.control}
+							name="name"
+							label="Name"
+							placeholder="my-personal-account"
+						/>
+						<RhfInput
+							control={form.control}
+							name="appName"
+							label="App name"
+							placeholder="my-personal"
+						/>
+						<FormField
+							label="GitHub URL"
+							constraintText="Set when the app was created and can't be changed: the app credentials belong to this instance."
+						>
+							<Input value={github?.githubUrl ?? ""} readOnly />
+						</FormField>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

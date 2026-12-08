@@ -1,19 +1,21 @@
-import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Globe, Loader2 } from "lucide-react";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { api } from "~/utils/api";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
+import { useFollow } from "~/components/console/use-follow";
+import { api, type RouterOutputs } from "~/utils/api";
 
 interface Props {
 	dnsProviderId: string;
 }
+
+type Zone = RouterOutputs["dnsProvider"]["listZones"][number];
 
 const RecordCount = ({
 	dnsProviderId,
@@ -28,106 +30,146 @@ const RecordCount = ({
 	});
 
 	if (isPending) {
-		return <Loader2 className="animate-spin size-4 text-muted-foreground" />;
+		return <StatusIndicator type="loading">Loading</StatusIndicator>;
 	}
 
 	if (isError) {
-		return (
-			<span className="text-xs text-muted-foreground">Records unavailable</span>
-		);
+		return <StatusIndicator type="warning">Unavailable</StatusIndicator>;
 	}
 
+	return data.length;
+};
+
+const ZoneLink = ({
+	dnsProviderId,
+	zone,
+}: {
+	dnsProviderId: string;
+	zone: Zone;
+}) => {
+	const follow = useFollow();
 	return (
-		<span className="text-xs text-muted-foreground tabular-nums">
-			{data.length === 0
-				? "No records"
-				: `${data.length} record${data.length === 1 ? "" : "s"}`}
-		</span>
+		<Link
+			href={`/dashboard/settings/dns/${dnsProviderId}/${zone.id}`}
+			onFollow={follow}
+		>
+			{zone.name}
+		</Link>
 	);
 };
 
 export const ShowDnsZones = ({ dnsProviderId }: Props) => {
+	const follow = useFollow();
 	const { data: provider } = api.dnsProvider.one.useQuery({ dnsProviderId });
-	const { data, isPending, isError, error } =
+	const { data, isPending, isFetching, isError, error, refetch } =
 		api.dnsProvider.listZones.useQuery({ dnsProviderId });
 
-	return (
-		<div className="w-full max-w-5xl mx-auto">
-			<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl">
-				<div className="rounded-xl bg-background shadow-md">
-					<div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-6">
-						<div className="flex flex-1 flex-row items-center gap-3">
-							<Button variant="ghost" size="icon" asChild>
-								<Link to="/dashboard/settings/dns">
-									<ArrowLeft className="size-4" />
-									<span className="sr-only">Back to DNS providers</span>
-								</Link>
-							</Button>
-							<CardHeader className="flex-1 p-0">
-								<CardTitle className="text-xl">
-									{provider?.name ?? "Domains"}
-								</CardTitle>
-								<CardDescription>
-									Domains this provider's credentials can manage. Open one to
-									see and edit its DNS records.
-								</CardDescription>
-							</CardHeader>
-						</div>
-					</div>
+	const columns: TableProps.ColumnDefinition<Zone>[] = [
+		{
+			id: "name",
+			header: "Domain",
+			isRowHeader: true,
+			sortingField: "name",
+			cell: (zone) => <ZoneLink dnsProviderId={dnsProviderId} zone={zone} />,
+		},
+		{
+			id: "records",
+			header: "Records",
+			cell: (zone) => (
+				<RecordCount dnsProviderId={dnsProviderId} zoneId={zone.id} />
+			),
+		},
+	];
 
-					<CardContent className="px-3 sm:px-6 flex min-h-[60vh] flex-col gap-4 border-t py-8">
-						{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-						{isPending ? (
-							<div className="flex flex-1 flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : data?.length === 0 ? (
-							<div className="flex min-h-[45vh] w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-8">
-								<div className="rounded-full bg-muted p-4">
-									<Globe className="size-10 text-muted-foreground" />
-								</div>
-								<div className="space-y-1 text-center">
-									<p className="text-sm font-medium">No domains found</p>
-									<p className="max-w-sm text-sm text-muted-foreground">
-										These credentials can't reach any zone. Check that the token
-										has access to at least one domain.
-									</p>
-								</div>
-							</div>
-						) : (
-							<div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
-								{data?.map((zone) => (
-									<Link
-										key={zone.id}
-										to="/dashboard/settings/dns/$dnsProviderId/$zoneId"
-										params={{ dnsProviderId, zoneId: zone.id }}
-										className="group flex flex-col justify-between gap-6 rounded-xl border bg-background p-4 outline-none transition-colors duration-150 ease-out hover:border-foreground/20 hover:bg-muted/40 focus-visible:border-ring"
-									>
-										<div className="flex items-start gap-3">
-											<span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors duration-150 group-hover:text-foreground">
-												<Globe className="size-4" />
-											</span>
-											<span
-												className="min-w-0 flex-1 truncate pt-2 text-sm font-medium"
-												title={zone.name}
-											>
-												{zone.name}
-											</span>
-										</div>
-										<div className="flex min-h-4 items-center justify-end">
-											<RecordCount
-												dnsProviderId={dnsProviderId}
-												zoneId={zone.id}
-											/>
-										</div>
-									</Link>
-								))}
-							</div>
-						)}
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+	const { items, collectionProps, filterProps, filteredItemsCount, actions } =
+		useCollection(data ?? [], {
+			filtering: {
+				filteringFunction: (zone, text) =>
+					zone.name.toLowerCase().includes(text.toLowerCase()),
+			},
+			sorting: { defaultState: { sortingColumn: columns[0]! } },
+		});
+	const total = data?.length ?? 0;
+
+	return (
+		<SpaceBetween size="m">
+			{isError && (
+				<Alert type="error" header="Couldn't load the domains">
+					{error?.message}
+				</Alert>
+			)}
+			<Table
+				{...collectionProps}
+				variant="full-page"
+				trackBy="id"
+				items={items}
+				loading={isPending}
+				loadingText="Loading domains"
+				columnDefinitions={columns}
+				header={
+					<Header
+						variant="h1"
+						counter={isPending ? undefined : `(${total})`}
+						description="Domains this provider's credentials can manage. Open one to view and edit its DNS records."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									href="/dashboard/settings/dns"
+									onFollow={follow}
+									iconName="arrow-left"
+								>
+									DNS providers
+								</Button>
+								<Button
+									iconName="refresh"
+									ariaLabel="Refresh domains"
+									loading={isFetching && !isPending}
+									onClick={() => void refetch()}
+								/>
+							</SpaceBetween>
+						}
+					>
+						{provider?.name ?? "Domains"}
+					</Header>
+				}
+				filter={
+					<TextFilter
+						{...filterProps}
+						filteringPlaceholder="Find domains"
+						filteringAriaLabel="Find domains"
+						countText={
+							filterProps.filteringText
+								? `${filteredItemsCount} ${filteredItemsCount === 1 ? "match" : "matches"}`
+								: undefined
+						}
+					/>
+				}
+				empty={
+					total === 0 ? (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No domains found</b>
+								<Box variant="p" color="inherit">
+									These credentials can't reach any zone. Check that the token
+									has access to at least one domain.
+								</Box>
+							</SpaceBetween>
+						</Box>
+					) : (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No matches</b>
+								<Box variant="p" color="inherit">
+									No domains match the filter.
+								</Box>
+								<Button onClick={() => actions.setFiltering("")}>
+									Clear filter
+								</Button>
+							</SpaceBetween>
+						</Box>
+					)
+				}
+			/>
+		</SpaceBetween>
 	);
 };

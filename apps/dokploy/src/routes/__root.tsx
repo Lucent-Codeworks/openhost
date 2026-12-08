@@ -65,7 +65,7 @@ const RootDocument = ({ children }: { children: ReactNode }) => (
 );
 
 const documentHead = (props: DocumentProps | undefined) => {
-	const title = "Dokploy";
+	const title = "openhost";
 	const ogImage = props?.baseUrl ? `${props.baseUrl}/og.png` : "/og.png";
 
 	return {

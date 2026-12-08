@@ -1,3 +1,4 @@
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { ShowResources } from "~/components/dashboard/application/advanced/show-resources";
 import { ShowVolumes } from "~/components/dashboard/application/advanced/volumes/show-volumes";
 import { AssignNetworks } from "~/components/dashboard/networks/assign-networks";
@@ -12,7 +13,7 @@ interface Props {
 
 export const ShowDatabaseAdvancedSettings = ({ id, type }: Props) => {
 	return (
-		<div className="flex w-full flex-col gap-5">
+		<SpaceBetween size="l">
 			<ShowCustomCommand id={id} type={type} />
 			{type === "mariadb" ||
 			type === "mongo" ||
@@ -25,6 +26,6 @@ export const ShowDatabaseAdvancedSettings = ({ id, type }: Props) => {
 			<AssignNetworks id={id} type={type} />
 			<ShowResources id={id} type={type} />
 			<RebuildDatabase id={id} type={type} />
-		</div>
+		</SpaceBetween>
 	);
 };

@@ -1,37 +1,26 @@
-import {
-	BadgeCheck,
-	Copy,
-	KeyRound,
-	Loader2,
-	Pencil,
-	Plus,
-	ShieldAlert,
-	Trash2,
-} from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import Alert from "@cloudscape-design/components/alert";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import Textarea from "@cloudscape-design/components/textarea";
+import Tiles from "@cloudscape-design/components/tiles";
+import Toggle from "@cloudscape-design/components/toggle";
+import { type ReactNode, useState } from "react";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import { Switch } from "~/components/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
-import { Textarea } from "~/components/ui/textarea";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type Provider = RouterOutputs["sso"]["listProviders"]["providers"][number];
@@ -63,45 +52,20 @@ const providerUrls = (type: ProviderType, providerId: string) =>
 				},
 			];
 
-const CopyField = ({ label, value }: { label: string; value: string }) => (
-	<div className="space-y-1">
-		<div className="text-xs font-medium text-muted-foreground">{label}</div>
-		<div className="flex items-center gap-2">
-			<code className="flex-1 truncate rounded-md border bg-muted px-2 py-1.5 text-xs">
-				{value}
-			</code>
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon"
-				aria-label={`Copy ${label}`}
-				onClick={() => {
-					navigator.clipboard.writeText(value);
-					toast.success("Copied");
-				}}
-			>
-				<Copy className="size-4" />
-			</Button>
-		</div>
-	</div>
+const Copyable = ({ label, value }: { label: string; value: string }) => (
+	<CopyToClipboard
+		variant="inline"
+		textToCopy={value}
+		copyButtonAriaLabel={`Copy ${label}`}
+		copySuccessText={`${label} copied`}
+		copyErrorText={`Couldn't copy the ${label}`}
+	/>
 );
 
-const Field = ({
-	id,
-	label,
-	hint,
-	children,
-}: {
-	id: string;
-	label: string;
-	hint?: string;
-	children: React.ReactNode;
-}) => (
-	<div className="space-y-2">
-		<Label htmlFor={id}>{label}</Label>
-		{children}
-		{hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-	</div>
+const optional = (label: ReactNode) => (
+	<span>
+		{label} <i>- optional</i>
+	</span>
 );
 
 interface ProviderDialogProps {
@@ -138,7 +102,9 @@ const ProviderDialog = ({
 	const [cert, setCert] = useState("");
 	const [idpMetadata, setIdpMetadata] = useState("");
 	const [audience, setAudience] = useState(provider?.saml?.audience ?? "");
+	const [error, setError] = useState<string | null>(null);
 	const isPending = register.isPending || update.isPending;
+	const canSubmit = !!providerId.trim() && !!domains.trim() && !!issuer.trim();
 	const domainsChanged =
 		isEdit &&
 		domains
@@ -148,6 +114,8 @@ const ProviderDialog = ({
 			.toLowerCase() !== provider.domains.join(",");
 
 	const handleSubmit = async () => {
+		if (!canSubmit) return;
+		setError(null);
 		const input = {
 			providerId: providerId.trim(),
 			domains: domains.split(/[\s,]+/).filter(Boolean),
@@ -178,222 +146,222 @@ const ProviderDialog = ({
 				await register.mutateAsync(input);
 			}
 			await utils.sso.listProviders.invalidate();
-			toast.success(isEdit ? "Provider updated" : "Provider added");
+			notify("success", {
+				header: isEdit ? "Provider updated" : "Provider added",
+			});
 			onOpenChange(false);
 		} catch (err) {
-			toast.error(errorMessage(err, "Failed to save the provider"));
+			setError(errorMessage(err, "Failed to save the provider"));
 		}
 	};
 
+	const trimmedId = providerId.trim();
+
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle>
-						{isEdit ? `Edit ${provider.providerId}` : "Add SSO provider"}
-					</DialogTitle>
-					<DialogDescription>
+		<Modal
+			visible={open}
+			onDismiss={() => onOpenChange(false)}
+			size="large"
+			header={isEdit ? `Edit ${provider.providerId}` : "Add SSO provider"}
+			footer={
+				<ModalFooter
+					onCancel={() => onOpenChange(false)}
+					primaryLabel={isEdit ? "Save changes" : "Add provider"}
+					onPrimary={() => void handleSubmit()}
+					loading={isPending}
+					disabled={!canSubmit}
+				/>
+			}
+		>
+			<form
+				onSubmit={(event) => {
+					event.preventDefault();
+					void handleSubmit();
+				}}
+			>
+				<SpaceBetween size="l">
+					<Box variant="p" color="text-body-secondary">
 						Users sign in by entering an email address on one of the provider's
 						domains.
-					</DialogDescription>
-				</DialogHeader>
-				<div className="space-y-4">
-					{!isEdit && (
-						<Tabs
-							value={type}
-							onValueChange={(value) => setType(value as ProviderType)}
-						>
-							<TabsList className="grid w-full grid-cols-2">
-								<TabsTrigger value="oidc">OpenID Connect</TabsTrigger>
-								<TabsTrigger value="saml">SAML 2.0</TabsTrigger>
-							</TabsList>
-						</Tabs>
+					</Box>
+					{error && (
+						<Alert type="error" header="Couldn't save the provider">
+							{error}
+						</Alert>
 					)}
-					<Field
-						id="sso-provider-id"
+					{!isEdit && (
+						<FormField label="Protocol">
+							<Tiles
+								value={type}
+								onChange={({ detail }) => setType(detail.value as ProviderType)}
+								columns={2}
+								items={[
+									{ value: "oidc", label: "OpenID Connect" },
+									{ value: "saml", label: "SAML 2.0" },
+								]}
+							/>
+						</FormField>
+					)}
+					<FormField
 						label="Provider ID"
-						hint="Lowercase letters, numbers and dashes. It is part of the callback URL and cannot be changed later."
+						constraintText="Lowercase letters, numbers and dashes. It is part of the callback URL and can't be changed later."
 					>
 						<Input
-							id="sso-provider-id"
 							value={providerId}
 							disabled={isEdit}
 							placeholder="okta"
-							onChange={(e) => setProviderId(e.target.value.toLowerCase())}
+							onChange={({ detail }) =>
+								setProviderId(detail.value.toLowerCase())
+							}
 						/>
-					</Field>
-					{providerId.trim() && (
-						<div className="space-y-2 rounded-md border p-3">
-							<div className="text-sm font-medium">
-								Configure these in your identity provider
-							</div>
-							{providerUrls(type, providerId.trim()).map((url) => (
-								<CopyField key={url.label} {...url} />
-							))}
-						</div>
+					</FormField>
+					{trimmedId && (
+						<Container
+							header={
+								<Header variant="h3">
+									Configure these in your identity provider
+								</Header>
+							}
+						>
+							<KeyValuePairs
+								items={providerUrls(type, trimmedId).map((url) => ({
+									label: url.label,
+									value: <Copyable label={url.label} value={url.value} />,
+								}))}
+							/>
+						</Container>
 					)}
-					<Field
-						id="sso-domains"
+					<FormField
 						label="Email domains"
-						hint={
+						constraintText={
 							domainsChanged
 								? "Changing domains requires verifying them again."
 								: "Comma separated, for example example.com, example.org. Subdomains are included."
 						}
 					>
 						<Input
-							id="sso-domains"
 							value={domains}
 							placeholder="example.com"
-							onChange={(e) => setDomains(e.target.value)}
+							onChange={({ detail }) => setDomains(detail.value)}
 						/>
-					</Field>
-					<Field
-						id="sso-issuer"
+					</FormField>
+					<FormField
 						label={type === "oidc" ? "Issuer URL" : "IdP entity ID"}
-						hint={
+						constraintText={
 							type === "oidc"
 								? "For example https://login.example.com/realms/main"
 								: "Must be a URL, as shown in your IdP's metadata."
 						}
 					>
 						<Input
-							id="sso-issuer"
 							value={issuer}
 							placeholder="https://"
-							onChange={(e) => setIssuer(e.target.value)}
+							onChange={({ detail }) => setIssuer(detail.value)}
 						/>
-					</Field>
+					</FormField>
 					{type === "oidc" ? (
 						<>
-							<div className="grid gap-4 sm:grid-cols-2">
-								<Field id="sso-client-id" label="Client ID">
+							<ColumnLayout columns={2}>
+								<FormField label="Client ID">
 									<Input
-										id="sso-client-id"
 										value={clientId}
-										onChange={(e) => setClientId(e.target.value)}
+										onChange={({ detail }) => setClientId(detail.value)}
 									/>
-								</Field>
-								<Field
-									id="sso-client-secret"
+								</FormField>
+								<FormField
 									label="Client secret"
-									hint={
+									constraintText={
 										isEdit
 											? "Leave empty to keep the current secret."
 											: undefined
 									}
 								>
 									<Input
-										id="sso-client-secret"
 										type="password"
-										autoComplete="off"
+										autoComplete={false}
 										value={clientSecret}
-										onChange={(e) => setClientSecret(e.target.value)}
+										onChange={({ detail }) => setClientSecret(detail.value)}
 									/>
-								</Field>
-							</div>
-							<Field
-								id="sso-discovery"
-								label="Discovery URL"
-								hint="Optional. Defaults to the issuer URL followed by /.well-known/openid-configuration."
+								</FormField>
+							</ColumnLayout>
+							<FormField
+								label={optional("Discovery URL")}
+								constraintText="Defaults to the issuer URL followed by /.well-known/openid-configuration."
 							>
 								<Input
-									id="sso-discovery"
 									value={discoveryEndpoint}
 									placeholder="https://"
-									onChange={(e) => setDiscoveryEndpoint(e.target.value)}
+									onChange={({ detail }) => setDiscoveryEndpoint(detail.value)}
 								/>
-							</Field>
-							<Field id="sso-scopes" label="Scopes">
+							</FormField>
+							<FormField label="Scopes">
 								<Input
-									id="sso-scopes"
 									value={scopes}
-									onChange={(e) => setScopes(e.target.value)}
+									onChange={({ detail }) => setScopes(detail.value)}
 								/>
-							</Field>
-							<div className="flex items-center justify-between rounded-md border px-3 py-2">
-								<Label htmlFor="sso-pkce">Use PKCE</Label>
-								<Switch
-									id="sso-pkce"
-									checked={pkce}
-									onCheckedChange={setPkce}
-								/>
-							</div>
+							</FormField>
+							<Toggle
+								checked={pkce}
+								onChange={({ detail }) => setPkce(detail.checked)}
+							>
+								Use PKCE
+							</Toggle>
 						</>
 					) : (
 						<>
-							<Field
-								id="sso-idp-metadata"
+							<FormField
 								label="IdP metadata XML"
-								hint={
+								constraintText={
 									isEdit
 										? "Leave empty to keep the current metadata."
 										: "Paste the metadata, or fill in the SSO URL and certificate below instead."
 								}
 							>
 								<Textarea
-									id="sso-idp-metadata"
 									rows={4}
 									value={idpMetadata}
-									className="font-mono text-xs"
+									spellcheck={false}
 									placeholder="<EntityDescriptor ...>"
-									onChange={(e) => setIdpMetadata(e.target.value)}
+									onChange={({ detail }) => setIdpMetadata(detail.value)}
 								/>
-							</Field>
-							<Field id="sso-entry-point" label="SSO URL">
+							</FormField>
+							<FormField label="SSO URL">
 								<Input
-									id="sso-entry-point"
 									value={entryPoint}
 									placeholder="https://"
-									onChange={(e) => setEntryPoint(e.target.value)}
+									onChange={({ detail }) => setEntryPoint(detail.value)}
 								/>
-							</Field>
-							<Field
-								id="sso-cert"
+							</FormField>
+							<FormField
 								label="Signing certificate"
-								hint={
+								constraintText={
 									isEdit
 										? "Leave empty to keep the current certificate."
 										: undefined
 								}
 							>
 								<Textarea
-									id="sso-cert"
 									rows={4}
 									value={cert}
-									className="font-mono text-xs"
+									spellcheck={false}
 									placeholder="-----BEGIN CERTIFICATE-----"
-									onChange={(e) => setCert(e.target.value)}
+									onChange={({ detail }) => setCert(detail.value)}
 								/>
-							</Field>
-							<Field
-								id="sso-audience"
-								label="Audience"
-								hint="Optional. The SP entity ID your IdP expects."
+							</FormField>
+							<FormField
+								label={optional("Audience")}
+								constraintText="The SP entity ID your IdP expects."
 							>
 								<Input
-									id="sso-audience"
 									value={audience}
-									onChange={(e) => setAudience(e.target.value)}
+									onChange={({ detail }) => setAudience(detail.value)}
 								/>
-							</Field>
+							</FormField>
 						</>
 					)}
-				</div>
-				<DialogFooter>
-					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
-					</Button>
-					<Button
-						onClick={handleSubmit}
-						isLoading={isPending}
-						disabled={!providerId.trim() || !domains.trim() || !issuer.trim()}
-					>
-						{isEdit ? "Save changes" : "Add provider"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+				</SpaceBetween>
+			</form>
+		</Modal>
 	);
 };
 
@@ -414,54 +382,109 @@ const VerifyDomainDialog = ({
 		recordName: string;
 		recordValue: string;
 	} | null>(null);
+	const [error, setError] = useState<{
+		header: string;
+		message: string;
+	} | null>(null);
 
 	const done = async (message: string) => {
 		await utils.sso.listProviders.invalidate();
-		toast.success(message);
+		notify("success", { header: message });
 		onOpenChange(false);
 	};
 
 	const run = async (fn: () => Promise<unknown>, fallback: string) => {
+		setError(null);
 		try {
 			await fn();
 		} catch (err) {
-			toast.error(errorMessage(err, fallback));
+			setError({ header: fallback, message: errorMessage(err, fallback) });
 		}
 	};
 
 	return (
-		<Dialog open={!!provider} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-xl">
-				<DialogHeader>
-					<DialogTitle>Verify domain ownership</DialogTitle>
-					<DialogDescription>
-						Prove you control{" "}
-						<span className="font-medium">{provider?.domains.join(", ")}</span>{" "}
-						by adding a DNS TXT record. Until then nobody can sign in with this
-						provider.
-					</DialogDescription>
-				</DialogHeader>
+		<Modal
+			visible={!!provider}
+			onDismiss={() => onOpenChange(false)}
+			size="medium"
+			header="Verify domain ownership"
+			footer={
+				<ModalFooter
+					onCancel={() => onOpenChange(false)}
+					primaryLabel="Verify"
+					disabled={!record}
+					loading={verify.isPending}
+					onPrimary={() =>
+						provider &&
+						void run(async () => {
+							await verify.mutateAsync({ providerId: provider.providerId });
+							await done("Domain verified");
+						}, "Verification failed")
+					}
+					extra={
+						canMarkVerified && (
+							<DialogAction
+								title="Mark as verified without DNS?"
+								description="Only do this if you control these domains and they can't be checked through public DNS, for example internal domains. Anyone signing in through this provider with an email on these domains can access the matching account."
+								confirmLabel="Mark verified"
+								onClick={() =>
+									provider &&
+									run(async () => {
+										await markVerified.mutateAsync({
+											providerId: provider.providerId,
+										});
+										await done("Domain marked as verified");
+									}, "Could not mark the domain as verified")
+								}
+							>
+								<Button>Mark verified manually</Button>
+							</DialogAction>
+						)
+					}
+				/>
+			}
+		>
+			<SpaceBetween size="l">
+				<Box variant="p">
+					Prove you control <b>{provider?.domains.join(", ")}</b> by adding a
+					DNS TXT record. Until then nobody can sign in with this provider.
+				</Box>
+				{error && (
+					<Alert type="error" header={error.header}>
+						{error.message}
+					</Alert>
+				)}
 				{record && provider ? (
-					<div className="space-y-3">
-						{provider.domains.map((domain) => (
-							<CopyField
-								key={domain}
-								label={`TXT record name for ${domain}`}
-								value={`${record.recordName}.${domain}`}
-							/>
-						))}
-						<CopyField label="TXT record value" value={record.recordValue} />
-						<p className="text-xs text-muted-foreground">
+					<SpaceBetween size="s">
+						<KeyValuePairs
+							items={[
+								...provider.domains.map((domain) => ({
+									label: `TXT record name for ${domain}`,
+									value: (
+										<Copyable
+											label="record name"
+											value={`${record.recordName}.${domain}`}
+										/>
+									),
+								})),
+								{
+									label: "TXT record value",
+									value: (
+										<Copyable label="record value" value={record.recordValue} />
+									),
+								},
+							]}
+						/>
+						<Box variant="small" color="text-body-secondary">
 							DNS changes can take a few minutes to propagate.
-						</p>
-					</div>
+						</Box>
+					</SpaceBetween>
 				) : (
 					<Button
-						variant="outline"
-						isLoading={request.isPending}
+						loading={request.isPending}
 						onClick={() =>
 							provider &&
-							run(async () => {
+							void run(async () => {
 								setRecord(
 									await request.mutateAsync({
 										providerId: provider.providerId,
@@ -473,40 +496,8 @@ const VerifyDomainDialog = ({
 						Show DNS record
 					</Button>
 				)}
-				<DialogFooter className="flex-col gap-2 sm:flex-row">
-					{canMarkVerified && (
-						<DialogAction
-							title="Mark as verified without DNS?"
-							description="Only do this if you control these domains and they cannot be checked through public DNS, for example internal domains. Anyone signing in through this provider with an email on these domains can access the matching account."
-							onClick={() =>
-								provider &&
-								run(async () => {
-									await markVerified.mutateAsync({
-										providerId: provider.providerId,
-									});
-									await done("Domain marked as verified");
-								}, "Could not mark the domain as verified")
-							}
-						>
-							<Button variant="ghost">Mark verified manually</Button>
-						</DialogAction>
-					)}
-					<Button
-						disabled={!record}
-						isLoading={verify.isPending}
-						onClick={() =>
-							provider &&
-							run(async () => {
-								await verify.mutateAsync({ providerId: provider.providerId });
-								await done("Domain verified");
-							}, "Verification failed")
-						}
-					>
-						Verify
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+			</SpaceBetween>
+		</Modal>
 	);
 };
 
@@ -519,7 +510,10 @@ export const SSOSettings = () => {
 	// Remount per open so the form starts from the selected provider.
 	const [dialogKey, setDialogKey] = useState(0);
 	const [verifying, setVerifying] = useState<Provider | null>(null);
+	const [deleting, setDeleting] = useState<Provider | null>(null);
+	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const providers = data?.providers ?? [];
+	const selected = providers.find((p) => p.providerId === selectedId) ?? null;
 
 	const openDialog = (provider: Provider | null) => {
 		setEditing(provider);
@@ -531,109 +525,119 @@ export const SSOSettings = () => {
 		try {
 			await remove.mutateAsync({ providerId });
 			await utils.sso.listProviders.invalidate();
-			toast.success("Provider deleted");
+			notify("success", { header: "Provider deleted" });
 		} catch (err) {
-			toast.error(errorMessage(err, "Failed to delete the provider"));
+			notify("error", {
+				header: "Couldn't delete the provider",
+				content: errorMessage(err, "Failed to delete the provider"),
+			});
 		}
 	};
 
 	return (
 		<>
-			<CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
-				<div className="space-y-1.5">
-					<CardTitle className="text-xl flex flex-row gap-2">
-						<KeyRound className="size-6 text-muted-foreground self-center" />
-						Single Sign-On
-					</CardTitle>
-					<CardDescription>
-						Let your team sign in through your identity provider with OpenID
-						Connect or SAML. New users are added to this organization with its
-						default role.
-					</CardDescription>
-				</div>
-				<Button onClick={() => openDialog(null)}>
-					<Plus className="size-4" />
-					Add provider
-				</Button>
-			</CardHeader>
-			<CardContent className="px-3 sm:px-6 py-8 border-t">
-				{isPending ? (
-					<div className="flex items-center justify-center gap-2 text-sm text-muted-foreground min-h-[10vh]">
-						<span>Loading...</span>
-						<Loader2 className="size-4 animate-spin" />
-					</div>
-				) : providers.length === 0 ? (
-					<div className="flex flex-col items-center justify-center gap-2 min-h-[10vh] text-sm text-muted-foreground">
-						<KeyRound className="size-8" />
-						No SSO providers yet.
-					</div>
-				) : (
-					<div className="divide-y rounded-md border">
-						{providers.map((provider) => (
-							<div
-								key={provider.providerId}
-								className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-							>
-								<div className="flex min-w-0 flex-col gap-1">
-									<div className="flex flex-wrap items-center gap-2">
-										<span className="font-medium">{provider.providerId}</span>
-										<Badge variant="outline">
-											{provider.type === "oidc" ? "OIDC" : "SAML"}
-										</Badge>
-										{provider.domainVerified ? (
-											<Badge variant="secondary">
-												<BadgeCheck className="size-3" />
-												Verified
-											</Badge>
-										) : (
-											<Badge variant="destructive">
-												<ShieldAlert className="size-3" />
-												Domain not verified
-											</Badge>
-										)}
-									</div>
-									<span className="truncate text-xs text-muted-foreground">
-										{provider.domains.join(", ")} · {provider.issuer}
-									</span>
-								</div>
-								<div className="flex items-center gap-1">
-									{!provider.domainVerified && (
-										<Button
-											variant="outline"
-											size="sm"
-											onClick={() => setVerifying(provider)}
-										>
-											Verify domain
-										</Button>
-									)}
-									<Button
-										variant="ghost"
-										size="icon"
-										aria-label={`Edit ${provider.providerId}`}
-										onClick={() => openDialog(provider)}
-									>
-										<Pencil className="size-4" />
-									</Button>
-									<DialogAction
-										title={`Delete ${provider.providerId}?`}
-										description="Users who signed in through this provider will need another way to sign in. Their accounts are kept."
-										disabled={remove.isPending}
-										onClick={() => handleDelete(provider.providerId)}
-									>
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={`Delete ${provider.providerId}`}
-										>
-											<Trash2 className="size-4 text-destructive" />
-										</Button>
-									</DialogAction>
-								</div>
-							</div>
-						))}
-					</div>
-				)}
-			</CardContent>
+			<Table<Provider>
+				variant="container"
+				items={providers}
+				loading={isPending}
+				loadingText="Loading providers"
+				trackBy="providerId"
+				selectionType="single"
+				selectedItems={selected ? [selected] : []}
+				onSelectionChange={({ detail }) =>
+					setSelectedId(detail.selectedItems[0]?.providerId ?? null)
+				}
+				ariaLabels={{
+					selectionGroupLabel: "Provider selection",
+					itemSelectionLabel: (_, p) => `Select ${p.providerId}`,
+				}}
+				header={
+					<Header
+						variant="h2"
+						counter={data ? `(${providers.length})` : undefined}
+						description="Let your team sign in through your identity provider with OpenID Connect or SAML. New users are added to this organization with its default role."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<ButtonDropdown
+									disabled={!selected}
+									items={[
+										{
+											id: "verify",
+											text: "Verify domain",
+											disabled: !!selected?.domainVerified,
+										},
+										{ id: "edit", text: "Edit" },
+										{ id: "delete", text: "Delete" },
+									]}
+									onItemClick={({ detail }) => {
+										if (!selected) return;
+										if (detail.id === "verify") setVerifying(selected);
+										if (detail.id === "edit") openDialog(selected);
+										if (detail.id === "delete") setDeleting(selected);
+									}}
+								>
+									Actions
+								</ButtonDropdown>
+								<Button variant="primary" onClick={() => openDialog(null)}>
+									Add provider
+								</Button>
+							</SpaceBetween>
+						}
+					>
+						Single sign-on
+					</Header>
+				}
+				columnDefinitions={[
+					{
+						id: "providerId",
+						header: "Provider ID",
+						isRowHeader: true,
+						cell: (p) => <Box fontWeight="bold">{p.providerId}</Box>,
+					},
+					{
+						id: "type",
+						header: "Protocol",
+						cell: (p) => (
+							<Badge color="grey">{p.type === "oidc" ? "OIDC" : "SAML"}</Badge>
+						),
+					},
+					{
+						id: "status",
+						header: "Domain status",
+						cell: (p) =>
+							p.domainVerified ? (
+								<StatusIndicator type="success">Verified</StatusIndicator>
+							) : (
+								<StatusIndicator type="warning">
+									Domain not verified
+								</StatusIndicator>
+							),
+					},
+					{
+						id: "domains",
+						header: "Domains",
+						cell: (p) => p.domains.join(", "),
+					},
+					{
+						id: "issuer",
+						header: "Issuer",
+						maxWidth: 360,
+						cell: (p) => p.issuer,
+					},
+				]}
+				empty={
+					<Box textAlign="center" color="inherit">
+						<SpaceBetween size="m">
+							<b>No SSO providers</b>
+							<Box variant="p" color="inherit">
+								Add an OpenID Connect or SAML provider to let your team sign in
+								with it.
+							</Box>
+							<Button onClick={() => openDialog(null)}>Add provider</Button>
+						</SpaceBetween>
+					</Box>
+				}
+			/>
 			<ProviderDialog
 				key={dialogKey}
 				provider={editing}
@@ -645,6 +649,15 @@ export const SSOSettings = () => {
 				provider={verifying}
 				canMarkVerified={!!data?.canMarkVerified}
 				onOpenChange={(open) => !open && setVerifying(null)}
+			/>
+			<DialogAction
+				open={!!deleting}
+				onOpenChange={(open) => !open && setDeleting(null)}
+				title={`Delete ${deleting?.providerId ?? ""}?`}
+				description="Users who signed in through this provider will need another way to sign in. Their accounts are kept."
+				confirmLabel="Delete"
+				disabled={remove.isPending}
+				onClick={() => deleting && handleDelete(deleting.providerId)}
 			/>
 		</>
 	);

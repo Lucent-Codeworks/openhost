@@ -1,36 +1,43 @@
-import { useState } from "react";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import { type ReactNode, useState } from "react";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { GPUSupport } from "./gpu-support";
 
-export const GPUSupportModal = () => {
-	const [isOpen, setIsOpen] = useState(false);
+interface Props {
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+}
+
+export const GPUSupportModal = ({ children, open, onOpenChange }: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	const trigger =
+		children ?? (open === undefined ? <Button>GPU setup</Button> : null);
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<DropdownMenuItem
-					className="w-full cursor-pointer"
-					onSelect={(e) => e.preventDefault()}
-				>
-					<span>GPU Setup</span>
-				</DropdownMenuItem>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-4xl">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						Dokploy Server GPU Setup
-					</DialogTitle>
-				</DialogHeader>
-
-				<GPUSupport serverId="" />
-			</DialogContent>
-		</Dialog>
+		<>
+			{trigger && <Trigger onOpen={() => setVisible(true)}>{trigger}</Trigger>}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="large"
+				header="Dokploy server GPU setup"
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						cancelLabel="Close"
+					/>
+				}
+			>
+				{visible && <GPUSupport serverId="" />}
+			</Modal>
+		</>
 	);
 };

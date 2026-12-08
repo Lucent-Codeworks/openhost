@@ -1,19 +1,18 @@
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Grid from "@cloudscape-design/components/grid";
+import Header from "@cloudscape-design/components/header";
+import Pagination from "@cloudscape-design/components/pagination";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { useState } from "react";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
 import { api } from "~/utils/api";
 import { ErrorState, LoadingState, SectionHeader } from "./section-header";
-import { SessionActions } from "./session-actions";
+import { type Session, SessionActions } from "./session-actions";
 
 interface Props {
 	serverId: string;
@@ -21,27 +20,83 @@ interface Props {
 }
 
 const Stat = ({ label, value }: { label: string; value: number }) => (
-	<div className="rounded-lg border p-4">
-		<p className="text-xs uppercase text-muted-foreground">{label}</p>
-		<p className="text-2xl font-semibold">{value.toLocaleString()}</p>
+	<div>
+		<Box variant="awsui-key-label">{label}</Box>
+		<Box variant="awsui-value-large">{value.toLocaleString()}</Box>
 	</div>
 );
 
-const FAILED_LOGINS_PAGE_SIZE = 10;
-
-const EmptyRow = ({ colSpan, label }: { colSpan: number; label: string }) => (
-	<TableRow>
-		<TableCell colSpan={colSpan} className="text-center text-muted-foreground">
-			{label}
-		</TableCell>
-	</TableRow>
+const Empty = ({ children }: { children: string }) => (
+	<Box textAlign="center" color="inherit" padding="s">
+		{children}
+	</Box>
 );
+
+type FailedLogin = { ip: string; attempts: number };
+
+const FailedLoginsTable = ({
+	items,
+	window,
+}: {
+	items: FailedLogin[];
+	window: string;
+}) => {
+	const {
+		items: page,
+		collectionProps,
+		filterProps,
+		paginationProps,
+	} = useCollection(items, {
+		filtering: {
+			filteringFunction: (item, text) => item.ip.includes(text.trim()),
+			noMatch: <Empty>No matches</Empty>,
+			empty: <Empty>No failed logins</Empty>,
+		},
+		pagination: { pageSize: 10 },
+		sorting: {
+			defaultState: {
+				sortingColumn: { sortingField: "attempts" },
+				isDescending: true,
+			},
+		},
+	});
+
+	return (
+		<Table
+			{...collectionProps}
+			variant="container"
+			items={page}
+			header={
+				<Header counter={`(${items.length})`}>
+					Top failed login sources ({window})
+				</Header>
+			}
+			filter={
+				<TextFilter {...filterProps} filteringPlaceholder="Find IP address" />
+			}
+			pagination={<Pagination {...paginationProps} />}
+			columnDefinitions={[
+				{
+					id: "ip",
+					header: "IP address",
+					cell: (item) => <Box variant="code">{item.ip}</Box>,
+					sortingField: "ip",
+				},
+				{
+					id: "attempts",
+					header: "Attempts",
+					cell: (item) => item.attempts.toLocaleString(),
+					sortingField: "attempts",
+				},
+			]}
+		/>
+	);
+};
 
 export const ActivityTab = ({ serverId, canEdit }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
 		api.serverSecurity.activity.useQuery({ serverId }, { retry: false });
-	const [failedSearch, setFailedSearch] = useState("");
-	const [failedPage, setFailedPage] = useState(0);
+	const [selected, setSelected] = useState<Session | null>(null);
 
 	if (isPending) return <LoadingState label="Reading login activity..." />;
 	if (isError)
@@ -53,24 +108,20 @@ export const ActivityTab = ({ serverId, canEdit }: Props) => {
 			/>
 		);
 
-	const failedLogins = data.failedLogins ?? [];
 	const failedWindow =
 		data.failedLoginsWindow === "logFile" ? "recent log" : "24h";
-	const filteredFailedLogins = failedSearch.trim()
-		? failedLogins.filter((source) => source.ip.includes(failedSearch.trim()))
-		: failedLogins;
-	const failedPageCount = Math.max(
-		1,
-		Math.ceil(filteredFailedLogins.length / FAILED_LOGINS_PAGE_SIZE),
-	);
-	const currentFailedPage = Math.min(failedPage, failedPageCount - 1);
-	const pagedFailedLogins = filteredFailedLogins.slice(
-		currentFailedPage * FAILED_LOGINS_PAGE_SIZE,
-		(currentFailedPage + 1) * FAILED_LOGINS_PAGE_SIZE,
-	);
+	const panelIps = data.panelIps ?? [];
+	const sessions = (data.activeSessions ?? []).map((s) => ({
+		...s,
+		isPanelSession: !!s.from && panelIps.includes(s.from),
+	}));
+	const sessionKey = (s: Session) => `${s.user}-${s.terminal}`;
+	const current = selected
+		? (sessions.find((s) => sessionKey(s) === sessionKey(selected)) ?? null)
+		: null;
 
 	return (
-		<div className="flex flex-col gap-4">
+		<SpaceBetween size="l">
 			<SectionHeader
 				title="Activity"
 				description="Who is connected and recent SSH login attempts."
@@ -78,189 +129,91 @@ export const ActivityTab = ({ serverId, canEdit }: Props) => {
 				isRefreshing={isRefetching}
 			/>
 
-			<div className="grid gap-4 md:grid-cols-3">
-				<Stat
-					label="Active sessions"
-					value={(data.activeSessions ?? []).length}
-				/>
-				<Stat
-					label={`Failed logins (${failedWindow})`}
-					value={data.failedLoginsTotal ?? 0}
-				/>
-				<Stat
-					label={`Attacking IPs (${failedWindow})`}
-					value={data.failedLoginsUniqueIps ?? 0}
-				/>
-			</div>
+			<Container>
+				<ColumnLayout columns={3} variant="text-grid">
+					<Stat label="Active sessions" value={sessions.length} />
+					<Stat
+						label={`Failed logins (${failedWindow})`}
+						value={data.failedLoginsTotal ?? 0}
+					/>
+					<Stat
+						label={`Attacking IPs (${failedWindow})`}
+						value={data.failedLoginsUniqueIps ?? 0}
+					/>
+				</ColumnLayout>
+			</Container>
 
-			<div className="space-y-2">
-				<h4 className="text-sm font-semibold">Active sessions</h4>
-				<div className="rounded-lg border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>User</TableHead>
-								<TableHead>Terminal</TableHead>
-								<TableHead>From</TableHead>
-								<TableHead>Since</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{(data.activeSessions ?? []).length === 0 ? (
-								<EmptyRow colSpan={5} label="No active sessions" />
-							) : (
-								(data.activeSessions ?? []).map((session) => {
-									const isPanelSession =
-										!!session.from &&
-										(data.panelIps ?? []).includes(session.from);
-									return (
-										<TableRow key={`${session.user}-${session.terminal}`}>
-											<TableCell>{session.user}</TableCell>
-											<TableCell>{session.terminal}</TableCell>
-											<TableCell className="font-mono text-xs">
-												<div className="flex items-center gap-2">
-													{session.from ?? "local"}
-													{isPanelSession && (
-														<Badge variant="blue">Dokploy</Badge>
-													)}
-												</div>
-											</TableCell>
-											<TableCell>{session.since}</TableCell>
-											<TableCell>
-												<SessionActions
-													serverId={serverId}
-													terminal={session.terminal}
-													user={session.user}
-													from={session.from}
-													isPanelSession={isPanelSession}
-													canEdit={canEdit}
-													onDisconnected={refetch}
-												/>
-											</TableCell>
-										</TableRow>
-									);
-								})
-							)}
-						</TableBody>
-					</Table>
-				</div>
-			</div>
+			<Table
+				variant="container"
+				items={sessions}
+				trackBy={sessionKey}
+				selectionType="single"
+				selectedItems={current ? [current] : []}
+				onSelectionChange={({ detail }) =>
+					setSelected(detail.selectedItems[0] ?? null)
+				}
+				header={
+					<Header
+						counter={`(${sessions.length})`}
+						actions={
+							<SessionActions
+								serverId={serverId}
+								session={current}
+								canEdit={canEdit}
+								onDisconnected={async () => {
+									setSelected(null);
+									await refetch();
+								}}
+							/>
+						}
+					>
+						Active sessions
+					</Header>
+				}
+				empty={<Empty>No active sessions</Empty>}
+				columnDefinitions={[
+					{ id: "user", header: "User", cell: (s) => s.user },
+					{ id: "terminal", header: "Terminal", cell: (s) => s.terminal },
+					{
+						id: "from",
+						header: "From",
+						cell: (s) => (
+							<SpaceBetween direction="horizontal" size="xs">
+								<Box variant="code">{s.from ?? "local"}</Box>
+								{s.isPanelSession && <Badge color="blue">openhost</Badge>}
+							</SpaceBetween>
+						),
+					},
+					{ id: "since", header: "Since", cell: (s) => s.since },
+				]}
+			/>
 
-			<div className="grid gap-4 lg:grid-cols-2">
-				<div className="space-y-2">
-					<h4 className="text-sm font-semibold">Recent logins</h4>
-					<div className="rounded-lg border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>User</TableHead>
-									<TableHead>From</TableHead>
-									<TableHead>When</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{(data.recentLogins ?? []).length === 0 ? (
-									<EmptyRow colSpan={3} label="No login history available" />
-								) : (
-									(data.recentLogins ?? []).map((login, index) => (
-										<TableRow key={`${login.user}-${login.when}-${index}`}>
-											<TableCell>{login.user}</TableCell>
-											<TableCell className="font-mono text-xs">
-												{login.from}
-											</TableCell>
-											<TableCell className="text-xs">{login.when}</TableCell>
-										</TableRow>
-									))
-								)}
-							</TableBody>
-						</Table>
-					</div>
-				</div>
-
-				<div className="space-y-2">
-					<div className="flex items-center justify-between gap-2">
-						<h4 className="text-sm font-semibold">
-							Top failed login sources ({failedWindow})
-						</h4>
-						{failedLogins.length > 0 && (
-							<div className="relative w-48">
-								<Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-								<Input
-									placeholder="Search IP"
-									className="h-8 pl-8 text-xs"
-									value={failedSearch}
-									onChange={(e) => {
-										setFailedSearch(e.target.value);
-										setFailedPage(0);
-									}}
-								/>
-							</div>
-						)}
-					</div>
-					<div className="rounded-lg border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>IP address</TableHead>
-									<TableHead className="text-right">Attempts</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{filteredFailedLogins.length === 0 ? (
-									<EmptyRow
-										colSpan={2}
-										label={
-											failedLogins.length === 0
-												? "No failed logins"
-												: "No matches"
-										}
-									/>
-								) : (
-									pagedFailedLogins.map((source) => (
-										<TableRow key={source.ip}>
-											<TableCell className="font-mono text-xs">
-												{source.ip}
-											</TableCell>
-											<TableCell className="text-right">
-												{source.attempts.toLocaleString()}
-											</TableCell>
-										</TableRow>
-									))
-								)}
-							</TableBody>
-						</Table>
-					</div>
-					{filteredFailedLogins.length > FAILED_LOGINS_PAGE_SIZE && (
-						<div className="flex items-center justify-between text-xs text-muted-foreground">
-							<span>
-								{filteredFailedLogins.length.toLocaleString()} IPs · Page{" "}
-								{currentFailedPage + 1} of {failedPageCount}
-							</span>
-							<div className="flex gap-1">
-								<Button
-									variant="outline"
-									size="icon"
-									className="size-7"
-									disabled={currentFailedPage === 0}
-									onClick={() => setFailedPage(currentFailedPage - 1)}
-								>
-									<ChevronLeft className="size-4" />
-								</Button>
-								<Button
-									variant="outline"
-									size="icon"
-									className="size-7"
-									disabled={currentFailedPage >= failedPageCount - 1}
-									onClick={() => setFailedPage(currentFailedPage + 1)}
-								>
-									<ChevronRight className="size-4" />
-								</Button>
-							</div>
-						</div>
-					)}
-				</div>
-			</div>
-		</div>
+			<Grid
+				gridDefinition={[
+					{ colspan: { default: 12, l: 6 } },
+					{ colspan: { default: 12, l: 6 } },
+				]}
+			>
+				<Table
+					variant="container"
+					items={data.recentLogins ?? []}
+					header={<Header>Recent logins</Header>}
+					empty={<Empty>No login history available</Empty>}
+					columnDefinitions={[
+						{ id: "user", header: "User", cell: (l) => l.user },
+						{
+							id: "from",
+							header: "From",
+							cell: (l) => <Box variant="code">{l.from}</Box>,
+						},
+						{ id: "when", header: "When", cell: (l) => l.when },
+					]}
+				/>
+				<FailedLoginsTable
+					items={data.failedLogins ?? []}
+					window={failedWindow}
+				/>
+			</Grid>
+		</SpaceBetween>
 	);
 };

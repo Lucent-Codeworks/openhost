@@ -1,30 +1,15 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBoxIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { GitlabIcon } from "~/components/icons/data-tools-icons";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { CardContent } from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const Schema = z.object({
@@ -45,9 +30,20 @@ type Schema = z.infer<typeof Schema>;
 
 interface Props {
 	gitlabId: string;
+	/** Controlled mode; the built-in trigger button is hidden. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const EditGitlabProvider = ({ gitlabId }: Props) => {
+type TestResult = { type: "success" | "error"; message: string } | null;
+
+export const EditGitlabProvider = ({ gitlabId, open, onOpenChange }: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const { data: gitlab, refetch } = api.gitlab.one.useQuery(
 		{
 			gitlabId,
@@ -57,10 +53,11 @@ export const EditGitlabProvider = ({ gitlabId }: Props) => {
 		},
 	);
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
-	const { mutateAsync, error, isError } = api.gitlab.update.useMutation();
+	const { mutateAsync, error, isError, reset } =
+		api.gitlab.update.useMutation();
 	const { mutateAsync: testConnection, isPending } =
 		api.gitlab.testConnection.useMutation();
+	const [testResult, setTestResult] = useState<TestResult>(null);
 	const form = useForm({
 		defaultValues: {
 			groupName: "",
@@ -74,15 +71,18 @@ export const EditGitlabProvider = ({ gitlabId }: Props) => {
 	const groupName = form.watch("groupName");
 
 	useEffect(() => {
+		if (!isOpen) return;
 		form.reset({
 			groupName: gitlab?.groupName || "",
 			name: gitlab?.gitProvider.name || "",
 			gitlabUrl: gitlab?.gitlabUrl || "",
 			gitlabInternalUrl: gitlab?.gitlabInternalUrl || "",
 		});
-	}, [form, isOpen]);
+		setTestResult(null);
+		reset();
+	}, [form, isOpen, gitlab, reset]);
 
-	const onSubmit = async (data: Schema) => {
+	const onSubmit = form.handleSubmit(async (data: Schema) => {
 		await mutateAsync({
 			gitlabId,
 			gitProviderId: gitlab?.gitProviderId || "",
@@ -93,143 +93,110 @@ export const EditGitlabProvider = ({ gitlabId }: Props) => {
 		})
 			.then(async () => {
 				await utils.gitProvider.getAll.invalidate();
-				toast.success("Gitlab updated successfully");
+				notify("success", { header: "Updated the GitLab provider" });
 				setIsOpen(false);
 				refetch();
 			})
-			.catch(() => {
-				toast.error("Error updating Gitlab");
-			});
-	};
+			.catch(() => {});
+	});
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-blue-500/10 "
+		<>
+			{open === undefined && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					<Button variant="icon" iconName="edit" ariaLabel="Edit provider" />
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header="Edit GitLab provider"
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel="Save changes"
+						onPrimary={() => void onSubmit()}
+						loading={form.formState.isSubmitting}
+						extra={
+							<Button
+								loading={isPending}
+								onClick={async () => {
+									setTestResult(null);
+									await testConnection({
+										gitlabId,
+										groupName: groupName || "",
+									})
+										.then((message) =>
+											setTestResult({ type: "success", message }),
+										)
+										.catch((error) =>
+											setTestResult({ type: "error", message: error.message }),
+										);
+								}}
+							>
+								Test connection
+							</Button>
+						}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void onSubmit();
+					}}
 				>
-					<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl ">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						Update GitLab <GitlabIcon className="size-5" />
-					</DialogTitle>
-				</DialogHeader>
-
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				<Form {...form}>
-					<form
-						id="hook-form-add-bitbucket"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-1"
-					>
-						<CardContent className="p-0">
-							<div className="flex flex-col gap-4">
-								<FormField
-									control={form.control}
-									name="name"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Name</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="gitlabUrl"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Gitlab Url</FormLabel>
-											<FormControl>
-												<Input placeholder="https://gitlab.com" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="gitlabInternalUrl"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Internal URL (Optional)</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="http://gitlab:80"
-													{...field}
-													value={field.value ?? ""}
-												/>
-											</FormControl>
-											<FormDescription>
-												Use when GitLab runs on the same instance as Dokploy.
-												Used for OAuth token exchange to reach GitLab via
-												internal network (e.g. Docker service name).
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="groupName"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>
-												Group Name (Optional, Comma-Separated List)
-											</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="For organization/group access use the slug name of the group eg: my-org"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<div className="flex w-full justify-between gap-4 mt-4">
-									<Button
-										type="button"
-										variant={"secondary"}
-										isLoading={isPending}
-										onClick={async () => {
-											await testConnection({
-												gitlabId,
-												groupName: groupName || "",
-											})
-												.then(async (message) => {
-													toast.info(`Message: ${message}`);
-												})
-												.catch((error) => {
-													toast.error(`Error: ${error.message}`);
-												});
-										}}
-									>
-										Test Connection
-									</Button>
-									<Button type="submit" isLoading={form.formState.isSubmitting}>
-										Update
-									</Button>
-								</div>
-							</div>
-						</CardContent>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					<SpaceBetween size="l">
+						{isError && (
+							<Alert type="error" header="Couldn't update the provider">
+								{error?.message}
+							</Alert>
+						)}
+						{testResult && (
+							<Alert
+								type={testResult.type}
+								header={
+									testResult.type === "success"
+										? "Connection works"
+										: "Connection failed"
+								}
+								dismissible
+								onDismiss={() => setTestResult(null)}
+							>
+								{testResult.message}
+							</Alert>
+						)}
+						<RhfInput
+							control={form.control}
+							name="name"
+							label="Name"
+							placeholder="my-personal-account"
+						/>
+						<RhfInput
+							control={form.control}
+							name="gitlabUrl"
+							label="GitLab URL"
+							placeholder="https://gitlab.com"
+						/>
+						<RhfInput
+							control={form.control}
+							name="gitlabInternalUrl"
+							label="Internal URL"
+							optional
+							placeholder="http://gitlab:80"
+							description="Use when GitLab runs on the same instance as Dokploy. The OAuth token exchange then reaches GitLab over the internal network (for example a Docker service name)."
+						/>
+						<RhfInput
+							control={form.control}
+							name="groupName"
+							label="Group names"
+							optional
+							constraintText="Comma-separated. For organization or group access, use the group's slug, for example my-org."
+							placeholder="my-org"
+						/>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

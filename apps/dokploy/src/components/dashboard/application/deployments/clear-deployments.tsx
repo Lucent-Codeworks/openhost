@@ -1,17 +1,6 @@
-import { Paintbrush } from "lucide-react";
-import { toast } from "sonner";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "~/components/ui/alert-dialog";
-import { Button } from "~/components/ui/button";
+import Button from "@cloudscape-design/components/button";
+import { notify } from "~/components/console/notify";
+import { DialogAction } from "~/components/shared/dialog-action";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -27,47 +16,27 @@ export const ClearDeployments = ({ id, type }: Props) => {
 			: api.compose.clearDeployments.useMutation();
 
 	return (
-		<AlertDialog>
-			<AlertDialogTrigger asChild>
-				<Button variant="outline" className="w-fit" isLoading={isPending}>
-					Clear deployments
-					<Paintbrush className="size-4" />
-				</Button>
-			</AlertDialogTrigger>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>
-						Are you sure you want to clear old deployments?
-					</AlertDialogTitle>
-					<AlertDialogDescription>
-						This will delete all old deployment records and logs, keeping only
-						the active deployment (the most recent successful one).
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<AlertDialogAction
-						onClick={async () => {
-							await mutateAsync({
-								applicationId: id || "",
-								composeId: id || "",
-							})
-								.then(async () => {
-									toast.success("Old deployments cleared successfully");
-									await utils.deployment.allByType.invalidate({
-										id,
-										type: type as "application" | "compose",
-									});
-								})
-								.catch((err) => {
-									toast.error(err.message);
-								});
-						}}
-					>
-						Confirm
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+		<DialogAction
+			title="Clear old deployments?"
+			description="This deletes every old deployment record and its logs, keeping only the active deployment (the most recent successful one)."
+			confirmLabel="Clear deployments"
+			onClick={async () => {
+				await mutateAsync({ applicationId: id || "", composeId: id || "" })
+					.then(async () => {
+						notify("success", { header: "Cleared old deployments" });
+						await utils.deployment.allByType.invalidate({ id, type });
+					})
+					.catch((err) => {
+						notify("error", {
+							header: "Couldn't clear the deployments",
+							content: err.message,
+						});
+					});
+			}}
+		>
+			<Button iconName="remove" loading={isPending}>
+				Clear deployments
+			</Button>
+		</DialogAction>
 	);
 };

@@ -1,12 +1,10 @@
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useState } from "react";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { ShowStorageActions } from "./show-storage-actions";
 import { ShowTraefikActions } from "./show-traefik-actions";
 import { ToggleDockerCleanup } from "./toggle-docker-cleanup";
@@ -14,41 +12,51 @@ import { ToggleDockerCleanup } from "./toggle-docker-cleanup";
 interface Props {
 	serverId: string;
 	children?: React.ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const ShowServerActions = ({ serverId, children }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
-	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			{children ? (
-				<DialogTrigger asChild>{children}</DialogTrigger>
-			) : (
-				<DialogTrigger asChild>
-					<DropdownMenuItem
-						className="w-full cursor-pointer"
-						onSelect={(e) => {
-							e.preventDefault();
-						}}
-					>
-						View Actions
-					</DropdownMenuItem>
-				</DialogTrigger>
-			)}
-			<DialogContent
-				className="sm:max-w-xl"
-				onCloseAutoFocus={(e) => e.preventDefault()}
-			>
-				<div className="flex flex-col gap-1">
-					<DialogTitle className="text-xl">Web server settings</DialogTitle>
-					<DialogDescription>Reload or clean the web server.</DialogDescription>
-				</div>
+export const ShowServerActions = ({
+	serverId,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	const trigger =
+		children ?? (open === undefined ? <Button>View actions</Button> : null);
 
-				<div className="grid grid-cols-2 w-full gap-4">
-					<ShowTraefikActions serverId={serverId} />
-					<ShowStorageActions serverId={serverId} />
+	return (
+		<>
+			{trigger && <Trigger onOpen={() => setVisible(true)}>{trigger}</Trigger>}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				header={
+					<Header description="Reload or clean the web server.">
+						Web server settings
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						cancelLabel="Close"
+					/>
+				}
+			>
+				<SpaceBetween size="l">
+					<SpaceBetween direction="horizontal" size="xs">
+						<ShowTraefikActions serverId={serverId} />
+						<ShowStorageActions serverId={serverId} />
+					</SpaceBetween>
 					<ToggleDockerCleanup serverId={serverId} />
-				</div>
-			</DialogContent>
-		</Dialog>
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

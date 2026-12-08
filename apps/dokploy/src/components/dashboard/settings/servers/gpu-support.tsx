@@ -1,16 +1,15 @@
-import { CheckCircle2, Cpu, Loader2, RefreshCw, XCircle } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
+import { notify } from "~/components/console/notify";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { api } from "~/utils/api";
 
 interface GPUSupportProps {
@@ -38,15 +37,15 @@ export function GPUSupport({ serverId }: GPUSupportProps) {
 			setIsLoading(true);
 		},
 		onSuccess: async () => {
-			toast.success("GPU support enabled successfully");
+			notify("success", { header: "Enabled GPU support" });
 			setIsLoading(false);
 			await utils.settings.checkGPUStatus.invalidate({ serverId });
 		},
 		onError: (error) => {
-			toast.error(
-				error.message ||
-					"Failed to enable GPU support. Please check server logs.",
-			);
+			notify("error", {
+				header: "Couldn't enable GPU support",
+				content: error.message || "Check the server logs.",
+			});
 			setIsLoading(false);
 		},
 	});
@@ -57,7 +56,7 @@ export function GPUSupport({ serverId }: GPUSupportProps) {
 			await utils.settings.checkGPUStatus.invalidate({ serverId });
 			await refetch();
 		} catch {
-			toast.error("Failed to refresh GPU status");
+			notify("error", { header: "Couldn't refresh the GPU status" });
 		} finally {
 			setIsRefreshing(false);
 		}
@@ -68,175 +67,141 @@ export function GPUSupport({ serverId }: GPUSupportProps) {
 
 	const handleEnableGPU = async () => {
 		if (serverId === undefined) {
-			toast.error("No server selected");
+			notify("error", { header: "No server selected" });
 			return;
 		}
 
 		try {
 			await setupGPU.mutateAsync({ serverId });
 		} catch {
-			// Error handling is done in mutation's onError
+			// The mutation's onError reports it.
 		}
 	};
 
 	return (
-		<CardContent className="p-0">
-			<div className="flex flex-col gap-4">
-				<Card className="bg-background">
-					<CardHeader className="flex flex-row items-center justify-between flex-wrap gap-2">
-						<div className="flex flex-row gap-2 justify-between w-full items-end max-sm:flex-col">
-							<div className="flex flex-col gap-1">
-								<div className="flex items-center gap-2">
-									<Cpu className="size-5" />
-									<CardTitle className="text-xl">GPU Configuration</CardTitle>
-								</div>
-								<CardDescription>
-									Configure and monitor GPU support
-								</CardDescription>
-							</div>
-							<div className="flex items-center gap-2">
-								<DialogAction
-									title="Enable GPU Support?"
-									description="This will enable GPU support for Docker Swarm on this server. Make sure you have the required hardware and drivers installed."
-									onClick={handleEnableGPU}
-								>
-									<Button
-										isLoading={isLoading}
-										disabled={isLoading || serverId === undefined || isChecking}
-									>
-										{isLoading
-											? "Loading..."
-											: gpuStatus?.swarmEnabled
-												? "Reconfigure GPU"
-												: "Enable GPU"}
-									</Button>
-								</DialogAction>
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description="Configure and monitor GPU support for Docker Swarm."
+					actions={
+						<SpaceBetween direction="horizontal" size="xs">
+							<Button
+								iconName="refresh"
+								ariaLabel="Refresh GPU status"
+								onClick={() => void handleRefresh()}
+								loading={isRefreshing}
+								disabled={isChecking}
+							/>
+							<DialogAction
+								title="Enable GPU support"
+								description="This enables GPU support for Docker Swarm on this server. Make sure the required hardware and drivers are installed."
+								confirmLabel="Enable"
+								onClick={handleEnableGPU}
+							>
 								<Button
-									size="icon"
-									onClick={handleRefresh}
-									disabled={isChecking || isRefreshing}
+									variant="primary"
+									loading={isLoading}
+									disabled={isLoading || serverId === undefined || isChecking}
 								>
-									<RefreshCw
-										className={`h-5 w-5 ${isChecking || isRefreshing ? "animate-spin" : ""}`}
-									/>
+									{gpuStatus?.swarmEnabled ? "Reconfigure GPU" : "Enable GPU"}
 								</Button>
-							</div>
-						</div>
-					</CardHeader>
+							</DialogAction>
+						</SpaceBetween>
+					}
+				>
+					GPU configuration
+				</Header>
+			}
+		>
+			<SpaceBetween size="l">
+				<Alert type="info" header="System requirements">
+					<ul className="list-inside list-disc">
+						<li>NVIDIA GPU hardware must be physically installed</li>
+						<li>
+							NVIDIA drivers must be installed and running (check with
+							nvidia-smi)
+						</li>
+						<li>
+							NVIDIA Container Runtime must be installed
+							(nvidia-container-runtime)
+						</li>
+						<li>The user must have sudo or administrative privileges</li>
+						<li>The system must support CUDA for GPU acceleration</li>
+					</ul>
+				</Alert>
 
-					<CardContent className="flex flex-col gap-4">
-						<AlertBlock type="info">
-							<div className="font-medium mb-2">System Requirements:</div>
-							<ul className="list-disc list-inside text-sm space-y-1">
-								<li>NVIDIA GPU hardware must be physically installed</li>
-								<li>
-									NVIDIA drivers must be installed and running (check with
-									nvidia-smi)
-								</li>
-								<li>
-									NVIDIA Container Runtime must be installed
-									(nvidia-container-runtime)
-								</li>
-								<li>User must have sudo/administrative privileges</li>
-								<li>System must support CUDA for GPU acceleration</li>
-							</ul>
-						</AlertBlock>
-
-						{isChecking ? (
-							<div className="flex items-center justify-center text-muted-foreground py-4">
-								<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-								<span>Checking GPU status...</span>
-							</div>
-						) : (
-							<div className="grid gap-4">
-								{/* Prerequisites Section */}
-								<div className="border rounded-lg p-4">
-									<h3 className="text-lg font-semibold mb-1">Prerequisites</h3>
-									<p className="text-sm text-muted-foreground mb-4">
-										Shows all software checks and available hardware
-									</p>
-									<div className="grid gap-2.5">
-										<StatusRow
-											label="NVIDIA Driver"
-											isEnabled={gpuStatus?.driverInstalled}
-											description={
-												gpuStatus?.driverVersion
-													? `Installed (v${gpuStatus.driverVersion})`
-													: "Not Installed"
-											}
-										/>
-										<StatusRow
-											label="GPU Model"
-											value={gpuStatus?.gpuModel || "Not Detected"}
-											showIcon={false}
-										/>
-										<StatusRow
-											label="GPU Memory"
-											value={gpuStatus?.memoryInfo || "Not Available"}
-											showIcon={false}
-										/>
-										<StatusRow
-											label="Available GPUs"
-											value={gpuStatus?.availableGPUs || 0}
-											showIcon={false}
-										/>
-										<StatusRow
-											label="CUDA Support"
-											isEnabled={gpuStatus?.cudaSupport}
-											description={
-												gpuStatus?.cudaVersion
-													? `Available (v${gpuStatus.cudaVersion})`
-													: "Not Available"
-											}
-										/>
-										<StatusRow
-											label="NVIDIA Container Runtime"
-											isEnabled={gpuStatus?.runtimeInstalled}
-											description={
-												gpuStatus?.runtimeInstalled
-													? "Installed"
-													: "Not Installed"
-											}
-										/>
-									</div>
-								</div>
-
-								{/* Configuration Status */}
-								<div className="border rounded-lg p-4">
-									<h3 className="text-lg font-semibold mb-1">
-										Docker Swarm GPU Status
-									</h3>
-									<p className="text-sm text-muted-foreground mb-4">
-										Shows the configuration state that changes with the Enable
-										GPU
-									</p>
-									<div className="grid gap-2.5">
-										<StatusRow
-											label="Runtime Configuration"
-											isEnabled={gpuStatus?.runtimeConfigured}
-											description={
-												gpuStatus?.runtimeConfigured
-													? "Default Runtime"
-													: "Not Default Runtime"
-											}
-										/>
-										<StatusRow
-											label="Swarm GPU Support"
-											isEnabled={gpuStatus?.swarmEnabled}
-											description={
-												gpuStatus?.swarmEnabled
-													? `Enabled (${gpuStatus.gpuResources} GPU${gpuStatus.gpuResources !== 1 ? "s" : ""})`
-													: "Not Enabled"
-											}
-										/>
-									</div>
-								</div>
-							</div>
-						)}
-					</CardContent>
-				</Card>
-			</div>
-		</CardContent>
+				{isChecking ? (
+					<StatusIndicator type="loading">Checking GPU status</StatusIndicator>
+				) : (
+					<ColumnLayout columns={2} variant="text-grid">
+						<SpaceBetween size="s">
+							<Box variant="h3">Prerequisites</Box>
+							<KeyValuePairs
+								columns={1}
+								items={[
+									statusItem({
+										label: "NVIDIA driver",
+										isEnabled: gpuStatus?.driverInstalled,
+										description: gpuStatus?.driverVersion
+											? `Installed (v${gpuStatus.driverVersion})`
+											: "Not installed",
+									}),
+									{
+										label: "GPU model",
+										value: gpuStatus?.gpuModel || "Not detected",
+									},
+									{
+										label: "GPU memory",
+										value: gpuStatus?.memoryInfo || "Not available",
+									},
+									{
+										label: "Available GPUs",
+										value: gpuStatus?.availableGPUs || 0,
+									},
+									statusItem({
+										label: "CUDA support",
+										isEnabled: gpuStatus?.cudaSupport,
+										description: gpuStatus?.cudaVersion
+											? `Available (v${gpuStatus.cudaVersion})`
+											: "Not available",
+									}),
+									statusItem({
+										label: "NVIDIA Container Runtime",
+										isEnabled: gpuStatus?.runtimeInstalled,
+										description: gpuStatus?.runtimeInstalled
+											? "Installed"
+											: "Not installed",
+									}),
+								]}
+							/>
+						</SpaceBetween>
+						<SpaceBetween size="s">
+							<Box variant="h3">Docker Swarm GPU status</Box>
+							<KeyValuePairs
+								columns={1}
+								items={[
+									statusItem({
+										label: "Runtime configuration",
+										isEnabled: gpuStatus?.runtimeConfigured,
+										description: gpuStatus?.runtimeConfigured
+											? "Default runtime"
+											: "Not the default runtime",
+									}),
+									statusItem({
+										label: "Swarm GPU support",
+										isEnabled: gpuStatus?.swarmEnabled,
+										description: gpuStatus?.swarmEnabled
+											? `Enabled (${gpuStatus.gpuResources} GPU${gpuStatus.gpuResources !== 1 ? "s" : ""})`
+											: "Not enabled",
+									}),
+								]}
+							/>
+						</SpaceBetween>
+					</ColumnLayout>
+				)}
+			</SpaceBetween>
+		</Container>
 	);
 }
 
@@ -248,34 +213,37 @@ interface StatusRowProps {
 	showIcon?: boolean;
 }
 
-export function StatusRow({
-	label,
+const statusValue = ({
 	isEnabled,
 	description,
 	value,
 	showIcon = true,
-}: StatusRowProps) {
+}: StatusRowProps) =>
+	showIcon ? (
+		<StatusIndicator type={isEnabled ? "success" : "error"}>
+			{description || (isEnabled ? "Installed" : "Not installed")}
+		</StatusIndicator>
+	) : (
+		value
+	);
+
+/** A check as a KeyValuePairs item: the label and a success/error state. */
+export const statusItem = (props: StatusRowProps) => ({
+	label: props.label,
+	value: statusValue(props),
+});
+
+export function StatusRow(props: StatusRowProps) {
 	return (
-		<div className="flex items-center justify-between">
-			<span className="text-sm">{label}</span>
-			<div className="flex items-center gap-2">
-				{showIcon ? (
-					<>
-						<span
-							className={`text-sm ${isEnabled ? "text-green-500" : "text-red-500"}`}
-						>
-							{description || (isEnabled ? "Installed" : "Not Installed")}
-						</span>
-						{isEnabled ? (
-							<CheckCircle2 className="size-4 text-green-500" />
-						) : (
-							<XCircle className="size-4 text-red-500" />
-						)}
-					</>
-				) : (
-					<span className="text-sm text-muted-foreground">{value}</span>
-				)}
-			</div>
+		<div className="flex items-center justify-between gap-4">
+			<Box variant="span">{props.label}</Box>
+			{props.showIcon === false ? (
+				<Box variant="span" color="text-body-secondary">
+					{props.value}
+				</Box>
+			) : (
+				statusValue(props)
+			)}
 		</div>
 	);
 }

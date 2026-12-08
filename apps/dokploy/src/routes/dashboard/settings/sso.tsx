@@ -1,15 +1,11 @@
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ToggleEnforceSSO } from "~/components/dashboard/settings/servers/actions/toggle-enforce-sso";
 import { ApplicationAuthSettings } from "~/components/dashboard/settings/sso/application-auth-settings";
 import { ScimSettings } from "~/components/dashboard/settings/sso/scim-settings";
 import { SSOSettings } from "~/components/dashboard/settings/sso/sso-settings";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { pageTitle } from "~/lib/head";
 
 export const Route = createFileRoute("/dashboard/settings/sso")({
@@ -30,42 +26,32 @@ export const Route = createFileRoute("/dashboard/settings/sso")({
 function Page() {
 	const { isCloud } = Route.useLoaderData();
 	return (
-		<div className="w-full">
-			<div className="h-full rounded-xl max-w-5xl mx-auto flex flex-col gap-4">
-				<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl mx-auto w-full">
-					<div className="rounded-xl bg-background shadow-md">
-						<SSOSettings />
-					</div>
-				</Card>
-				<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl mx-auto w-full">
-					<div className="rounded-xl bg-background shadow-md">
-						<ScimSettings />
-					</div>
-				</Card>
-				<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl mx-auto w-full">
-					<div className="rounded-xl bg-background shadow-md">
-						<ApplicationAuthSettings />
-					</div>
-				</Card>
+		<div className="mx-auto w-full max-w-5xl">
+			<SpaceBetween size="l">
+				<Header
+					variant="h1"
+					description="Control how your team signs in, how users are provisioned and which applications require sign-in."
+				>
+					Single sign-on
+				</Header>
+				<SSOSettings />
+				<ScimSettings />
+				<ApplicationAuthSettings />
 				{!isCloud && (
-					<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl mx-auto w-full">
-						<div className="rounded-xl bg-background shadow-md">
-							<CardHeader>
-								<CardTitle className="text-xl">
-									Self-hosted Restrictions
-								</CardTitle>
-								<CardDescription>
-									Applies to every organization on this instance. Only the
-									instance owner can change it.
-								</CardDescription>
-							</CardHeader>
-							<CardContent className="flex flex-col gap-4">
-								<ToggleEnforceSSO />
-							</CardContent>
-						</div>
-					</Card>
+					<Container
+						header={
+							<Header
+								variant="h2"
+								description="Applies to every organization on this instance. Only the instance owner can change it."
+							>
+								Self-hosted restrictions
+							</Header>
+						}
+					>
+						<ToggleEnforceSSO />
+					</Container>
 				)}
-			</div>
+			</SpaceBetween>
 		</div>
 	);
 }

@@ -1,82 +1,100 @@
-import { toast } from "sonner";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import { useState } from "react";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
 
 const ipSchema = z.union([z.ipv4(), z.ipv6()]);
 
-interface Props {
-	serverId: string;
+export interface Session {
 	terminal: string;
 	user: string;
 	from: string | null;
 	isPanelSession: boolean;
+}
+
+interface Props {
+	serverId: string;
+	session: Session | null;
 	canEdit: boolean;
 	onDisconnected: () => Promise<unknown>;
 }
 
+/** The Actions menu for the selected SSH session. */
 export const SessionActions = ({
 	serverId,
-	terminal,
-	user,
-	from,
-	isPanelSession,
+	session,
 	canEdit,
 	onDisconnected,
 }: Props) => {
+	const [dialog, setDialog] = useState<"disconnect" | "ban" | null>(null);
 	const disconnect = api.serverSecurity.disconnectSession.useMutation();
-	const canBan = !!from && ipSchema.safeParse(from).success && !isPanelSession;
+	const from = session?.from ?? null;
+	const canBan =
+		!!from && ipSchema.safeParse(from).success && !session?.isPanelSession;
 
 	const run = async (banIp?: string) => {
+		if (!session) return;
 		try {
-			await disconnect.mutateAsync({ serverId, terminal, banIp });
-			toast.success(
-				banIp
-					? `Session disconnected and ${banIp} banned`
-					: "Session disconnected",
-			);
+			await disconnect.mutateAsync({
+				serverId,
+				terminal: session.terminal,
+				banIp,
+			});
+			notify("success", {
+				header: banIp
+					? `Disconnected the session and banned ${banIp}`
+					: "Disconnected the session",
+			});
 			await onDisconnected();
 		} catch (err) {
-			toast.error((err as Error).message);
+			notify("error", {
+				header: "Couldn't disconnect the session",
+				content: (err as Error).message,
+			});
 		}
 	};
 
-	const target = `${user} on ${terminal}${from ? ` (${from})` : ""}`;
+	const target = session
+		? `${session.user} on ${session.terminal}${from ? ` (${from})` : ""}`
+		: "";
 
 	return (
-		<div className="flex justify-end gap-2">
+		<>
+			<ButtonDropdown
+				disabled={!session || !canEdit}
+				loading={disconnect.isPending}
+				items={[
+					{ id: "disconnect", text: "Disconnect" },
+					{ id: "ban", text: "Disconnect and ban IP", disabled: !canBan },
+				]}
+				onItemClick={({ detail }) =>
+					setDialog(detail.id as "disconnect" | "ban")
+				}
+			>
+				Actions
+			</ButtonDropdown>
 			<DialogAction
+				open={dialog === "disconnect"}
+				onOpenChange={(open) => !open && setDialog(null)}
 				title="Disconnect session"
+				confirmLabel="Disconnect"
 				description={
-					isPanelSession
-						? `This session comes from the Dokploy panel, probably a teammate using the Dokploy terminal. Disconnect ${target}?`
+					session?.isPanelSession
+						? `This session comes from the openhost panel, probably a teammate using the openhost terminal. Disconnect ${target}?`
 						: `${target} will be disconnected immediately. They can log in again unless you also ban their IP.`
 				}
-				type="default"
 				onClick={() => run()}
-			>
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={!canEdit || disconnect.isPending}
-				>
-					Disconnect
-				</Button>
-			</DialogAction>
+			/>
 			<DialogAction
+				open={dialog === "ban"}
+				onOpenChange={(open) => !open && setDialog(null)}
 				title="Disconnect and ban IP"
+				confirmLabel="Disconnect and ban"
 				description={`${target} will be disconnected and ${from} banned on every port until you unban it from the Fail2ban tab.`}
 				onClick={() => run(from ?? undefined)}
-			>
-				<Button
-					variant="destructive"
-					size="sm"
-					disabled={!canEdit || !canBan || disconnect.isPending}
-				>
-					Disconnect & ban
-				</Button>
-			</DialogAction>
-		</div>
+			/>
+		</>
 	);
 };

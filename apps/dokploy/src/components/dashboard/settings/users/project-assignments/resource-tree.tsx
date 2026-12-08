@@ -1,12 +1,16 @@
-import { Link } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, FolderInput, Layers } from "lucide-react";
+import Box from "@cloudscape-design/components/box";
+import Checkbox from "@cloudscape-design/components/checkbox";
+import Icon from "@cloudscape-design/components/icon";
+import Link from "@cloudscape-design/components/link";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
+import { Layers } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { DEPLOY_STATUS } from "~/components/console/service-status";
+import { useFollow } from "~/components/console/use-follow";
 import { ServiceTypeIcon } from "~/components/shared/service-type-icon";
-import { StatusTooltip } from "~/components/shared/status-tooltip";
 import { userName } from "~/components/shared/user-picker";
-import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import { cn, pluralize } from "~/lib/utils";
+import { pluralize } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import { extractServices, type Services } from "../add-permissions";
 import { ProjectAccessDialog } from "./project-access-dialog";
@@ -136,15 +140,129 @@ const toggle = (set: Set<string>, id: string, on: boolean) => {
 	return next;
 };
 
+type Row =
+	| { kind: "project"; key: string; project: TreeProject; children: Row[] }
+	| {
+			kind: "environment";
+			key: string;
+			project: TreeProject;
+			environment: TreeEnvironment;
+			children: Row[];
+	  }
+	| {
+			kind: "service";
+			key: string;
+			project: TreeProject;
+			environment: TreeEnvironment;
+			service: TreeService;
+			children: Row[];
+	  };
+
+const toRows = (projects: TreeProject[]): Row[] =>
+	projects.map((project) => ({
+		kind: "project",
+		key: `p:${project.projectId}`,
+		project,
+		children: project.environments.map((environment) => ({
+			kind: "environment",
+			key: `e:${environment.environmentId}`,
+			project,
+			environment,
+			children: environment.services.map((service) => ({
+				kind: "service",
+				key: `s:${service.id}`,
+				project,
+				environment,
+				service,
+				children: [],
+			})),
+		})),
+	}));
+
+const rowHref = (row: Row) => {
+	const { project } = row;
+	if (row.kind === "service") {
+		return `/dashboard/project/${project.projectId}/environment/${row.environment.environmentId}/services/${row.service.type}/${row.service.id}`;
+	}
+	const environment =
+		row.kind === "environment"
+			? row.environment
+			: (project.environments.find((env) => env.isDefault) ??
+				project.environments[0]);
+	return environment
+		? `/dashboard/project/${project.projectId}/environment/${environment.environmentId}`
+		: "/dashboard/projects";
+};
+
+const rowName = (row: Row) =>
+	row.kind === "project"
+		? row.project.name
+		: row.kind === "environment"
+			? row.environment.name
+			: row.service.name;
+
+const rowAssignee = (row: Row) =>
+	row.kind === "project"
+		? row.project.assignedTo
+		: row.kind === "environment"
+			? row.environment.assignedTo
+			: (row.service.assignedTo ?? null);
+
+const RowIcon = ({ row }: { row: Row }) => {
+	if (row.kind === "project") return <Icon name="folder" />;
+	if (row.kind === "environment") return <Icon svg={<Layers />} />;
+	return (
+		<span className="inline-flex shrink-0">
+			<ServiceTypeIcon type={row.service.type} className="size-4" />
+		</span>
+	);
+};
+
+const NameCell = ({
+	row,
+	checked,
+	selectable,
+	onChange,
+}: {
+	row: Row;
+	checked: boolean;
+	selectable: boolean;
+	onChange: (checked: boolean) => void;
+}) => {
+	const follow = useFollow();
+	const name = rowName(row);
+	return (
+		<div className="flex min-w-0 items-center gap-2">
+			<Checkbox
+				checked={checked}
+				disabled={!selectable}
+				onChange={({ detail }) => onChange(detail.checked)}
+				ariaLabel={`Select ${name}`}
+			/>
+			<RowIcon row={row} />
+			<span className="min-w-0 truncate">
+				<Link href={rowHref(row)} onFollow={follow}>
+					{row.kind === "project" ? <b>{name}</b> : name}
+				</Link>
+			</span>
+		</div>
+	);
+};
+
 interface Props {
 	projects: TreeProject[];
 	assigneeNames: AssigneeNames;
 	selection: Selection;
 	onSelectionChange: (selection: Selection) => void;
-	/** Rows that fail this are shown as context only (greyed, no checkbox). */
+	/** Rows that fail this are shown as context only (no checkbox). */
 	isSelectable?: (assignedTo: string | null, project: TreeProject) => boolean;
 	/** Open every project, e.g. while a search or filter narrows the list. */
 	expandAll?: boolean;
+	header?: ReactNode;
+	filter?: ReactNode;
+	empty?: ReactNode;
+	loading?: boolean;
+	variant?: TableProps.Variant;
 }
 
 export const ResourceTree = ({
@@ -154,14 +272,47 @@ export const ResourceTree = ({
 	onSelectionChange,
 	isSelectable = () => true,
 	expandAll = false,
+	header,
+	filter,
+	empty,
+	loading,
+	variant = "embedded",
 }: Props) => {
 	const [expanded, setExpanded] = useState<string[]>([]);
-	const toggleExpanded = (projectId: string) =>
-		setExpanded((open) =>
-			open.includes(projectId)
-				? open.filter((id) => id !== projectId)
-				: [...open, projectId].slice(-MAX_EXPANDED),
-		);
+	const [collapsedEnvironments, setCollapsedEnvironments] = useState<
+		string[]
+	>([]);
+	const rows = useMemo(() => toRows(projects), [projects]);
+
+	// Environments start open, so opening a project shows its services at once.
+	const expandedItems = rows.flatMap((row) => {
+		if (!expandAll && !expanded.includes(row.key)) return [];
+		return [
+			row,
+			...row.children.filter(
+				(env) => expandAll || !collapsedEnvironments.includes(env.key),
+			),
+		];
+	});
+
+	const onToggle = (row: Row, open: boolean) => {
+		if (expandAll) return;
+		if (row.kind === "project") {
+			setExpanded((current) =>
+				open
+					? [...current.filter((key) => key !== row.key), row.key].slice(
+							-MAX_EXPANDED,
+						)
+					: current.filter((key) => key !== row.key),
+			);
+		} else {
+			setCollapsedEnvironments((current) =>
+				open
+					? current.filter((key) => key !== row.key)
+					: [...current, row.key],
+			);
+		}
+	};
 
 	// Ticking a parent ticks or unticks its selectable children; children can
 	// still be changed one by one afterwards.
@@ -185,197 +336,112 @@ export const ResourceTree = ({
 		}
 	};
 
-	const onProject = (project: TreeProject, on: boolean) => {
+	const onCheck = (row: Row, on: boolean) => {
 		const next = { ...selection };
-		if (isSelectable(project.assignedTo, project)) {
-			next.projects = toggle(next.projects, project.projectId, on);
-		}
-		for (const environment of project.environments) {
-			setEnvironment(next, project, environment, on);
+		if (row.kind === "project") {
+			if (isSelectable(row.project.assignedTo, row.project)) {
+				next.projects = toggle(next.projects, row.project.projectId, on);
+			}
+			for (const environment of row.project.environments) {
+				setEnvironment(next, row.project, environment, on);
+			}
+		} else if (row.kind === "environment") {
+			setEnvironment(next, row.project, row.environment, on);
+		} else {
+			next.services = toggle(selection.services, row.service.id, on);
 		}
 		onSelectionChange(next);
 	};
 
-	const onEnvironment = (
-		project: TreeProject,
-		environment: TreeEnvironment,
-		on: boolean,
-	) => {
-		const next = { ...selection };
-		setEnvironment(next, project, environment, on);
-		onSelectionChange(next);
-	};
+	const isChecked = (row: Row) =>
+		row.kind === "project"
+			? selection.projects.has(row.project.projectId)
+			: row.kind === "environment"
+				? selection.environments.has(row.environment.environmentId)
+				: selection.services.has(row.service.id);
 
-	const onService = (service: TreeService, on: boolean) => {
-		onSelectionChange({
-			...selection,
-			services: toggle(selection.services, service.id, on),
-		});
-	};
-
-	// Name on the first line, details on the second, so names keep their room on narrow screens.
-	const nameWithDetails = (link: ReactNode, details: string) => (
-		<div className="flex min-w-0 flex-1 flex-col">
-			{link}
-			<span className="truncate text-xs text-muted-foreground">{details}</span>
-		</div>
-	);
-	const assignedToText = (assignedTo: string | null | undefined) =>
-		`assigned to ${assigneeLabel(assignedTo ?? null, assigneeNames)}`;
-
-	return (
-		<div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1">
-			{projects.map((project) => {
-				const defaultEnvironment =
-					project.environments.find((env) => env.isDefault) ??
-					project.environments[0];
-				const projectSelectable = isSelectable(project.assignedTo, project);
-				const isExpanded = expandAll || expanded.includes(project.projectId);
-				const serviceCount = project.environments.reduce(
+	const columns: TableProps.ColumnDefinition<Row>[] = [
+		{
+			id: "name",
+			header: "Name",
+			isRowHeader: true,
+			cell: (row) => (
+				<NameCell
+					row={row}
+					checked={isChecked(row)}
+					selectable={isSelectable(rowAssignee(row), row.project)}
+					onChange={(on) => onCheck(row, on)}
+				/>
+			),
+		},
+		{
+			id: "assignedTo",
+			header: "Assigned to",
+			cell: (row) => {
+				const assignedTo = rowAssignee(row);
+				if (!assignedTo) return <Box color="text-status-inactive">Unassigned</Box>;
+				return assigneeNames.get(assignedTo) ?? (
+					<Box color="text-status-inactive">Removed user</Box>
+				);
+			},
+		},
+		{
+			id: "contents",
+			header: "Contents",
+			cell: (row) => {
+				if (row.kind === "service") return "-";
+				if (row.kind === "environment") {
+					return pluralize(row.environment.services.length, "service");
+				}
+				const services = row.project.environments.reduce(
 					(total, environment) => total + environment.services.length,
 					0,
 				);
+				return `${pluralize(row.project.environments.length, "environment")}, ${pluralize(services, "service")}`;
+			},
+		},
+		{
+			id: "status",
+			header: "Status",
+			cell: (row) => {
+				if (row.kind !== "service") return null;
+				const status = DEPLOY_STATUS[row.service.status ?? "idle"];
 				return (
-					<div key={project.projectId} className="rounded-lg border">
-						<div
-							className={cn(
-								"flex items-center gap-2 p-3",
-								!projectSelectable && "opacity-60",
-							)}
-						>
-							{expandAll ? (
-								<span className="size-6 shrink-0" />
-							) : (
-								<Button
-									variant="ghost"
-									size="icon"
-									className="size-6 shrink-0"
-									aria-label={isExpanded ? "Collapse" : "Expand"}
-									onClick={() => toggleExpanded(project.projectId)}
-								>
-									{isExpanded ? (
-										<ChevronDown className="size-4" />
-									) : (
-										<ChevronRight className="size-4" />
-									)}
-								</Button>
-							)}
-							<Checkbox
-								checked={selection.projects.has(project.projectId)}
-								disabled={!projectSelectable}
-								onCheckedChange={(checked) => onProject(project, !!checked)}
-							/>
-							<FolderInput className="size-4 shrink-0 text-muted-foreground" />
-							{nameWithDetails(
-								defaultEnvironment ? (
-									<Link
-										to="/dashboard/project/$projectId/environment/$environmentId"
-										params={{
-											projectId: project.projectId,
-											environmentId: defaultEnvironment.environmentId,
-										}}
-										className="truncate font-medium hover:underline"
-									>
-										{project.name}
-									</Link>
-								) : (
-									<Link
-										to="/dashboard/projects"
-										className="truncate font-medium hover:underline"
-									>
-										{project.name}
-									</Link>
-								),
-								`${assignedToText(project.assignedTo)} · ${pluralize(project.environments.length, "environment")} · ${pluralize(serviceCount, "service")}`,
-							)}
-							<ProjectAccessDialog
-								projectId={project.projectId}
-								projectName={project.name}
-							/>
-						</div>
-						{isExpanded &&
-							project.environments.map((environment) => {
-								const environmentSelectable = isSelectable(
-									environment.assignedTo,
-									project,
-								);
-								return (
-									<div key={environment.environmentId} className="border-t">
-										<div
-											className={cn(
-												"flex items-center gap-2 py-2 pr-3 pl-10",
-												!environmentSelectable && "opacity-60",
-											)}
-										>
-											<Checkbox
-												checked={selection.environments.has(
-													environment.environmentId,
-												)}
-												disabled={!environmentSelectable}
-												onCheckedChange={(checked) =>
-													onEnvironment(project, environment, !!checked)
-												}
-											/>
-											<Layers className="size-4 shrink-0 text-muted-foreground" />
-											{nameWithDetails(
-												<Link
-													to="/dashboard/project/$projectId/environment/$environmentId"
-													params={{
-														projectId: project.projectId,
-														environmentId: environment.environmentId,
-													}}
-													className="truncate text-sm hover:underline"
-												>
-													{environment.name}
-												</Link>,
-												assignedToText(environment.assignedTo),
-											)}
-										</div>
-										{environment.services.map((service) => {
-											const serviceSelectable = isSelectable(
-												service.assignedTo ?? null,
-												project,
-											);
-											return (
-												<div
-													key={service.id}
-													className={cn(
-														"flex items-center gap-2 border-t py-2 pr-3 pl-16",
-														!serviceSelectable && "opacity-60",
-													)}
-												>
-													<Checkbox
-														checked={selection.services.has(service.id)}
-														disabled={!serviceSelectable}
-														onCheckedChange={(checked) =>
-															onService(service, !!checked)
-														}
-													/>
-													<ServiceTypeIcon
-														type={service.type}
-														className="size-4 shrink-0"
-													/>
-													{nameWithDetails(
-														<Link
-															to={
-																`/dashboard/project/${project.projectId}/environment/${environment.environmentId}/services/${service.type}/${service.id}` as string
-															}
-															className="truncate text-sm hover:underline"
-														>
-															{service.name}
-														</Link>,
-														assignedToText(service.assignedTo),
-													)}
-													<StatusTooltip status={service.status ?? "idle"} />
-												</div>
-											);
-										})}
-									</div>
-								);
-							})}
-					</div>
+					<StatusIndicator type={status.type}>{status.label}</StatusIndicator>
 				);
-			})}
-		</div>
+			},
+		},
+		{
+			id: "access",
+			header: "Access",
+			cell: (row) =>
+				row.kind === "project" ? (
+					<ProjectAccessDialog
+						projectId={row.project.projectId}
+						projectName={row.project.name}
+					/>
+				) : null,
+		},
+	];
+
+	return (
+		<Table
+			variant={variant}
+			trackBy="key"
+			items={rows}
+			columnDefinitions={columns}
+			header={header}
+			filter={filter}
+			empty={empty}
+			loading={loading}
+			loadingText="Loading projects"
+			expandableRows={{
+				getItemChildren: (row) => row.children,
+				isItemExpandable: (row) => row.children.length > 0,
+				expandedItems,
+				onExpandableItemToggle: ({ detail }) =>
+					onToggle(detail.item, detail.expanded),
+			}}
+		/>
 	);
 };

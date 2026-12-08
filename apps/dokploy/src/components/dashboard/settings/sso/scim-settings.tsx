@@ -1,50 +1,31 @@
-import { Copy, Loader2, RefreshCw, Trash2, Users } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Container from "@cloudscape-design/components/container";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
 import { useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
+import { notify } from "~/components/console/notify";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Button } from "~/components/ui/button";
-import {
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import { api } from "~/utils/api";
+import { api, type RouterOutputs } from "~/utils/api";
 
-const copy = (value: string) => {
-	navigator.clipboard.writeText(value);
-	toast.success("Copied");
-};
+type Connection = RouterOutputs["scim"]["listProviders"][number];
 
-const CopyField = ({ label, value }: { label: string; value: string }) => (
-	<div className="space-y-1">
-		<div className="text-xs font-medium text-muted-foreground">{label}</div>
-		<div className="flex items-center gap-2">
-			<code className="flex-1 break-all rounded-md border bg-muted px-2 py-1.5 text-xs">
-				{value}
-			</code>
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon"
-				aria-label={`Copy ${label}`}
-				onClick={() => copy(value)}
-			>
-				<Copy className="size-4" />
-			</Button>
-		</div>
-	</div>
+const Copyable = ({ label, value }: { label: string; value: string }) => (
+	<CopyToClipboard
+		variant="inline"
+		textToCopy={value}
+		copyButtonAriaLabel={`Copy ${label}`}
+		copySuccessText={`${label} copied`}
+		copyErrorText={`Couldn't copy the ${label.toLowerCase()}`}
+	/>
 );
 
 export const ScimSettings = () => {
@@ -57,6 +38,13 @@ export const ScimSettings = () => {
 		providerId: string;
 		value: string;
 	} | null>(null);
+	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [confirm, setConfirm] = useState<{
+		kind: "replace" | "revoke";
+		providerId: string;
+	} | null>(null);
+	const selected =
+		connections?.find((c) => c.providerId === selectedId) ?? null;
 	const endpoint =
 		typeof window === "undefined"
 			? ""
@@ -69,9 +57,10 @@ export const ScimSettings = () => {
 			setName("");
 			setToken({ providerId, value: scimToken });
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Could not generate a token",
-			);
+			notify("error", {
+				header: "Couldn't generate a token",
+				content: err instanceof Error ? err.message : undefined,
+			});
 		}
 	};
 
@@ -79,132 +68,180 @@ export const ScimSettings = () => {
 		try {
 			await revoke.mutateAsync({ providerId });
 			await utils.scim.listProviders.invalidate();
-			toast.success("Token revoked");
+			notify("success", { header: "Token revoked" });
 		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "Could not revoke");
+			notify("error", {
+				header: "Couldn't revoke the token",
+				content: err instanceof Error ? err.message : undefined,
+			});
 		}
 	};
 
 	return (
 		<>
-			<CardHeader>
-				<CardTitle className="text-xl flex flex-row gap-2">
-					<Users className="size-6 text-muted-foreground self-center" />
-					SCIM Provisioning
-				</CardTitle>
-				<CardDescription>
-					Let your identity provider create, update and deactivate users in this
-					organization automatically. Only emails on this organization's
-					verified SSO domains can be provisioned, and provisioned users sign in
-					with SSO.
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-6 px-3 sm:px-6 py-8 border-t">
-				<CopyField label="SCIM base URL" value={endpoint} />
-				<form
-					className="flex flex-wrap items-end gap-2"
-					onSubmit={(e) => {
-						e.preventDefault();
-						handleGenerate(name.trim());
-					}}
-				>
-					<div className="flex-1 min-w-48 space-y-2">
-						<Label htmlFor="scim-name">New connection</Label>
-						<Input
-							id="scim-name"
-							value={name}
-							placeholder="okta-scim"
-							onChange={(e) => setName(e.target.value.toLowerCase())}
-						/>
-					</div>
-					<Button
-						type="submit"
-						isLoading={generate.isPending}
-						disabled={!name.trim()}
+			<Container
+				header={
+					<Header
+						variant="h2"
+						description="Let your identity provider create, update and deactivate users in this organization automatically. Only emails on this organization's verified SSO domains can be provisioned, and provisioned users sign in with SSO."
 					>
-						Generate token
-					</Button>
-				</form>
-				{isPending ? (
-					<div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-						<span>Loading...</span>
-						<Loader2 className="size-4 animate-spin" />
-					</div>
-				) : connections && connections.length > 0 ? (
-					<div className="divide-y rounded-md border">
-						{connections.map((connection) => (
-							<div
-								key={connection.providerId}
-								className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+						SCIM provisioning
+					</Header>
+				}
+			>
+				<SpaceBetween size="l">
+					<KeyValuePairs
+						items={[
+							{
+								label: "SCIM base URL",
+								value: <Copyable label="SCIM base URL" value={endpoint} />,
+							},
+						]}
+					/>
+					<form
+						onSubmit={(event) => {
+							event.preventDefault();
+							if (name.trim()) void handleGenerate(name.trim());
+						}}
+					>
+						<FormField
+							label="New connection"
+							description="Generates a bearer token for a new identity provider connection."
+							secondaryControl={
+								<Button
+									formAction="submit"
+									loading={generate.isPending}
+									disabled={!name.trim()}
+								>
+									Generate token
+								</Button>
+							}
+						>
+							<Input
+								value={name}
+								placeholder="okta-scim"
+								onChange={({ detail }) => setName(detail.value.toLowerCase())}
+							/>
+						</FormField>
+					</form>
+					<Table<Connection>
+						variant="borderless"
+						items={connections ?? []}
+						loading={isPending}
+						loadingText="Loading connections"
+						trackBy="providerId"
+						selectionType="single"
+						selectedItems={selected ? [selected] : []}
+						onSelectionChange={({ detail }) =>
+							setSelectedId(detail.selectedItems[0]?.providerId ?? null)
+						}
+						ariaLabels={{
+							selectionGroupLabel: "Connection selection",
+							itemSelectionLabel: (_, c) => `Select ${c.providerId}`,
+						}}
+						header={
+							<Header
+								variant="h3"
+								counter={connections ? `(${connections.length})` : undefined}
+								actions={
+									<ButtonDropdown
+										disabled={!selected}
+										items={[
+											{ id: "replace", text: "Replace token" },
+											{ id: "revoke", text: "Revoke" },
+										]}
+										onItemClick={({ detail }) => {
+											if (!selected) return;
+											setConfirm({
+												kind: detail.id as "replace" | "revoke",
+												providerId: selected.providerId,
+											});
+										}}
+									>
+										Actions
+									</ButtonDropdown>
+								}
 							>
-								<div className="flex flex-col gap-1">
-									<span className="font-medium">{connection.providerId}</span>
-									<span className="text-xs text-muted-foreground">
-										{connection.provisionedUsers} provisioned user
-										{connection.provisionedUsers === 1 ? "" : "s"}
-									</span>
-								</div>
-								<div className="flex items-center gap-1">
-									<DialogAction
-										title={`Replace the token for ${connection.providerId}?`}
-										description="The current token stops working immediately. Update your identity provider with the new one."
-										type="default"
-										onClick={() => handleGenerate(connection.providerId)}
-									>
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={`Replace token for ${connection.providerId}`}
-										>
-											<RefreshCw className="size-4" />
-										</Button>
-									</DialogAction>
-									<DialogAction
-										title={`Revoke ${connection.providerId}?`}
-										description="Your identity provider can no longer sync users. Provisioned users keep their accounts and access."
-										onClick={() => handleRevoke(connection.providerId)}
-									>
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={`Revoke ${connection.providerId}`}
-										>
-											<Trash2 className="size-4 text-destructive" />
-										</Button>
-									</DialogAction>
-								</div>
-							</div>
-						))}
-					</div>
-				) : (
-					<p className="text-sm text-muted-foreground">
-						No SCIM connections yet.
-					</p>
-				)}
-			</CardContent>
-			<Dialog open={!!token} onOpenChange={(open) => !open && setToken(null)}>
-				<DialogContent className="sm:max-w-xl">
-					<DialogHeader>
-						<DialogTitle>SCIM token for {token?.providerId}</DialogTitle>
-						<DialogDescription>
-							Paste this into your identity provider as the bearer token.
-						</DialogDescription>
-					</DialogHeader>
-					<AlertBlock type="warning">
-						This token is shown only once. It is stored hashed and cannot be
+								Connections
+							</Header>
+						}
+						columnDefinitions={[
+							{
+								id: "name",
+								header: "Connection",
+								isRowHeader: true,
+								cell: (c) => c.providerId,
+							},
+							{
+								id: "users",
+								header: "Provisioned users",
+								cell: (c) => c.provisionedUsers,
+							},
+						]}
+						empty={
+							<Box textAlign="center" color="inherit">
+								<b>No SCIM connections</b>
+								<Box variant="p" color="inherit">
+									Generate a token to connect an identity provider.
+								</Box>
+							</Box>
+						}
+					/>
+				</SpaceBetween>
+			</Container>
+			<DialogAction
+				open={confirm?.kind === "replace"}
+				onOpenChange={(open) => !open && setConfirm(null)}
+				title={`Replace the token for ${confirm?.providerId ?? ""}?`}
+				description="The current token stops working immediately. Update your identity provider with the new one."
+				confirmLabel="Replace token"
+				onClick={() => confirm && handleGenerate(confirm.providerId)}
+			/>
+			<DialogAction
+				open={confirm?.kind === "revoke"}
+				onOpenChange={(open) => !open && setConfirm(null)}
+				title={`Revoke ${confirm?.providerId ?? ""}?`}
+				description="Your identity provider can no longer sync users. Provisioned users keep their accounts and access."
+				confirmLabel="Revoke"
+				onClick={() => confirm && handleRevoke(confirm.providerId)}
+			/>
+			<Modal
+				visible={!!token}
+				onDismiss={() => setToken(null)}
+				size="medium"
+				header={`SCIM token for ${token?.providerId ?? ""}`}
+				footer={
+					<Box float="right">
+						<Button variant="primary" onClick={() => setToken(null)}>
+							Done
+						</Button>
+					</Box>
+				}
+			>
+				<SpaceBetween size="l">
+					<Box variant="p">
+						Paste this into your identity provider as the bearer token.
+					</Box>
+					<Alert type="warning">
+						This token is shown only once. It is stored hashed and can't be
 						displayed again.
-					</AlertBlock>
+					</Alert>
 					{token && (
-						<div className="space-y-3">
-							<CopyField label="SCIM base URL" value={endpoint} />
-							<CopyField label="Bearer token" value={token.value} />
-						</div>
+						<KeyValuePairs
+							items={[
+								{
+									label: "SCIM base URL",
+									value: <Copyable label="SCIM base URL" value={endpoint} />,
+								},
+								{
+									label: "Bearer token",
+									value: <Copyable label="Bearer token" value={token.value} />,
+								},
+							]}
+						/>
 					)}
-					<DialogFooter>
-						<Button onClick={() => setToken(null)}>Done</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
+				</SpaceBetween>
+			</Modal>
 		</>
 	);
 };

@@ -1,16 +1,6 @@
-import { RefreshCcw } from "lucide-react";
-import { toast } from "sonner";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "~/components/ui/alert-dialog";
+import Button from "@cloudscape-design/components/button";
+import { notify } from "~/components/console/notify";
+import { DialogAction } from "~/components/shared/dialog-action";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -24,47 +14,26 @@ export const RefreshToken = ({ id, type }: Props) => {
 			: api.compose.refreshToken.useMutation();
 	const utils = api.useUtils();
 	return (
-		<AlertDialog>
-			<AlertDialogTrigger>
-				<RefreshCcw className="h-4 w-4 cursor-pointer text-muted-foreground" />
-			</AlertDialogTrigger>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-					<AlertDialogDescription>
-						This action cannot be undone. This will change the refresh token and
-						other tokens will be invalidated.
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<AlertDialogAction
-						onClick={async () => {
-							await mutateAsync({
-								applicationId: id || "",
-								composeId: id || "",
-							})
-								.then(() => {
-									if (type === "application") {
-										utils.application.one.invalidate({
-											applicationId: id,
-										});
-									} else {
-										utils.compose.one.invalidate({
-											composeId: id,
-										});
-									}
-									toast.success("Refresh updated");
-								})
-								.catch(() => {
-									toast.error("Error updating the refresh token");
-								});
-						}}
-					>
-						Confirm
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+		<DialogAction
+			title="Regenerate the webhook token?"
+			description="You can't undo this. The webhook URL changes and the current URL stops working."
+			confirmLabel="Regenerate"
+			onClick={async () => {
+				await mutateAsync({ applicationId: id || "", composeId: id || "" })
+					.then(() => {
+						if (type === "application") {
+							utils.application.one.invalidate({ applicationId: id });
+						} else {
+							utils.compose.one.invalidate({ composeId: id });
+						}
+						notify("success", { header: "Regenerated the webhook token" });
+					})
+					.catch(() => {
+						notify("error", { header: "Couldn't regenerate the webhook token" });
+					});
+			}}
+		>
+			<Button variant="icon" iconName="refresh" ariaLabel="Regenerate token" />
+		</DialogAction>
 	);
 };

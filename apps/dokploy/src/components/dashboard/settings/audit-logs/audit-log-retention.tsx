@@ -1,23 +1,14 @@
-import { History, Loader2 } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import { useState } from "react";
-import { toast } from "sonner";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { api } from "~/utils/api";
 
 const FOREVER = "forever";
@@ -40,34 +31,40 @@ export const AuditLogRetention = () => {
 	const utils = api.useUtils();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data } = api.auditLog.getRetention.useQuery();
-	const { mutateAsync, isPending } = api.auditLog.updateRetention.useMutation();
+	const { mutateAsync, isPending, error, reset } =
+		api.auditLog.updateRetention.useMutation();
 	const [open, setOpen] = useState(false);
 	const [selected, setSelected] = useState(FOREVER);
 
 	const current = data?.retentionDays ?? null;
 	const canEdit = !!permissions?.organization.update;
 	const next = fromValue(selected);
-	const options = PRESETS.includes(current ?? 0)
+	const presets = PRESETS.includes(current ?? 0)
 		? PRESETS
 		: [...PRESETS, ...(current === null ? [] : [current])].sort(
 				(a, b) => a - b,
 			);
+	const options = [
+		{ value: FOREVER, label: "Forever" },
+		...presets.map((days) => ({ value: String(days), label: describe(days) })),
+	];
 
-	const handleOpenChange = (value: boolean) => {
-		if (value) setSelected(toValue(current));
-		setOpen(value);
+	const openModal = () => {
+		setSelected(toValue(current));
+		reset();
+		setOpen(true);
 	};
 
 	const handleSave = async () => {
 		try {
 			await mutateAsync({ retentionDays: next });
 			await utils.auditLog.getRetention.invalidate();
-			toast.success(`Audit log retention set to ${describe(next)}`);
+			notify("success", {
+				header: `Audit log retention set to ${describe(next).toLowerCase()}`,
+			});
 			setOpen(false);
-		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to update retention",
-			);
+		} catch {
+			// The mutation error is shown in the modal.
 		}
 	};
 
@@ -75,59 +72,59 @@ export const AuditLogRetention = () => {
 
 	if (!canEdit) {
 		return (
-			<span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-				<History className="size-4" />
+			<StatusIndicator type="info" iconAriaLabel="Retention">
 				Kept for {describe(current).toLowerCase()}
-			</span>
+			</StatusIndicator>
 		);
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogTrigger asChild>
-				<Button variant="outline">
-					<History className="size-4" />
-					Retention: {describe(current)}
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-md">
-				<DialogHeader>
-					<DialogTitle>Audit log retention</DialogTitle>
-					<DialogDescription>
+		<>
+			<Button iconName="settings" onClick={openModal}>
+				Retention: {describe(current).toLowerCase()}
+			</Button>
+			<Modal
+				visible={open}
+				onDismiss={() => setOpen(false)}
+				header="Audit log retention"
+				footer={
+					<ModalFooter
+						onCancel={() => setOpen(false)}
+						primaryLabel="Save"
+						onPrimary={() => void handleSave()}
+						loading={isPending}
+						disabled={next === current}
+					/>
+				}
+			>
+				<SpaceBetween size="l">
+					<Box variant="p">
 						How long to keep audit entries for this organization. Older entries
 						are deleted by a cleanup that runs every night.
-					</DialogDescription>
-				</DialogHeader>
-				<Select value={selected} onValueChange={setSelected}>
-					<SelectTrigger>
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value={FOREVER}>Forever</SelectItem>
-						{options.map((days) => (
-							<SelectItem key={days} value={String(days)}>
-								{describe(days)}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-				{next !== null && (current === null || next < current) && (
-					<p className="text-sm text-destructive">
-						Entries older than {describe(next).toLowerCase()} will be
-						permanently deleted at the next cleanup. Export them first if you
-						need a copy.
-					</p>
-				)}
-				<DialogFooter>
-					<Button variant="outline" onClick={() => setOpen(false)}>
-						Cancel
-					</Button>
-					<Button onClick={handleSave} disabled={isPending || next === current}>
-						{isPending && <Loader2 className="size-4 animate-spin" />}
-						Save
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					</Box>
+					{error && (
+						<Alert type="error" header="Couldn't update retention">
+							{error.message}
+						</Alert>
+					)}
+					<FormField label="Keep entries for">
+						<Select
+							selectedOption={options.find((o) => o.value === selected) ?? null}
+							onChange={({ detail }) =>
+								setSelected(detail.selectedOption.value ?? FOREVER)
+							}
+							options={options}
+						/>
+					</FormField>
+					{next !== null && (current === null || next < current) && (
+						<Alert type="warning">
+							Entries older than {describe(next).toLowerCase()} will be
+							permanently deleted at the next cleanup. Export them first if you
+							need a copy.
+						</Alert>
+					)}
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

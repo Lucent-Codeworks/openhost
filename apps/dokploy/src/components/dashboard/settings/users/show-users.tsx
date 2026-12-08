@@ -1,268 +1,238 @@
-import { format } from "date-fns";
-import { Loader2, MoreHorizontal, Users } from "lucide-react";
-import { RoleBadge } from "~/components/shared/user-picker";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
-import { api } from "~/utils/api";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Header from "@cloudscape-design/components/header";
+import Pagination from "@cloudscape-design/components/pagination";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
+import { useState } from "react";
+import { RelativeTime } from "~/components/console/shared/relative-time";
+import { api, type RouterOutputs } from "~/utils/api";
 import { AddUserPermissions } from "./add-permissions";
 import { ChangeRole } from "./change-role";
 import { RemoveUserDialog } from "./project-assignments/remove-user-dialog";
+
+type Member = RouterOutputs["user"]["all"][number];
+
+const RoleLabel = ({ role }: { role: string }) => (
+	<Badge color={role === "owner" ? "blue" : "grey"}>{role}</Badge>
+);
 
 export const ShowUsers = () => {
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data, isPending } = api.user.all.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
-
 	const { data: session } = api.user.session.useQuery();
+	const [dialog, setDialog] = useState<"role" | "permissions" | null>(null);
+
+	const selfId = session?.user?.id;
+	const currentUserRole = data?.find((m) => m.user.id === selfId)?.role;
+	const canDeleteMember = permissions?.member.delete ?? false;
+	// Only owners and admins see every project, so only they get the project list.
+	const canManageRemoval =
+		currentUserRole === "owner" || currentUserRole === "admin";
+
+	const actionsFor = (member: Member) => {
+		const isSelf = member.user.id === selfId;
+		// Owners and static admins already have every capability.
+		const isStaticAdminOrOwner =
+			member.role === "owner" || member.role === "admin";
+		const canEditPermissions = !isStaticAdminOrOwner && !isSelf;
+		// Owners can change anyone but other owners; admins only members and
+		// custom roles. The owner role is nontransferable.
+		const canChangeRole =
+			member.role !== "owner" &&
+			!isSelf &&
+			(currentUserRole === "owner" ||
+				(currentUserRole === "admin" && member.role !== "admin"));
+		// Self-hosted deletes the user entirely; cloud only unlinks them from the
+		// organization.
+		const canRemove =
+			member.role !== "owner" &&
+			!isSelf &&
+			(currentUserRole === "owner" ||
+				(currentUserRole === "admin" && member.role !== "admin") ||
+				(canDeleteMember && !isStaticAdminOrOwner));
+		return { canEditPermissions, canChangeRole, canRemove };
+	};
+
+	const [filteringText, setFilteringText] = useState("");
+	const filtered = (data ?? []).filter((member) =>
+		member.user.email.toLowerCase().includes(filteringText.toLowerCase()),
+	);
+
+	const columns: TableProps.ColumnDefinition<Member>[] = [
+		{
+			id: "email",
+			header: "Email",
+			isRowHeader: true,
+			sortingComparator: (a, b) => a.user.email.localeCompare(b.user.email),
+			cell: (member) => (
+				<>
+					{member.user.email}
+					{member.user.id === selfId && (
+						<Box variant="span" color="text-body-secondary">
+							{" "}
+							(you)
+						</Box>
+					)}
+				</>
+			),
+		},
+		{
+			id: "role",
+			header: "Role",
+			sortingComparator: (a, b) => a.role.localeCompare(b.role),
+			cell: (member) => <RoleLabel role={member.role} />,
+		},
+		{
+			id: "status",
+			header: "Status",
+			cell: (member) =>
+				member.user.banned ? (
+					<StatusIndicator type="stopped">Deactivated</StatusIndicator>
+				) : (
+					<StatusIndicator type="success">Active</StatusIndicator>
+				),
+		},
+		{
+			id: "twoFactor",
+			header: "Two-factor authentication",
+			cell: (member) =>
+				member.user.twoFactorEnabled ? (
+					<StatusIndicator type="success">Enabled</StatusIndicator>
+				) : (
+					<StatusIndicator type="stopped">Disabled</StatusIndicator>
+				),
+		},
+		{
+			id: "created",
+			header: "Created",
+			sortingComparator: (a, b) =>
+				new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+			cell: (member) => <RelativeTime date={member.createdAt} />,
+		},
+	];
+
+	const { items, collectionProps, paginationProps } = useCollection(filtered, {
+		sorting: {},
+		pagination: { pageSize: 25 },
+		selection: { trackBy: "id", keepSelection: false },
+	});
+	const selected = collectionProps.selectedItems?.[0];
+	const allowed = selected ? actionsFor(selected) : null;
+	const removeLabel = isCloud ? "Unlink user" : "Delete user";
 
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar  p-1.5 sm:p-2.5 rounded-xl  max-w-5xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md ">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<Users className="size-6 text-muted-foreground self-center" />
-							Users
-						</CardTitle>
-						<CardDescription>
-							Add your users to your Dokploy account.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-2 py-8 border-t">
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<>
-								{data?.length === 0 ? (
-									<div className="flex flex-col items-center gap-3  min-h-[25vh] justify-center">
-										<Users className="size-8 self-center text-muted-foreground" />
-										<span className="text-base text-muted-foreground">
-											Invite users to your Dokploy account
-										</span>
-									</div>
+		<>
+			<Table
+				{...collectionProps}
+				variant="container"
+				trackBy="id"
+				selectionType="single"
+				ariaLabels={{
+					selectionGroupLabel: "User selection",
+					itemSelectionLabel: (_, member) => `Select ${member.user.email}`,
+				}}
+				items={items}
+				loading={isPending}
+				loadingText="Loading users"
+				columnDefinitions={columns}
+				header={
+					<Header
+						variant="h2"
+						counter={data ? `(${data.length})` : undefined}
+						description="The people who can sign in to this organization."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<ButtonDropdown
+									disabled={
+										!allowed ||
+										(!allowed.canChangeRole && !allowed.canEditPermissions)
+									}
+									items={[
+										{
+											id: "role",
+											text: "Change role",
+											disabled: !allowed?.canChangeRole,
+										},
+										{
+											id: "permissions",
+											text: "Edit permissions",
+											disabled: !allowed?.canEditPermissions,
+										},
+									]}
+									onItemClick={({ detail }) =>
+										setDialog(detail.id as "role" | "permissions")
+									}
+								>
+									Actions
+								</ButtonDropdown>
+								{selected && allowed?.canRemove ? (
+									<RemoveUserDialog
+										key={selected.id}
+										memberId={selected.id}
+										userId={selected.user.id}
+										email={selected.user.email}
+										isCloud={!!isCloud}
+										canSeeAllProjects={canManageRemoval}
+									>
+										<Button>{removeLabel}</Button>
+									</RemoveUserDialog>
 								) : (
-									<div className="flex flex-col gap-4  min-h-[25vh]">
-										<Table>
-											<TableHeader>
-												<TableRow>
-													<TableHead className="w-[100px]">Email</TableHead>
-													<TableHead className="text-center">Role</TableHead>
-													<TableHead className="text-center">Status</TableHead>
-													<TableHead className="text-center">2FA</TableHead>
-
-													<TableHead className="text-center">
-														Created At
-													</TableHead>
-													<TableHead className="text-right">Actions</TableHead>
-												</TableRow>
-											</TableHeader>
-											<TableBody>
-												{data?.map((member) => {
-													const currentUserRole = data?.find(
-														(m) => m.user.id === session?.user?.id,
-													)?.role;
-
-													// Owner never has "Edit Permissions" (they're absolute owner)
-													// Other users can edit permissions if target is not themselves and target is a member/custom role
-													const isStaticAdminOrOwner =
-														member.role === "owner" || member.role === "admin";
-													const canEditPermissions =
-														!isStaticAdminOrOwner &&
-														member.user.id !== session?.user?.id;
-
-													// Can change role based on hierarchy:
-													// - Owner: Can change anyone's role (except themselves and other owners)
-													// - Admin: Can only change member/custom roles (not other admins or owners)
-													// - Owner role is nontransferable
-													const canChangeRole =
-														member.role !== "owner" &&
-														member.user.id !== session?.user?.id &&
-														(currentUserRole === "owner" ||
-															(currentUserRole === "admin" &&
-																member.role !== "admin"));
-
-													const canDeleteMember =
-														permissions?.member.delete ?? false;
-
-													// Self-hosted: "Delete User" removes the user entirely
-													// Cloud: "Unlink User" removes from the organization only
-													const canRemove =
-														member.role !== "owner" &&
-														member.user.id !== session?.user?.id &&
-														(currentUserRole === "owner" ||
-															(currentUserRole === "admin" &&
-																member.role !== "admin") ||
-															(canDeleteMember && !isStaticAdminOrOwner));
-
-													const canDelete = canRemove && !isCloud;
-													const canUnlink = canRemove && !!isCloud;
-													// Only owners and admins see every project, so only they get the project list.
-													const canManageRemoval =
-														currentUserRole === "owner" ||
-														currentUserRole === "admin";
-
-													const hasAnyAction =
-														canEditPermissions ||
-														canChangeRole ||
-														canDelete ||
-														canUnlink;
-
-													return (
-														<TableRow key={member.id}>
-															<TableCell className="w-[100px]">
-																{member.user.email}
-																{member.user.id === session?.user?.id && (
-																	<span className="text-muted-foreground ml-1">
-																		(You)
-																	</span>
-																)}
-															</TableCell>
-															<TableCell className="text-center">
-																<RoleBadge role={member.role} />
-															</TableCell>
-															<TableCell className="text-center">
-																<Badge
-																	variant={
-																		member.user.banned
-																			? "destructive"
-																			: "outline"
-																	}
-																>
-																	{member.user.banned
-																		? "Deactivated"
-																		: "Active"}
-																</Badge>
-															</TableCell>
-															<TableCell className="text-center">
-																{member.user.twoFactorEnabled
-																	? "Enabled"
-																	: "Disabled"}
-															</TableCell>
-															<TableCell className="text-center">
-																<span className="text-sm text-muted-foreground">
-																	{format(new Date(member.createdAt), "PPpp")}
-																</span>
-															</TableCell>
-
-															<TableCell className="text-right flex justify-end">
-																{hasAnyAction ? (
-																	<DropdownMenu>
-																		<DropdownMenuTrigger asChild>
-																			<Button
-																				variant="ghost"
-																				className="h-8 w-8 p-0"
-																			>
-																				<span className="sr-only">
-																					Open menu
-																				</span>
-																				<MoreHorizontal className="h-4 w-4" />
-																			</Button>
-																		</DropdownMenuTrigger>
-																		<DropdownMenuContent align="end">
-																			<DropdownMenuLabel>
-																				Actions
-																			</DropdownMenuLabel>
-
-																			{canChangeRole && (
-																				<ChangeRole
-																					memberId={member.id}
-																					currentRole={member.role}
-																					userEmail={member.user.email}
-																				/>
-																			)}
-
-																			{canEditPermissions && (
-																				<AddUserPermissions
-																					userId={member.user.id}
-																					role={member.role}
-																				/>
-																			)}
-
-																			{canDelete && (
-																				<RemoveUserDialog
-																					memberId={member.id}
-																					userId={member.user.id}
-																					email={member.user.email}
-																					isCloud={false}
-																					canSeeAllProjects={canManageRemoval}
-																				>
-																					<DropdownMenuItem
-																						className="w-full cursor-pointer text-red-500 hover:text-red-600!"
-																						onSelect={(e) => e.preventDefault()}
-																					>
-																						Delete User
-																					</DropdownMenuItem>
-																				</RemoveUserDialog>
-																			)}
-
-																			{canUnlink && (
-																				<RemoveUserDialog
-																					memberId={member.id}
-																					userId={member.user.id}
-																					email={member.user.email}
-																					isCloud
-																					canSeeAllProjects={canManageRemoval}
-																				>
-																					<DropdownMenuItem
-																						className="w-full cursor-pointer text-red-500 hover:text-red-600!"
-																						onSelect={(e) => e.preventDefault()}
-																					>
-																						Unlink User
-																					</DropdownMenuItem>
-																				</RemoveUserDialog>
-																			)}
-																		</DropdownMenuContent>
-																	</DropdownMenu>
-																) : (
-																	<Button
-																		variant="ghost"
-																		className="h-8 w-8 p-0"
-																		disabled
-																	>
-																		<span className="sr-only">
-																			No actions available
-																		</span>
-																		<MoreHorizontal className="h-4 w-4 text-muted-foreground" />
-																	</Button>
-																)}
-															</TableCell>
-														</TableRow>
-													);
-												})}
-											</TableBody>
-										</Table>
-									</div>
+									<Button disabled>{removeLabel}</Button>
 								)}
-							</>
-						)}
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+							</SpaceBetween>
+						}
+					>
+						Users
+					</Header>
+				}
+				filter={
+					<TextFilter
+						filteringText={filteringText}
+						onChange={({ detail }) => setFilteringText(detail.filteringText)}
+						filteringPlaceholder="Find users by email"
+						filteringAriaLabel="Find users"
+					/>
+				}
+				pagination={<Pagination {...paginationProps} />}
+				empty={
+					<Box textAlign="center" color="inherit">
+						<SpaceBetween size="xxs">
+							<b>{data?.length ? "No matches" : "No users"}</b>
+							<Box variant="p" color="inherit">
+								{data?.length
+									? "No users match the filter."
+									: "Invite users to your organization."}
+							</Box>
+						</SpaceBetween>
+					</Box>
+				}
+			/>
+			{selected && allowed?.canChangeRole && (
+				<ChangeRole
+					key={`role-${selected.id}`}
+					memberId={selected.id}
+					currentRole={selected.role}
+					userEmail={selected.user.email}
+					open={dialog === "role"}
+					onOpenChange={(open) => !open && setDialog(null)}
+				/>
+			)}
+			{selected && allowed?.canEditPermissions && (
+				<AddUserPermissions
+					key={`permissions-${selected.id}`}
+					userId={selected.user.id}
+					role={selected.role}
+					open={dialog === "permissions"}
+					onOpenChange={(open) => !open && setDialog(null)}
+				/>
+			)}
+		</>
 	);
 };

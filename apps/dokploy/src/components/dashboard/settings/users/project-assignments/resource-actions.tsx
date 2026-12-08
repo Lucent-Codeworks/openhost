@@ -1,18 +1,14 @@
-import { Ban, Play, Trash2, UserRoundPen } from "lucide-react";
+import Box from "@cloudscape-design/components/box";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import FormField from "@cloudscape-design/components/form-field";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useState } from "react";
-import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { toPickerUser, UserPicker } from "~/components/shared/user-picker";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
+import { userName } from "~/components/shared/user-picker";
 import { pluralize } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import {
@@ -108,6 +104,18 @@ const resolveDeletion = (
 	};
 };
 
+/** Members as Select options: name (or email) with the email and role beside it. */
+export const memberOptions = (members: RouterOutputs["user"]["all"]) =>
+	members.map((member) => {
+		const name = userName(member.user);
+		return {
+			value: member.user.id,
+			label: name || member.user.email,
+			description: name ? member.user.email : undefined,
+			tags: [member.role],
+		};
+	});
+
 export const ResourceActions = ({
 	projects,
 	members,
@@ -116,7 +124,7 @@ export const ResourceActions = ({
 	excludeUserId,
 }: Props) => {
 	const [isBusy, setIsBusy] = useState(false);
-	const [isReassignOpen, setIsReassignOpen] = useState(false);
+	const [dialog, setDialog] = useState<"reassign" | "delete" | null>(null);
 	const [assignee, setAssignee] = useState("");
 	const reassign = api.project.reassign.useMutation();
 	const { startServices, stopServices, deleteResources, refresh } =
@@ -132,10 +140,17 @@ export const ResourceActions = ({
 			await action();
 			onDone();
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Action failed");
+			notify("error", {
+				header: error instanceof Error ? error.message : "Action failed",
+			});
 		} finally {
 			setIsBusy(false);
 		}
+	};
+
+	const closeReassign = () => {
+		setDialog(null);
+		setAssignee("");
 	};
 
 	const onReassign = () =>
@@ -146,99 +161,89 @@ export const ResourceActions = ({
 				environmentIds: selected.environments.map((env) => env.id),
 				services: selected.services.map(({ id, type }) => ({ id, type })),
 			});
-			toast.success(`Reassigned ${pluralize(count, "item")}`);
-			setIsReassignOpen(false);
-			setAssignee("");
+			notify("success", { header: `Reassigned ${pluralize(count, "item")}` });
+			closeReassign();
 			await refresh();
 		});
 
 	const deletion = resolveDeletion(projects, selected);
+	const noServices = selected.services.length === 0;
+	const userOptions = memberOptions(
+		members.filter(
+			(member) => !member.user.banned && member.user.id !== excludeUserId,
+		),
+	);
 
 	return (
-		<div className="flex flex-wrap items-center gap-2">
-			<span className="text-sm text-muted-foreground">
-				{count > 0 ? `${count} selected` : "Select items to act on them"}
-			</span>
-			<div className="ml-auto flex flex-wrap gap-2">
-				<Dialog open={isReassignOpen} onOpenChange={setIsReassignOpen}>
-					<DialogTrigger asChild>
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={count === 0 || isBusy}
-						>
-							<UserRoundPen className="size-4" />
-							Reassign
-						</Button>
-					</DialogTrigger>
-					<DialogContent className="sm:max-w-md">
-						<DialogHeader>
-							<DialogTitle>Reassign to a user</DialogTitle>
-							<DialogDescription>
-								The selected {pluralize(count, "item")} will be assigned to this
-								user, and members also get access to them. Inside a selected
-								project, anything assigned to someone else stays with them.
-							</DialogDescription>
-						</DialogHeader>
-						<UserPicker
-							users={members
-								.filter(
-									(member) =>
-										!member.user.banned && member.user.id !== excludeUserId,
-								)
-								.map(toPickerUser)}
-							value={assignee}
-							onChange={setAssignee}
+		<>
+			<ButtonDropdown
+				disabled={count === 0}
+				loading={isBusy}
+				items={[
+					{ id: "reassign", text: "Reassign" },
+					{ id: "start", text: "Start services", disabled: noServices },
+					{ id: "stop", text: "Stop services", disabled: noServices },
+					{ id: "delete", text: "Delete" },
+				]}
+				onItemClick={({ detail }) => {
+					if (detail.id === "start") {
+						void run(() => startServices(selected.services));
+					} else if (detail.id === "stop") {
+						void run(() => stopServices(selected.services));
+					} else {
+						setDialog(detail.id as "reassign" | "delete");
+					}
+				}}
+			>
+				Actions
+			</ButtonDropdown>
+			<Modal
+				visible={dialog === "reassign"}
+				onDismiss={closeReassign}
+				header="Reassign to a user"
+				footer={
+					<ModalFooter
+						onCancel={closeReassign}
+						primaryLabel="Reassign"
+						onPrimary={() => void onReassign()}
+						loading={reassign.isPending}
+						disabled={!assignee}
+					/>
+				}
+			>
+				<SpaceBetween size="l">
+					<Box variant="p">
+						The selected {pluralize(count, "item")} will be assigned to this
+						user, and members also get access to them. Inside a selected
+						project, anything assigned to someone else stays with them.
+					</Box>
+					<FormField label="User">
+						<Select
+							selectedOption={
+								userOptions.find((option) => option.value === assignee) ??
+								null
+							}
+							onChange={({ detail }) =>
+								setAssignee(detail.selectedOption.value ?? "")
+							}
+							options={userOptions}
 							placeholder="Select a user"
-							className="w-full"
+							filteringType="auto"
+							filteringPlaceholder="Search by name or email"
+							empty="No users"
 						/>
-						<DialogFooter>
-							<Button
-								isLoading={reassign.isPending}
-								disabled={!assignee}
-								onClick={onReassign}
-							>
-								Reassign
-							</Button>
-						</DialogFooter>
-					</DialogContent>
-				</Dialog>
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={selected.services.length === 0 || isBusy}
-					onClick={() => run(() => startServices(selected.services))}
-				>
-					<Play className="size-4" />
-					Start
-				</Button>
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={selected.services.length === 0 || isBusy}
-					onClick={() => run(() => stopServices(selected.services))}
-				>
-					<Ban className="size-4" />
-					Stop
-				</Button>
-				<DialogAction
-					title="Delete selected items"
-					description={`This deletes ${pluralize(deletion.services.length, "service")}, ${pluralize(deletion.environments.length, "environment")} and ${pluralize(deletion.projects.length, "project")}, including everything inside the selected projects and environments. This cannot be undone.`}
-					type="destructive"
-					disabled={isBusy}
-					onClick={() => run(() => deleteResources(deletion))}
-				>
-					<Button
-						variant="outline"
-						size="sm"
-						className="text-red-500 hover:text-red-600"
-						disabled={count === 0 || isBusy}
-					>
-						<Trash2 className="size-4" />
-						Delete
-					</Button>
-				</DialogAction>
-			</div>
-		</div>
+					</FormField>
+				</SpaceBetween>
+			</Modal>
+			<DialogAction
+				open={dialog === "delete"}
+				onOpenChange={(open) => setDialog(open ? "delete" : null)}
+				title="Delete selected items"
+				description={`This deletes ${pluralize(deletion.services.length, "service")}, ${pluralize(deletion.environments.length, "environment")} and ${pluralize(deletion.projects.length, "project")}, including everything inside the selected projects and environments. You can't undo this.`}
+				confirmLabel="Delete"
+				disabled={isBusy}
+				onClick={() => run(() => deleteResources(deletion))}
+			/>
+		</>
 	);
 };

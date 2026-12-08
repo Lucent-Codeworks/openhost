@@ -1,28 +1,17 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import {
-	AlertDialog,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "~/components/ui/alert-dialog";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { authClient } from "~/lib/auth-client";
 import { api } from "~/utils/api";
 
@@ -36,6 +25,7 @@ export const DeleteAccount = () => {
 	const [step, setStep] = useState<"request" | "confirm">("request");
 	const [password, setPassword] = useState("");
 	const [code, setCode] = useState("");
+	const [error, setError] = useState<string | null>(null);
 	const [expiresInMinutes, setExpiresInMinutes] = useState(10);
 	const { data } = api.user.get.useQuery();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
@@ -50,13 +40,17 @@ export const DeleteAccount = () => {
 		return null;
 	}
 
-	const reset = () => {
+	const close = () => {
+		if (isBusy) return;
+		setOpen(false);
 		setStep("request");
 		setPassword("");
 		setCode("");
+		setError(null);
 	};
 
 	const handleRequestCode = async () => {
+		setError(null);
 		try {
 			const result = await requestCode.mutateAsync(
 				hasPassword ? { password } : {},
@@ -64,37 +58,42 @@ export const DeleteAccount = () => {
 			setExpiresInMinutes(result.expiresInMinutes);
 			setCode("");
 			setStep("confirm");
-			toast.success(`We sent a confirmation code to ${email}`);
+			notify("success", { header: `Sent a confirmation code to ${email}` });
 		} catch (error) {
-			toast.error(errorMessage(error, "Error sending the confirmation code"));
+			setError(errorMessage(error, "Error sending the confirmation code"));
 		}
 	};
 
 	const handleDelete = async () => {
+		setError(null);
 		try {
 			await deleteAccount.mutateAsync({ code });
-			toast.success("Your account has been deleted");
+			notify("success", {
+				header: "Deleted your account",
+				keepOnNavigate: true,
+			});
 			await authClient.signOut().catch(() => undefined);
 			queryClient.clear();
 			navigate({ to: "/" });
 		} catch (error) {
-			toast.error(errorMessage(error, "Error deleting account"));
+			setError(errorMessage(error, "Error deleting account"));
 		}
 	};
 
 	return (
-		<Card className="bg-transparent border-destructive/40">
-			<CardHeader>
-				<CardTitle className="text-xl flex items-center gap-2 text-destructive">
-					<Trash2 className="size-5" />
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description="Permanently remove your account and all the data associated with it."
+					actions={<Button onClick={() => setOpen(true)}>Delete account</Button>}
+				>
 					Delete account
-				</CardTitle>
-				<CardDescription>
-					Permanently remove your account and all the data associated with it.
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				<ul className="text-sm text-muted-foreground list-disc pl-5 space-y-1">
+				</Header>
+			}
+		>
+			<Box variant="div" color="text-body-secondary">
+				<ul className="list-disc space-y-1 pl-5">
 					<li>
 						Active subscriptions are cancelled immediately. Invoices already
 						issued are kept for accounting.
@@ -104,114 +103,106 @@ export const DeleteAccount = () => {
 						services, environments, domains and server connections.
 					</li>
 					<li>
-						In organizations you belong to but do not own, only your membership,
+						In organizations you belong to but don't own, only your membership,
 						API keys and the Git providers you connected are removed.
 						Applications using those providers keep running but must be
 						reconnected to redeploy.
 					</li>
-					<li>Containers already running on your servers are not touched.</li>
+					<li>Containers already running on your servers aren't touched.</li>
 					<li>
-						We will email a confirmation code to{" "}
-						<span className="font-medium text-foreground">{email}</span> before
-						anything is deleted.
+						We email a confirmation code to{" "}
+<b>{email}</b>{" "}
+						before anything is deleted.
 					</li>
-					<li>This action cannot be undone.</li>
+					<li>You can't undo this.</li>
 				</ul>
-				<div>
-					<AlertDialog
-						open={open}
-						onOpenChange={(next) => {
-							setOpen(next);
-							if (!next) reset();
-						}}
-					>
-						<AlertDialogTrigger asChild>
-							<Button variant="destructive">Delete account</Button>
-						</AlertDialogTrigger>
-						<AlertDialogContent>
-							<AlertDialogHeader>
-								<AlertDialogTitle>Delete your account?</AlertDialogTitle>
-								<AlertDialogDescription>
-									{step === "request"
-										? `This will permanently delete your account and every organization you own. We will send a confirmation code to ${email}.`
-										: `Enter the ${expiresInMinutes}-minute code we sent to ${email} to confirm the deletion.`}
-								</AlertDialogDescription>
-							</AlertDialogHeader>
-							<div className="flex flex-col gap-2">
-								{step === "request" && hasPassword && (
-									<>
-										<Label htmlFor="delete-account-password">Password</Label>
-										<Input
-											id="delete-account-password"
-											type="password"
-											autoComplete="current-password"
-											placeholder="Enter your password"
-											value={password}
-											onChange={(e) => setPassword(e.target.value)}
-										/>
-									</>
-								)}
-								{step === "confirm" && (
-									<>
-										<Label htmlFor="delete-account-code">
-											Confirmation code
-										</Label>
-										<Input
-											id="delete-account-code"
-											inputMode="numeric"
-											autoComplete="one-time-code"
-											maxLength={6}
-											placeholder="123456"
-											value={code}
-											onChange={(e) =>
-												setCode(e.target.value.replace(/\D/g, ""))
-											}
-										/>
-										<Button
-											type="button"
-											variant="link"
-											size="sm"
-											className="self-start px-0"
-											disabled={isBusy}
-											onClick={handleRequestCode}
-										>
-											Resend code
-										</Button>
-									</>
-								)}
-							</div>
-							<AlertDialogFooter>
-								<AlertDialogCancel disabled={isBusy}>Cancel</AlertDialogCancel>
-								{step === "request" ? (
+			</Box>
+			<Modal
+				visible={open}
+				onDismiss={close}
+				header="Delete your account?"
+				footer={
+					step === "request" ? (
+						<ModalFooter
+							onCancel={close}
+							primaryLabel="Send confirmation code"
+							onPrimary={() => void handleRequestCode()}
+							loading={requestCode.isPending}
+							disabled={
+								deleteAccount.isPending ||
+								(hasPassword && password.length === 0)
+							}
+						/>
+					) : (
+						<ModalFooter
+							onCancel={close}
+							primaryLabel="Delete account"
+							onPrimary={() => void handleDelete()}
+							loading={deleteAccount.isPending}
+							disabled={requestCode.isPending || code.length !== 6}
+						/>
+					)
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						if (step === "request") void handleRequestCode();
+						else if (code.length === 6) void handleDelete();
+					}}
+				>
+					<SpaceBetween size="l">
+						<Box variant="p">
+							{step === "request"
+								? `This permanently deletes your account and every organization you own. We'll send a confirmation code to ${email}.`
+								: `Enter the ${expiresInMinutes}-minute code we sent to ${email} to confirm the deletion.`}
+						</Box>
+						{error && (
+							<Alert type="error" header="Couldn't delete your account">
+								{error}
+							</Alert>
+						)}
+						{step === "request" && hasPassword && (
+							<FormField label="Password">
+								<Input
+									type="password"
+									autoComplete="current-password"
+									placeholder="Enter your password"
+									value={password}
+									onChange={({ detail }) => setPassword(detail.value)}
+									autoFocus
+								/>
+							</FormField>
+						)}
+						{step === "confirm" && (
+							<FormField
+								label="Confirmation code"
+								secondaryControl={
 									<Button
-										type="button"
-										variant="destructive"
-										disabled={isBusy || (hasPassword && password.length === 0)}
-										onClick={handleRequestCode}
+										variant="link"
+										formAction="none"
+										disabled={isBusy}
+										onClick={() => void handleRequestCode()}
 									>
-										{requestCode.isPending && (
-											<Loader2 className="size-4 animate-spin" />
-										)}
-										Send confirmation code
+										Resend code
 									</Button>
-								) : (
-									<Button
-										type="button"
-										variant="destructive"
-										disabled={isBusy || code.length !== 6}
-										onClick={handleDelete}
-									>
-										{deleteAccount.isPending && (
-											<Loader2 className="size-4 animate-spin" />
-										)}
-										Delete account
-									</Button>
-								)}
-							</AlertDialogFooter>
-						</AlertDialogContent>
-					</AlertDialog>
-				</div>
-			</CardContent>
-		</Card>
+								}
+							>
+								<Input
+									inputMode="numeric"
+									autoComplete="one-time-code"
+									placeholder="123456"
+									value={code}
+									onChange={({ detail }) =>
+										setCode(detail.value.replace(/\D/g, "").slice(0, 6))
+									}
+									autoFocus
+								/>
+							</FormField>
+						)}
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</Container>
 	);
 };
