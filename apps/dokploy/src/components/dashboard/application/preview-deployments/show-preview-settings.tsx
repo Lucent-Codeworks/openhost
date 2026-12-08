@@ -75,9 +75,11 @@ type Schema = z.infer<typeof schema>;
 
 interface Props {
 	applicationId: string;
+	/** Replaces the default button, e.g. with a console action. */
+	children?: React.ReactNode;
 }
 
-export const ShowPreviewSettings = ({ applicationId }: Props) => {
+export const ShowPreviewSettings = ({ applicationId, children }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const [isEnabled, setIsEnabled] = useState(false);
 	const { mutateAsync: updateApplication, isPending } =
@@ -158,10 +160,12 @@ export const ShowPreviewSettings = ({ applicationId }: Props) => {
 		<div>
 			<Dialog open={isOpen} onOpenChange={setIsOpen}>
 				<DialogTrigger asChild>
-					<Button variant="outline">
-						<Settings2 className="size-4" />
-						Configure
-					</Button>
+					{children ?? (
+						<Button variant="outline">
+							<Settings2 className="size-4" />
+							Configure
+						</Button>
+					)}
 				</DialogTrigger>
 				<DialogContent className="sm:max-w-5xl w-full">
 					<DialogHeader>

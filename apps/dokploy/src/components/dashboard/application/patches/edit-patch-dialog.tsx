@@ -20,6 +20,8 @@ interface Props {
 	entityId: string;
 	type: "application" | "compose";
 	onSuccess?: () => void;
+	/** Replaces the default icon button, e.g. with a menu item. */
+	children?: React.ReactNode;
 }
 
 export const EditPatchDialog = ({
@@ -27,6 +29,7 @@ export const EditPatchDialog = ({
 	entityId,
 	type,
 	onSuccess,
+	children,
 }: Props) => {
 	const { data: patch, isPending: isPatchLoading } = api.patch.one.useQuery(
 		{ patchId },
@@ -59,9 +62,11 @@ export const EditPatchDialog = ({
 	return (
 		<Dialog>
 			<DialogTrigger asChild>
-				<Button variant="ghost" size="icon" title="Edit patch">
-					<Pencil className="h-4 w-4" />
-				</Button>
+				{children ?? (
+					<Button variant="ghost" size="icon" title="Edit patch">
+						<Pencil className="h-4 w-4" />
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-4xl max-h-[85vh] flex flex-col p-0">
 				<DialogHeader className="px-6 pt-6 pb-4">
