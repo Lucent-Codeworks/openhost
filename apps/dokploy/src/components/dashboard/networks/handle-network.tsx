@@ -1,39 +1,19 @@
-"use client";
-
+import AttributeEditor from "@cloudscape-design/components/attribute-editor";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Network, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { type ReactNode, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput, RhfSelect, RhfToggle } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 // Only bridge and overlay can be created: "host"/"none" are Docker
@@ -85,6 +65,7 @@ const networkFormSchema = z
 	});
 
 type NetworkFormValues = z.infer<typeof networkFormSchema>;
+type IpamEntry = NetworkFormValues["ipamConfig"][number];
 
 const defaultValues: NetworkFormValues = {
 	name: "",
@@ -98,42 +79,17 @@ const defaultValues: NetworkFormValues = {
 	ipamConfig: [],
 };
 
-const toggleOptions = [
-	{
-		name: "internal",
-		label: "Internal",
-		description: "Containers on this network cannot reach external networks.",
-	},
-	{
-		name: "attachable",
-		label: "Attachable",
-		description:
-			"Allow standalone containers to attach (overlay networks only).",
-	},
-	{
-		name: "enableIPv4",
-		label: "Enable IPv4",
-		description: "Enable IPv4 addressing on the network.",
-	},
-	{
-		name: "enableIPv6",
-		label: "Enable IPv6",
-		description: "Enable IPv6 addressing on the network.",
-	},
-] as const;
-
 interface HandleNetworkProps {
-	/** Target server; undefined creates on the local Dokploy server */
+	/** Target server; undefined creates on the local server. */
 	serverId?: string;
-	children?: React.ReactNode;
+	children?: ReactNode;
 }
 
-// Docker networks are immutable, so this dialog only creates them;
-// changing a network means deleting and recreating it.
+// Docker networks are immutable, so this only creates them; changing a
+// network means deleting and recreating it.
 export const HandleNetwork = ({ serverId, children }: HandleNetworkProps) => {
-	const [isOpen, setIsOpen] = useState(false);
+	const [visible, setVisible] = useState(false);
 	const utils = api.useUtils();
-
 	const { mutateAsync, isPending } = api.network.create.useMutation();
 
 	const form = useForm<NetworkFormValues>({
@@ -141,12 +97,12 @@ export const HandleNetwork = ({ serverId, children }: HandleNetworkProps) => {
 		defaultValues,
 	});
 
-	const ipamConfigFieldArray = useFieldArray({
-		control: form.control,
-		name: "ipamConfig",
-	});
+	const close = () => {
+		setVisible(false);
+		form.reset(defaultValues);
+	};
 
-	const onSubmit = async (data: NetworkFormValues) => {
+	const onSubmit = form.handleSubmit(async (data) => {
 		try {
 			await mutateAsync({
 				name: data.name,
@@ -162,243 +118,198 @@ export const HandleNetwork = ({ serverId, children }: HandleNetworkProps) => {
 					config: data.ipamConfig,
 				},
 			});
-
-			toast.success("Network created");
+			notify("success", { header: `Network ${data.name} created` });
 			await utils.network.all.invalidate();
-			setIsOpen(false);
-			form.reset(defaultValues);
+			close();
 		} catch (error) {
-			toast.error("Error creating network", {
-				description: error instanceof Error ? error.message : "Unknown error",
+			notify("error", {
+				header: "Couldn't create the network",
+				content: error instanceof Error ? error.message : "Unknown error",
 			});
 		}
-	};
-
-	const trigger = children ?? (
-		<Button>
-			<Plus className=" size-4" />
-			Add network
-		</Button>
-	);
+	});
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>{trigger}</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						<Network className="size-5 text-muted-foreground" />
+		<>
+			<Trigger onOpen={() => setVisible(true)}>
+				{children ?? <Button variant="primary">Add network</Button>}
+			</Trigger>
+			<Modal
+				visible={visible}
+				onDismiss={close}
+				size="large"
+				header={
+					<Header description="Networks can't be changed later: to change one, delete it and create it again.">
 						Add network
-					</DialogTitle>
-					<DialogDescription>
-						Create a new Docker network for your organization. Networks are
-						immutable: to change one, delete it and create it again.
-					</DialogDescription>
-				</DialogHeader>
-				<Form {...form}>
-					<form
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="flex w-full flex-col gap-6"
-					>
-						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-							<FormField
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={close}
+						primaryLabel="Create network"
+						onPrimary={onSubmit}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						onSubmit();
+					}}
+				>
+					<SpaceBetween size="l">
+						<ColumnLayout columns={3}>
+							<RhfInput
 								control={form.control}
 								name="name"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Name</FormLabel>
-										<FormControl>
-											<Input placeholder="my-network" {...field} />
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Name"
+								placeholder="my-network"
 							/>
-							<FormField
+							<RhfSelect
 								control={form.control}
 								name="driver"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Driver</FormLabel>
-										<Select onValueChange={field.onChange} value={field.value}>
-											<FormControl>
-												<SelectTrigger>
-													<SelectValue placeholder="Select driver" />
-												</SelectTrigger>
-											</FormControl>
-											<SelectContent>
-												{networkDriverEnum.map((d) => (
-													<SelectItem key={d} value={d}>
-														{d}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										<FormDescription className="text-muted-foreground">
-											bridge for single-server containers; overlay for Swarm
-											services.
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Driver"
+								description="bridge for one server, overlay for Swarm services."
+								options={networkDriverEnum.map((d) => ({ value: d, label: d }))}
 							/>
-							<FormField
+							<RhfInput
 								control={form.control}
 								name="mtu"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>MTU (optional)</FormLabel>
-										<FormControl>
-											<Input
-												placeholder="1500"
-												inputMode="numeric"
-												{...field}
-											/>
-										</FormControl>
-										<FormDescription className="text-muted-foreground">
-											Maximum transmission unit. Leave empty to use Docker's
-											default.
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="MTU"
+								description="Leave empty for Docker's default."
+								placeholder="1500"
+								optional
 							/>
-						</div>
-						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-							{toggleOptions.map((option) => (
-								<FormField
-									key={option.name}
-									control={form.control}
-									name={option.name}
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-start justify-between gap-3 space-y-0 rounded-lg border p-4">
-											<div className="space-y-1 pr-1">
-												<FormLabel>{option.label}</FormLabel>
-												<FormDescription className="text-muted-foreground">
-													{option.description}
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-							))}
-						</div>
-						<div className="space-y-4 rounded-lg border p-4">
-							<div className="space-y-1">
-								<FormLabel>IPAM</FormLabel>
-								<p className="text-sm text-muted-foreground">
-									IP address management settings for this network.
-								</p>
-							</div>
-							<FormField
+						</ColumnLayout>
+						<ColumnLayout columns={2}>
+							<RhfToggle
 								control={form.control}
-								name="ipamDriver"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel className="text-muted-foreground">
-											Driver (optional)
-										</FormLabel>
-										<FormControl>
-											<Input {...field} placeholder="default" />
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
+								name="internal"
+								label="Internal"
+								description="Containers on this network can't reach external networks."
 							/>
-							<div className="space-y-2">
-								<FormLabel className="text-muted-foreground">
-									Config (subnet / gateway / IP range)
-								</FormLabel>
-								{ipamConfigFieldArray.fields.map((field, index) => (
-									<div key={field.id} className="flex flex-wrap gap-2">
-										<FormField
-											control={form.control}
-											name={`ipamConfig.${index}.subnet`}
-											render={({ field: f }) => (
-												<FormItem className="min-w-[140px] flex-1">
-													<FormControl>
-														<Input
-															{...f}
-															placeholder="Subnet (e.g. 172.20.0.0/16)"
-														/>
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-										<FormField
-											control={form.control}
-											name={`ipamConfig.${index}.ipRange`}
-											render={({ field: f }) => (
-												<FormItem className="min-w-[120px] flex-1">
-													<FormControl>
-														<Input {...f} placeholder="IP range" />
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-										<FormField
-											control={form.control}
-											name={`ipamConfig.${index}.gateway`}
-											render={({ field: f }) => (
-												<FormItem className="min-w-[120px] flex-1">
-													<FormControl>
-														<Input {...f} placeholder="Gateway" />
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-										<Button
-											type="button"
-											variant="outline"
-											size="icon"
-											aria-label="Remove IPAM config"
-											onClick={() => ipamConfigFieldArray.remove(index)}
-										>
-											<Trash2 className="size-4" />
-										</Button>
-									</div>
-								))}
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									onClick={() =>
-										ipamConfigFieldArray.append({
-											subnet: "",
-											ipRange: "",
-											gateway: "",
-										})
-									}
+							<RhfToggle
+								control={form.control}
+								name="attachable"
+								label="Attachable"
+								description="Lets standalone containers attach. Overlay networks only."
+							/>
+							<RhfToggle
+								control={form.control}
+								name="enableIPv4"
+								label="IPv4"
+								description="Enable IPv4 addressing."
+							/>
+							<RhfToggle
+								control={form.control}
+								name="enableIPv6"
+								label="IPv6"
+								description="Enable IPv6 addressing."
+							/>
+						</ColumnLayout>
+						<Container
+							header={
+								<Header
+									variant="h3"
+									description="IP address management for this network."
 								>
-									<Plus className="size-4" />
-									Add IPAM config
-								</Button>
-							</div>
-						</div>
-						<DialogFooter>
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => setIsOpen(false)}
-							>
-								Cancel
-							</Button>
-							<Button type="submit" isLoading={isPending}>
-								Create network
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+									IPAM
+								</Header>
+							}
+						>
+							<SpaceBetween size="m">
+								<RhfInput
+									control={form.control}
+									name="ipamDriver"
+									label="Driver"
+									placeholder="default"
+									optional
+								/>
+								<Controller
+									control={form.control}
+									name="ipamConfig"
+									render={({ field, fieldState }) => {
+										const update = (
+											index: number,
+											key: keyof IpamEntry,
+											value: string,
+										) =>
+											field.onChange(
+												field.value.map((entry, i) =>
+													i === index ? { ...entry, [key]: value } : entry,
+												),
+											);
+										const errors = (
+											fieldState.error as unknown as
+												| { subnet?: { message?: string } }[]
+												| undefined
+										)?.map?.((e) => e?.subnet?.message);
+										return (
+											<AttributeEditor
+												items={field.value}
+												addButtonText="Add IPAM config"
+												removeButtonText="Remove"
+												empty="No IPAM config. Docker picks a subnet."
+												onAddButtonClick={() =>
+													field.onChange([
+														...field.value,
+														{ subnet: "", ipRange: "", gateway: "" },
+													])
+												}
+												onRemoveButtonClick={({ detail }) =>
+													field.onChange(
+														field.value.filter(
+															(_, i) => i !== detail.itemIndex,
+														),
+													)
+												}
+												definition={[
+													{
+														label: "Subnet",
+														errorText: (_, index) => errors?.[index],
+														control: (item, index) => (
+															<Input
+																value={item.subnet ?? ""}
+																placeholder="172.20.0.0/16"
+																onChange={({ detail }) =>
+																	update(index, "subnet", detail.value)
+																}
+															/>
+														),
+													},
+													{
+														label: "IP range",
+														control: (item, index) => (
+															<Input
+																value={item.ipRange ?? ""}
+																onChange={({ detail }) =>
+																	update(index, "ipRange", detail.value)
+																}
+															/>
+														),
+													},
+													{
+														label: "Gateway",
+														control: (item, index) => (
+															<Input
+																value={item.gateway ?? ""}
+																onChange={({ detail }) =>
+																	update(index, "gateway", detail.value)
+																}
+															/>
+														),
+													},
+												]}
+											/>
+										);
+									}}
+								/>
+							</SpaceBetween>
+						</Container>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };
