@@ -6,7 +6,6 @@ import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { Container, ContainerHeader } from "../container";
-import { KeyValueGrid } from "../key-value-grid";
 import { SearchSelect } from "../search-select";
 import { StatusIndicator, type StatusType } from "../status-indicator";
 
@@ -111,7 +110,6 @@ export const LogsPanel = ({
 	}, [choices]);
 
 	const selected = choices?.find((c) => c.containerId === containerId);
-	const sourceInfo = SOURCES.find((s) => s.id === source)!;
 
 	return (
 		<Container
@@ -160,63 +158,52 @@ export const LogsPanel = ({
 			}
 		>
 			<div className="flex flex-col gap-4">
-				<div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_1fr] lg:items-start">
-					<div className="flex flex-col gap-1.5">
-						<label htmlFor="logs-container" className="text-sm font-semibold">
-							{source === "native" ? "Container" : "Task"}
-						</label>
-						<SearchSelect
-							id="logs-container"
-							value={containerId ?? ""}
-							onChange={setContainerId}
-							loading={query.isPending}
-							options={(choices ?? []).map((c) => ({
-								value: c.containerId,
-								label: c.name,
-								hint: [c.state, c.node, shortId(c.containerId)]
-									.filter(Boolean)
-									.join(" · "),
-							}))}
-							placeholder={
-								source === "native" ? "Choose a container" : "Choose a task"
-							}
-							searchPlaceholder="Find by name"
-							emptyText={
-								source === "native"
-									? "No containers. Deploy the application to start one."
-									: "No tasks. The service may not be running in swarm."
-							}
-						/>
-						<p className="text-xs text-muted-foreground">
-							{sourceInfo.description}
-						</p>
-					</div>
+				<div className="flex max-w-xl flex-col gap-1.5">
+					<label htmlFor="logs-container" className="text-sm font-semibold">
+						{source === "native" ? "Container" : "Task"}
+					</label>
+					<SearchSelect
+						id="logs-container"
+						value={containerId ?? ""}
+						onChange={setContainerId}
+						loading={query.isPending}
+						options={(choices ?? []).map((c) => ({
+							value: c.containerId,
+							label: c.name,
+							hint: [c.state, c.node, shortId(c.containerId)]
+								.filter(Boolean)
+								.join(" · "),
+						}))}
+						placeholder={
+							source === "native" ? "Choose a container" : "Choose a task"
+						}
+						searchPlaceholder="Find by name"
+						emptyText={
+							source === "native"
+								? "No containers. Deploy the application to start one."
+								: "No tasks. The service may not be running in swarm."
+						}
+					/>
 					{selected && (
-						<KeyValueGrid
-							columns={3}
-							items={[
-								{
-									label: "State",
-									value: (
-										<StatusIndicator type={stateStatus(selected.state)}>
-											{selected.state}
-										</StatusIndicator>
-									),
-									hint: selected.detail,
-								},
-								{
-									label: source === "native" ? "Container ID" : "Task ID",
-									value: (
-										<code className="font-mono text-xs">
-											{shortId(selected.containerId)}
-										</code>
-									),
-								},
-								...(selected.node
-									? [{ label: "Node", value: selected.node }]
-									: []),
-							]}
-						/>
+						<div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+							<StatusIndicator type={stateStatus(selected.state)}>
+								{selected.state}
+							</StatusIndicator>
+							{selected.detail && (
+								<>
+									<span aria-hidden>·</span>
+									<span>{selected.detail}</span>
+								</>
+							)}
+							<span aria-hidden>·</span>
+							<code className="font-mono">{shortId(selected.containerId)}</code>
+							{selected.node && (
+								<>
+									<span aria-hidden>·</span>
+									<span>{selected.node}</span>
+								</>
+							)}
+						</div>
 					)}
 				</div>
 

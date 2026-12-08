@@ -2,15 +2,13 @@ import { Command as CommandPrimitive } from "cmdk";
 import debounce from "lodash/debounce";
 import { CheckIcon, Hash } from "lucide-react";
 import React, { useCallback, useRef } from "react";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
 import {
 	Popover,
 	PopoverContent,
 	PopoverTrigger,
 } from "~/components/ui/popover";
-import { Separator } from "~/components/ui/separator";
 import { cn } from "~/lib/utils";
+import { FilterTrigger } from "./filter-trigger";
 
 const lineCountOptions = [
 	{ label: "100 lines", value: 100 },
@@ -97,19 +95,7 @@ export function LineCountFilter({
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger asChild>
-				<Button
-					variant="outline"
-					size="sm"
-					className="h-9 bg-input text-sm placeholder-gray-400 w-full sm:w-auto"
-				>
-					{title}
-					<Separator orientation="vertical" className="mx-2 h-4" />
-					<div className="space-x-1 flex">
-						<Badge variant="blank" className="rounded-sm px-1 font-normal">
-							{displayValue}
-						</Badge>
-					</div>
-				</Button>
+				<FilterTrigger title={title} value={displayValue} />
 			</PopoverTrigger>
 			<PopoverContent className="w-[200px] p-0" align="start">
 				<CommandPrimitive className="overflow-hidden rounded-md border border-none bg-popover text-popover-foreground">

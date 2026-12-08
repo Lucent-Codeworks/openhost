@@ -26,6 +26,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { useSurface } from "~/lib/surface";
 import { api } from "~/utils/api";
 import type { LogLine } from "./utils";
 
@@ -37,6 +38,7 @@ interface Props {
 const MAX_LOG_LINES = 200;
 
 export function AnalyzeLogs({ logs, context }: Props) {
+	const isConsole = useSurface() === "console";
 	const [open, setOpen] = useState(false);
 	const [aiId, setAiId] = useState<string>("");
 	const [copied, setCopied] = useState(false);
@@ -89,7 +91,7 @@ export function AnalyzeLogs({ logs, context }: Props) {
 				<Button
 					variant="outline"
 					size="sm"
-					className="h-9"
+					className={isConsole ? "h-8 px-2.5" : "h-9"}
 					disabled={logs.length === 0}
 					title="Analyze logs with AI"
 				>

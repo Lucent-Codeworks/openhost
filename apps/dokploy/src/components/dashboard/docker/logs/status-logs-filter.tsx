@@ -1,7 +1,6 @@
 import { CheckIcon } from "lucide-react";
 import type React from "react";
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
 import {
 	Command,
 	CommandGroup,
@@ -13,8 +12,8 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "~/components/ui/popover";
-import { Separator } from "~/components/ui/separator";
 import { cn } from "~/lib/utils";
+import { FilterTrigger } from "./filter-trigger";
 
 interface StatusLogsFilterProps {
 	value?: string[];
@@ -35,6 +34,11 @@ export function StatusLogsFilter({
 }: StatusLogsFilterProps) {
 	const selectedValues = new Set(value as string[]);
 	const allSelected = selectedValues.size === 0;
+
+	const firstSelected = options.find((opt) => selectedValues.has(opt.value));
+	const consoleValue = allSelected
+		? "All"
+		: `${firstSelected?.label ?? ""}${selectedValues.size > 1 ? ` +${selectedValues.size - 1}` : ""}`;
 
 	const getSelectedBadges = () => {
 		if (allSelected) {
@@ -82,15 +86,11 @@ export function StatusLogsFilter({
 	return (
 		<Popover>
 			<PopoverTrigger asChild>
-				<Button
-					variant="outline"
-					size="sm"
-					className="h-9 bg-input text-sm placeholder-gray-400 w-full sm:w-auto"
-				>
-					{title}
-					<Separator orientation="vertical" className="mx-2 h-4" />
-					<div className="space-x-1 flex">{getSelectedBadges()}</div>
-				</Button>
+				<FilterTrigger
+					title={title ?? "Status"}
+					value={consoleValue}
+					badges={getSelectedBadges()}
+				/>
 			</PopoverTrigger>
 			<PopoverContent className="w-[200px] p-0" align="start">
 				<Command>

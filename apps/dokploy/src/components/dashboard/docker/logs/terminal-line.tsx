@@ -28,6 +28,20 @@ const CONSOLE_LEVEL: Record<LogType, string> = {
 	info: "text-info",
 };
 
+const CONSOLE_ROW: Record<LogType, string> = {
+	error: "border-l-destructive bg-destructive/10",
+	warning: "border-l-warning bg-warning/10",
+	debug: "border-l-transparent",
+	success: "border-l-transparent",
+	info: "border-l-transparent",
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+// Fixed width and 24-hour so the column never wraps and rows line up.
+const consoleTime = (date: Date) =>
+	`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+
 export function TerminalLine({ log, noTimestamp, searchTerm }: LogLineProps) {
 	const { timestamp, message, rawTimestamp } = log;
 	const { type, variant, color } = getLogType(message);
@@ -98,6 +112,37 @@ export function TerminalLine({ log, noTimestamp, searchTerm }: LogLineProps) {
 		);
 	};
 
+	if (isConsole) {
+		return (
+			<div
+				className={cn(
+					"flex items-baseline gap-3 border-l-2 px-3 font-mono text-xs leading-5 hover:bg-muted/60",
+					CONSOLE_ROW[type],
+				)}
+			>
+				{!noTimestamp && (
+					<span
+						className="shrink-0 select-none whitespace-nowrap tabular-nums text-muted-foreground"
+						title={rawTimestamp ?? undefined}
+					>
+						{timestamp ? consoleTime(timestamp) : "—"}
+					</span>
+				)}
+				<span
+					className={cn(
+						"w-14 shrink-0 select-none text-[10px] font-semibold uppercase",
+						CONSOLE_LEVEL[type],
+					)}
+				>
+					{type}
+				</span>
+				<span className="min-w-0 whitespace-pre-wrap break-words text-foreground">
+					{highlightMessage(message, searchTerm || "")}
+				</span>
+			</div>
+		);
+	}
+
 	return (
 		<div
 			className={cn(
@@ -122,23 +167,12 @@ export function TerminalLine({ log, noTimestamp, searchTerm }: LogLineProps) {
 					</span>
 				)}
 
-				{isConsole ? (
-					<span
-						className={cn(
-							"w-14 shrink-0 text-[10px] font-semibold uppercase leading-4",
-							CONSOLE_LEVEL[type],
-						)}
-					>
-						{type}
-					</span>
-				) : (
-					<Badge
-						variant={variant}
-						className="w-14 justify-center text-[10px] px-1 py-0"
-					>
-						{type}
-					</Badge>
-				)}
+				<Badge
+					variant={variant}
+					className="w-14 justify-center text-[10px] px-1 py-0"
+				>
+					{type}
+				</Badge>
 			</div>
 			<span className="dark:text-gray-200 font-mono text-foreground whitespace-pre-wrap break-all">
 				{highlightMessage(message, searchTerm || "")}

@@ -6,11 +6,14 @@ import {
 	Loader2,
 	Pause,
 	Play,
+	Search,
 } from "lucide-react";
 import React, { useEffect, useRef } from "react";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { useSurface } from "~/lib/surface";
+import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { AnalyzeLogs } from "./analyze-logs";
 import { LineCountFilter } from "./line-count-filter";
@@ -60,6 +63,7 @@ export const DockerLogsId: React.FC<Props> = ({
 	runType,
 	serviceId,
 }) => {
+	const isConsole = useSurface() === "console";
 	const hasContainer =
 		!!containerId && containerId !== PLACEHOLDER_CONTAINER_ID;
 
@@ -297,85 +301,146 @@ export const DockerLogsId: React.FC<Props> = ({
 		setFilteredLogs(filtered);
 	}, [rawLogs, search, lines, since, typeFilter]);
 
+	const filters = (
+		<>
+			<LineCountFilter value={lines} onValueChange={handleLines} />
+			<SinceLogsFilter
+				value={since}
+				onValueChange={handleSince}
+				showTimestamp={showTimestamp}
+				onTimestampChange={setShowTimestamp}
+			/>
+			<StatusLogsFilter
+				value={typeFilter}
+				setValue={setTypeFilter}
+				title="Log type"
+				options={priorities}
+			/>
+		</>
+	);
+
+	const consoleToolbar = (
+		<div className="flex flex-wrap items-center gap-2">
+			<div className="relative min-w-48 flex-1">
+				<Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+				<Input
+					type="search"
+					placeholder="Search logs"
+					aria-label="Search logs"
+					value={search}
+					onChange={handleSearch}
+					className="h-8 pl-8 text-sm"
+				/>
+			</div>
+			{filters}
+			<div className="flex items-center gap-1">
+				<Button
+					variant="outline"
+					size="icon-sm"
+					className="size-8"
+					onClick={handlePauseResume}
+					title={isPaused ? "Resume logs" : "Pause logs"}
+					aria-label={isPaused ? "Resume logs" : "Pause logs"}
+				>
+					{isPaused ? <Play /> : <Pause />}
+				</Button>
+				<Button
+					variant="outline"
+					size="icon-sm"
+					className="size-8"
+					onClick={handleCopy}
+					disabled={filteredLogs.length === 0}
+					title="Copy logs to clipboard"
+					aria-label="Copy logs to clipboard"
+				>
+					{copied ? <Check /> : <Copy />}
+				</Button>
+				<Button
+					variant="outline"
+					size="icon-sm"
+					className="size-8"
+					onClick={handleDownload}
+					disabled={filteredLogs.length === 0 || !data?.Name}
+					title="Download logs as text file"
+					aria-label="Download logs as text file"
+				>
+					<DownloadIcon />
+				</Button>
+				<AnalyzeLogs logs={filteredLogs} context="runtime" />
+			</div>
+		</div>
+	);
+
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="rounded-lg">
-				<div className="space-y-4">
-					<div className="flex flex-wrap justify-between items-start sm:items-center gap-4">
-						<div className="flex flex-wrap gap-4">
-							<LineCountFilter value={lines} onValueChange={handleLines} />
+				<div className={isConsole ? "space-y-3" : "space-y-4"}>
+					{isConsole ? (
+						consoleToolbar
+					) : (
+						<div className="flex flex-wrap justify-between items-start sm:items-center gap-4">
+							<div className="flex flex-wrap gap-4">
+								{filters}
 
-							<SinceLogsFilter
-								value={since}
-								onValueChange={handleSince}
-								showTimestamp={showTimestamp}
-								onTimestampChange={setShowTimestamp}
-							/>
-
-							<StatusLogsFilter
-								value={typeFilter}
-								setValue={setTypeFilter}
-								title="Log type"
-								options={priorities}
-							/>
-
-							<Input
-								type="search"
-								placeholder="Search logs..."
-								value={search}
-								onChange={handleSearch}
-								className="inline-flex h-9 text-sm placeholder-gray-400 w-full sm:w-auto"
-							/>
+								<Input
+									type="search"
+									placeholder="Search logs..."
+									value={search}
+									onChange={handleSearch}
+									className="inline-flex h-9 text-sm placeholder-gray-400 w-full sm:w-auto"
+								/>
+							</div>
+							<div className="flex flex-wrap gap-2">
+								<Button
+									variant="outline"
+									size="sm"
+									className="h-9 flex-1 sm:flex-initial sm:w-auto"
+									onClick={handlePauseResume}
+									title={isPaused ? "Resume logs" : "Pause logs"}
+								>
+									{isPaused ? (
+										<Play className="size-4" />
+									) : (
+										<Pause className="size-4" />
+									)}
+									<span className="hidden lg:ml-2 lg:inline">
+										{isPaused ? "Resume" : "Pause"}
+									</span>
+								</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									className="h-9 flex-1 sm:flex-initial sm:w-auto"
+									onClick={handleCopy}
+									disabled={filteredLogs.length === 0}
+									title="Copy logs to clipboard"
+								>
+									{copied ? (
+										<Check className="size-4" />
+									) : (
+										<Copy className="size-4" />
+									)}
+									<span className="hidden lg:ml-2 lg:inline">
+										{copied ? "Copied" : "Copy"}
+									</span>
+								</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									className="h-9 flex-1 sm:flex-initial sm:w-auto"
+									onClick={handleDownload}
+									disabled={filteredLogs.length === 0 || !data?.Name}
+									title="Download logs as text file"
+								>
+									<DownloadIcon className="size-4" />
+									<span className="hidden lg:ml-2 lg:inline">
+										Download logs
+									</span>
+								</Button>
+								<AnalyzeLogs logs={filteredLogs} context="runtime" />
+							</div>
 						</div>
-
-						<div className="flex flex-wrap gap-2">
-							<Button
-								variant="outline"
-								size="sm"
-								className="h-9 flex-1 sm:flex-initial sm:w-auto"
-								onClick={handlePauseResume}
-								title={isPaused ? "Resume logs" : "Pause logs"}
-							>
-								{isPaused ? (
-									<Play className="size-4" />
-								) : (
-									<Pause className="size-4" />
-								)}
-								<span className="hidden lg:ml-2 lg:inline">
-									{isPaused ? "Resume" : "Pause"}
-								</span>
-							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								className="h-9 flex-1 sm:flex-initial sm:w-auto"
-								onClick={handleCopy}
-								disabled={filteredLogs.length === 0}
-								title="Copy logs to clipboard"
-							>
-								{copied ? (
-									<Check className="size-4" />
-								) : (
-									<Copy className="size-4" />
-								)}
-								<span className="hidden lg:ml-2 lg:inline">
-									{copied ? "Copied" : "Copy"}
-								</span>
-							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								className="h-9 flex-1 sm:flex-initial sm:w-auto"
-								onClick={handleDownload}
-								disabled={filteredLogs.length === 0 || !data?.Name}
-								title="Download logs as text file"
-							>
-								<DownloadIcon className="size-4" />
-								<span className="hidden lg:ml-2 lg:inline">Download logs</span>
-							</Button>
-							<AnalyzeLogs logs={filteredLogs} context="runtime" />
-						</div>
-					</div>
+					)}
 					{isPaused && (
 						<AlertBlock type="warning" className="items-center">
 							<div className="flex items-center gap-2">
@@ -395,7 +460,10 @@ export const DockerLogsId: React.FC<Props> = ({
 						logs={filteredLogs}
 						searchTerm={search}
 						noTimestamp={!showTimestamp}
-						className="h-[50vh] sm:h-[720px] bg-[#fafafa] dark:bg-[#050506]"
+						className={cn(
+							"h-[50vh] sm:h-[720px] bg-[#fafafa] dark:bg-[#050506]",
+							isConsole && "rounded-md px-0 py-2",
+						)}
 					>
 						{isLoading ? (
 							<div className="flex justify-center items-center h-full text-muted-foreground">
