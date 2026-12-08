@@ -1,605 +1,274 @@
-"use client";
-
-import { Link, linkOptions } from "@tanstack/react-router";
-import {
-	flexRender,
-	getCoreRowModel,
-	getPaginationRowModel,
-	getSortedRowModel,
-	type PaginationState,
-	type SortingState,
-	useReactTable,
-} from "@tanstack/react-table";
-import type { inferRouterOutputs } from "@trpc/server";
-import {
-	ArrowUpDown,
-	ChevronLeft,
-	ChevronRight,
-	CircuitBoard,
-	ExternalLink,
-	GlobeIcon,
-	Loader2,
-	Server,
-	SquareStack,
-} from "lucide-react";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import Pagination from "@cloudscape-design/components/pagination";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { useMemo, useState } from "react";
-import type { AppRouter } from "@/server/api/root";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
-import { api } from "~/utils/api";
+import { useFollow } from "~/components/console/use-follow";
+import { api, type RouterOutputs } from "~/utils/api";
 
-type DeploymentRow =
-	inferRouterOutputs<AppRouter>["deployment"]["allCentralized"][number];
+type DeploymentRow = RouterOutputs["deployment"]["allCentralized"][number];
 
-const statusVariants: Record<
-	string,
-	| "default"
-	| "secondary"
-	| "destructive"
-	| "outline"
-	| "yellow"
-	| "green"
-	| "red"
-> = {
-	running: "yellow",
-	done: "green",
-	error: "red",
-	cancelled: "outline",
+const STATUS: Record<string, StatusIndicatorProps.Type> = {
+	running: "in-progress",
+	done: "success",
+	error: "error",
+	cancelled: "stopped",
 };
 
-function getServiceInfo(d: DeploymentRow) {
+const STATUS_OPTIONS = [
+	{ value: "all", label: "All statuses" },
+	{ value: "running", label: "Running" },
+	{ value: "done", label: "Done" },
+	{ value: "error", label: "Error" },
+	{ value: "cancelled", label: "Cancelled" },
+];
+
+const TYPE_OPTIONS = [
+	{ value: "all", label: "All types" },
+	{ value: "application", label: "Application" },
+	{ value: "compose", label: "Compose" },
+];
+
+const serviceOf = (d: DeploymentRow) => {
 	const app = d.application;
-	const comp = d.compose;
-	if (app?.environment?.project && app.environment) {
+	if (app?.environment?.project) {
+		const env = app.environment;
 		return {
-			type: "Application" as const,
+			type: "Application",
 			name: app.name,
-			icon: app.icon,
-			projectId: app.environment.project.projectId,
-			environmentId: app.environment.environmentId,
-			projectName: app.environment.project.name,
-			environmentName: app.environment.name,
-			serviceId: app.applicationId,
-			link: linkOptions({
-				to: "/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId",
-				params: {
-					projectId: app.environment.project.projectId,
-					environmentId: app.environment.environmentId,
-					applicationId: app.applicationId,
-				},
-				search: { tab: "deployments" },
-			}),
+			project: env.project.name,
+			environment: env.name,
+			href: `/dashboard/project/${env.project.projectId}/environment/${env.environmentId}/services/application/${app.applicationId}?tab=deployments`,
 		};
 	}
-	if (comp?.environment?.project && comp.environment) {
+	const comp = d.compose;
+	if (comp?.environment?.project) {
+		const env = comp.environment;
 		return {
-			type: "Compose" as const,
+			type: "Compose",
 			name: comp.name,
-			icon: comp.icon,
-			projectId: comp.environment.project.projectId,
-			environmentId: comp.environment.environmentId,
-			projectName: comp.environment.project.name,
-			environmentName: comp.environment.name,
-			serviceId: comp.composeId,
-			link: linkOptions({
-				to: "/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId",
-				params: {
-					projectId: comp.environment.project.projectId,
-					environmentId: comp.environment.environmentId,
-					composeId: comp.composeId,
-				},
-				search: { tab: "deployments" },
-			}),
+			project: env.project.name,
+			environment: env.name,
+			href: `/dashboard/project/${env.project.projectId}/environment/${env.environmentId}/services/compose/${comp.composeId}?tab=deployments`,
 		};
 	}
 	return null;
-}
+};
 
-interface ShowDeploymentsTableProps {
-	globalFilter: string;
-	statusFilter: string;
-	typeFilter: string;
-}
+const serverOf = (d: DeploymentRow) =>
+	d.server?.name ?? d.application?.server?.name ?? d.compose?.server?.name;
+const buildServerOf = (d: DeploymentRow) =>
+	d.buildServer?.name ?? d.application?.buildServer?.name;
 
-export function ShowDeploymentsTable({
-	globalFilter,
-	statusFilter,
-	typeFilter,
-}: ShowDeploymentsTableProps) {
-	const [sorting, setSorting] = useState<SortingState>([
-		{ id: "createdAt", desc: true },
-	]);
+type Row = DeploymentRow & {
+	service: ReturnType<typeof serviceOf>;
+	serverName: string;
+	buildServerName: string;
+	searchText: string;
+};
 
-	const [pagination, setPagination] = useState<PaginationState>({
-		pageIndex: 0,
-		pageSize: 50,
-	});
-
-	const { data: deploymentsList, isLoading } =
-		api.deployment.allCentralized.useQuery(undefined, {
-			refetchInterval: 5000,
-		});
-
-	const filteredData = useMemo(() => {
-		if (!deploymentsList) return [];
-		let list = deploymentsList;
-		if (statusFilter !== "all") {
-			list = list.filter((d) => d.status === statusFilter);
-		}
-		if (typeFilter === "application") {
-			list = list.filter((d) => d.applicationId != null);
-		} else if (typeFilter === "compose") {
-			list = list.filter((d) => d.composeId != null);
-		}
-		if (globalFilter.trim()) {
-			const q = globalFilter.toLowerCase();
-			list = list.filter((d) => {
-				const info = getServiceInfo(d);
-				const serverName =
-					d.server?.name ??
-					d.application?.server?.name ??
-					d.compose?.server?.name ??
-					"";
-				const buildServerName =
-					d.buildServer?.name ?? d.application?.buildServer?.name ?? "";
-				if (!info) return false;
-				return (
-					info.name.toLowerCase().includes(q) ||
-					info.projectName.toLowerCase().includes(q) ||
-					info.environmentName.toLowerCase().includes(q) ||
-					(d.title?.toLowerCase().includes(q) ?? false) ||
-					serverName.toLowerCase().includes(q) ||
-					buildServerName.toLowerCase().includes(q)
-				);
-			});
-		}
-		return list;
-	}, [deploymentsList, statusFilter, typeFilter, globalFilter]);
-
-	const columns = useMemo(
-		() => [
-			{
-				id: "serviceName",
-				accessorFn: (row: DeploymentRow) => getServiceInfo(row)?.name ?? "",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Service
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
-				),
-				cell: ({ row }: { row: { original: DeploymentRow } }) => {
-					const info = getServiceInfo(row.original);
-					if (!info) return <span className="text-muted-foreground">—</span>;
-					return (
-						<div className="flex items-center gap-2">
-							{info.icon ? (
-								<img
-									src={info.icon}
-									alt={info.name}
-									className="size-4 object-contain shrink-0"
-								/>
-							) : info.type === "Application" ? (
-								<GlobeIcon className="size-4 text-muted-foreground shrink-0" />
-							) : (
-								<CircuitBoard className="size-4 text-muted-foreground shrink-0" />
-							)}
-							<div className="flex flex-col min-w-0">
-								<span className="font-medium truncate">{info.name}</span>
-								<Badge variant="outline" className="w-fit text-[10px]">
-									{info.type}
-								</Badge>
-							</div>
-						</div>
-					);
-				},
-			},
-			{
-				id: "projectName",
-				accessorFn: (row: DeploymentRow) =>
-					getServiceInfo(row)?.projectName ?? "",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Project
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
-				),
-				cell: ({ row }: { row: { original: DeploymentRow } }) => {
-					const info = getServiceInfo(row.original);
-					return (
-						<span className="text-muted-foreground">
-							{info?.projectName ?? "—"}
-						</span>
-					);
-				},
-			},
-			{
-				id: "environmentName",
-				accessorFn: (row: DeploymentRow) =>
-					getServiceInfo(row)?.environmentName ?? "",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Environment
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
-				),
-				cell: ({ row }: { row: { original: DeploymentRow } }) => {
-					const info = getServiceInfo(row.original);
-					return (
-						<span className="text-muted-foreground">
-							{info?.environmentName ?? "—"}
-						</span>
-					);
-				},
-			},
-			{
-				id: "serverName",
-				accessorFn: (row: DeploymentRow) =>
-					row.server?.name ??
-					row.application?.server?.name ??
-					row.compose?.server?.name ??
-					"",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Server
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
-				),
-				cell: ({ row }: { row: { original: DeploymentRow } }) => {
-					const d = row.original;
-					const serverName =
-						d.server?.name ??
-						d.application?.server?.name ??
-						d.compose?.server?.name ??
-						null;
-					const serverType =
-						d.server?.serverType ??
-						d.application?.server?.serverType ??
-						d.compose?.server?.serverType ??
-						null;
-					const buildServerName =
-						d.buildServer?.name ?? d.application?.buildServer?.name ?? null;
-					const buildServerType =
-						d.buildServer?.serverType ??
-						d.application?.buildServer?.serverType ??
-						null;
-					const showBuild =
-						buildServerName != null && buildServerName !== serverName;
-					if (!serverName && !showBuild) {
-						return <span className="text-muted-foreground">—</span>;
-					}
-					return (
-						<div className="flex flex-col gap-0.5 text-sm">
-							{serverName && (
-								<div className="flex items-center gap-1.5 flex-wrap">
-									<Server className="size-3.5 text-muted-foreground shrink-0" />
-									<span className="truncate">{serverName}</span>
-									{serverType && (
-										<Badge
-											variant="outline"
-											className="text-[10px] font-normal"
-										>
-											{serverType}
-										</Badge>
-									)}
-								</div>
-							)}
-							{showBuild && buildServerName && (
-								<div className="flex items-center gap-1.5 text-muted-foreground flex-wrap">
-									<span className="text-[10px]">Build:</span>
-									<span className="truncate text-xs">{buildServerName}</span>
-									{buildServerType && (
-										<Badge
-											variant="outline"
-											className="text-[10px] font-normal"
-										>
-											{buildServerType}
-										</Badge>
-									)}
-								</div>
-							)}
-						</div>
-					);
-				},
-			},
-			{
-				accessorKey: "title",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Title
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
-				),
-				cell: ({ row }: { row: { original: DeploymentRow } }) => (
-					<span className="text-sm truncate max-w-[200px] block">
-						{row.original.title || "—"}
-					</span>
-				),
-			},
-			{
-				accessorKey: "status",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Status
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
-				),
-				cell: ({ row }: { row: { original: DeploymentRow } }) => {
-					const status = row.original.status ?? "running";
-					return (
-						<Badge variant={statusVariants[status] ?? "secondary"}>
-							{status}
-						</Badge>
-					);
-				},
-			},
-			{
-				accessorKey: "createdAt",
-				header: ({
-					column,
-				}: {
-					column: {
-						getIsSorted: () => false | "asc" | "desc";
-						toggleSorting: (asc: boolean) => void;
-					};
-				}) => (
-					<Button
-						variant="ghost"
-						className="-ml-3 h-8"
-						onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-					>
-						Created
-						<ArrowUpDown className="ml-2 size-4" />
-					</Button>
-				),
-				cell: ({ row }: { row: { original: DeploymentRow } }) => (
-					<span className="text-muted-foreground text-sm whitespace-nowrap">
-						{row.original.createdAt
-							? new Date(row.original.createdAt).toLocaleString()
-							: "—"}
-					</span>
-				),
-			},
-			{
-				header: "",
-				id: "actions",
-				enableSorting: false,
-				cell: ({ row }: { row: { original: DeploymentRow } }) => {
-					const info = getServiceInfo(row.original);
-					if (!info) return null;
-					return (
-						<Button variant="ghost" size="sm" asChild>
-							<Link {...info.link} className="gap-1">
-								<ExternalLink className="size-4" />
-								Open
-							</Link>
-						</Button>
-					);
-				},
-			},
-		],
-		[],
+export function ShowDeploymentsTable() {
+	const follow = useFollow();
+	const [status, setStatus] = useState(STATUS_OPTIONS[0]!);
+	const [type, setType] = useState(TYPE_OPTIONS[0]!);
+	const { data, isLoading } = api.deployment.allCentralized.useQuery(
+		undefined,
+		{ refetchInterval: 5000 },
 	);
 
-	const table = useReactTable({
-		data: filteredData,
-		columns,
-		state: {
-			sorting,
-			pagination,
+	const rows = useMemo<Row[]>(
+		() =>
+			(data ?? [])
+				.filter((d) => status.value === "all" || d.status === status.value)
+				.filter(
+					(d) =>
+						type.value === "all" ||
+						(type.value === "application"
+							? d.applicationId != null
+							: d.composeId != null),
+				)
+				.map((d) => {
+					const service = serviceOf(d);
+					const serverName = serverOf(d) ?? "";
+					const buildServerName = buildServerOf(d) ?? "";
+					return {
+						...d,
+						service,
+						serverName,
+						buildServerName,
+						searchText: [
+							service?.name,
+							service?.project,
+							service?.environment,
+							d.title,
+							serverName,
+							buildServerName,
+						]
+							.join(" ")
+							.toLowerCase(),
+					};
+				}),
+		[data, status, type],
+	);
+
+	const {
+		items,
+		collectionProps,
+		filterProps,
+		paginationProps,
+		filteredItemsCount,
+	} = useCollection(rows, {
+		filtering: {
+			filteringFunction: (item, text) =>
+				item.searchText.includes(text.toLowerCase()),
+			empty: (
+				<Box textAlign="center" color="inherit" padding="l">
+					<b>No deployments</b>
+					<Box variant="p" color="inherit">
+						Deployments from applications and compose services appear here.
+					</Box>
+				</Box>
+			),
+			noMatch: (
+				<Box textAlign="center" color="inherit">
+					No deployments match the filters.
+				</Box>
+			),
 		},
-		onSortingChange: setSorting,
-		onPaginationChange: setPagination,
-		getCoreRowModel: getCoreRowModel(),
-		getSortedRowModel: getSortedRowModel(),
-		getPaginationRowModel: getPaginationRowModel(),
+		sorting: {
+			defaultState: {
+				sortingColumn: { sortingField: "createdAt" },
+				isDescending: true,
+			},
+		},
+		pagination: { pageSize: 50 },
 	});
 
 	return (
-		<div className="px-0">
-			{isLoading ? (
-				<div className="flex gap-4 w-full items-center justify-center min-h-[45vh] text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					<span>Loading deployments...</span>
-				</div>
-			) : (
-				<>
-					<div className="rounded-md border overflow-x-auto">
-						<Table>
-							<TableHeader>
-								{table.getHeaderGroups().map((headerGroup) => (
-									<TableRow key={headerGroup.id}>
-										{headerGroup.headers.map((header) => (
-											<TableHead key={header.id}>
-												{header.isPlaceholder
-													? null
-													: flexRender(
-															header.column.columnDef.header,
-															header.getContext(),
-														)}
-											</TableHead>
-										))}
-									</TableRow>
-								))}
-							</TableHeader>
-							<TableBody>
-								{table.getRowModel().rows?.length ? (
-									table.getRowModel().rows.map((row) => (
-										<TableRow key={row.id}>
-											{row.getVisibleCells().map((cell) => (
-												<TableCell key={cell.id}>
-													{flexRender(
-														cell.column.columnDef.cell,
-														cell.getContext(),
-													)}
-												</TableCell>
-											))}
-										</TableRow>
-									))
-								) : (
-									<TableRow>
-										<TableCell
-											colSpan={columns.length}
-											className=" text-center"
-										>
-											<div className="flex flex-col min-h-[45vh] items-center justify-center gap-2 text-muted-foreground">
-												<SquareStack className="size-8" />
-												<p className="font-medium">No deployments found</p>
-												<p className="text-sm">
-													Deployments from applications and compose will appear
-													here.
-												</p>
-											</div>
-										</TableCell>
-									</TableRow>
-								)}
-							</TableBody>
-						</Table>
-					</div>
-					<div className="flex flex-col gap-4 px-4 py-4 border-t sm:flex-row sm:items-center sm:justify-between">
-						<div className="flex items-center gap-2 flex-wrap">
-							<span className="text-sm text-muted-foreground whitespace-nowrap">
-								Rows per page
-							</span>
-							<Select
-								value={String(pagination.pageSize)}
-								onValueChange={(value) => {
-									setPagination((p) => ({
-										...p,
-										pageSize: Number(value),
-										pageIndex: 0,
-									}));
-								}}
-							>
-								<SelectTrigger className="h-8 w-[70px]">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent side="top">
-									{[10, 25, 50, 100].map((size) => (
-										<SelectItem key={size} value={String(size)}>
-											{size}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<span className="text-sm text-muted-foreground whitespace-nowrap">
-								Showing{" "}
-								{filteredData.length === 0
-									? 0
-									: pagination.pageIndex * pagination.pageSize + 1}{" "}
-								to{" "}
-								{Math.min(
-									(pagination.pageIndex + 1) * pagination.pageSize,
-									filteredData.length,
-								)}{" "}
-								of {filteredData.length} entries
-							</span>
-						</div>
-						<div className="flex items-center gap-2">
-							<Button
-								variant="outline"
-								size="sm"
-								className="h-8"
-								onClick={() => table.previousPage()}
-								disabled={!table.getCanPreviousPage()}
-							>
-								<ChevronLeft className="size-4" />
-								Previous
-							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								className="h-8"
-								onClick={() => table.nextPage()}
-								disabled={!table.getCanNextPage()}
-							>
-								Next
-								<ChevronRight className="size-4" />
-							</Button>
-						</div>
-					</div>
-				</>
-			)}
-		</div>
+		<Table
+			{...collectionProps}
+			variant="embedded"
+			loading={isLoading}
+			loadingText="Loading deployments"
+			items={items}
+			trackBy="deploymentId"
+			wrapLines
+			header={
+				<Header
+					counter={`(${rows.length})`}
+					description="Every application and compose deployment in one place."
+				>
+					Deployments
+				</Header>
+			}
+			filter={
+				<SpaceBetween direction="horizontal" size="xs">
+					<TextFilter
+						{...filterProps}
+						filteringPlaceholder="Search by service, project, environment or server"
+						countText={`${filteredItemsCount ?? 0} matches`}
+					/>
+					<Select
+						selectedOption={status}
+						onChange={({ detail }) =>
+							setStatus(detail.selectedOption as typeof status)
+						}
+						options={STATUS_OPTIONS}
+					/>
+					<Select
+						selectedOption={type}
+						onChange={({ detail }) =>
+							setType(detail.selectedOption as typeof type)
+						}
+						options={TYPE_OPTIONS}
+					/>
+				</SpaceBetween>
+			}
+			pagination={<Pagination {...paginationProps} />}
+			columnDefinitions={[
+				{
+					id: "service",
+					header: "Service",
+					isRowHeader: true,
+					sortingComparator: (a, b) =>
+						(a.service?.name ?? "").localeCompare(b.service?.name ?? ""),
+					cell: (r) =>
+						r.service ? (
+							<SpaceBetween direction="horizontal" size="xs">
+								<Link href={r.service.href} onFollow={follow}>
+									{r.service.name}
+								</Link>
+								<Badge>{r.service.type}</Badge>
+							</SpaceBetween>
+						) : (
+							"-"
+						),
+				},
+				{
+					id: "project",
+					header: "Project",
+					sortingComparator: (a, b) =>
+						(a.service?.project ?? "").localeCompare(b.service?.project ?? ""),
+					cell: (r) => r.service?.project ?? "-",
+				},
+				{
+					id: "environment",
+					header: "Environment",
+					sortingComparator: (a, b) =>
+						(a.service?.environment ?? "").localeCompare(
+							b.service?.environment ?? "",
+						),
+					cell: (r) => r.service?.environment ?? "-",
+				},
+				{
+					id: "server",
+					header: "Server",
+					sortingField: "serverName",
+					cell: (r) => (
+						<>
+							<div>{r.serverName || "-"}</div>
+							{r.buildServerName && r.buildServerName !== r.serverName && (
+								<Box variant="small" color="text-body-secondary">
+									Build: {r.buildServerName}
+								</Box>
+							)}
+						</>
+					),
+				},
+				{
+					id: "title",
+					header: "Title",
+					sortingField: "title",
+					cell: (r) => r.title || "-",
+				},
+				{
+					id: "status",
+					header: "Status",
+					sortingField: "status",
+					cell: (r) => {
+						const s = r.status ?? "running";
+						return (
+							<StatusIndicator type={STATUS[s] ?? "info"}>{s}</StatusIndicator>
+						);
+					},
+				},
+				{
+					id: "createdAt",
+					header: "Created",
+					sortingField: "createdAt",
+					cell: (r) =>
+						r.createdAt ? new Date(r.createdAt).toLocaleString() : "-",
+				},
+			]}
+		/>
 	);
 }

@@ -1,217 +1,168 @@
-"use client";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import { useState } from "react";
+import { useFollow } from "~/components/console/use-follow";
+import { api, type RouterOutputs } from "~/utils/api";
 
-import { Link } from "@tanstack/react-router";
-import type { inferRouterOutputs } from "@trpc/server";
-import { ArrowRight, ListTodo, Loader2, XCircle } from "lucide-react";
-import type { AppRouter } from "@/server/api/root";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
-import { api } from "~/utils/api";
+type QueueRow = RouterOutputs["deployment"]["queueList"][number];
 
-type QueueRow =
-	inferRouterOutputs<AppRouter>["deployment"]["queueList"][number];
-
-const stateVariants: Record<
-	string,
-	| "default"
-	| "secondary"
-	| "destructive"
-	| "outline"
-	| "yellow"
-	| "green"
-	| "red"
-> = {
-	pending: "secondary",
-	waiting: "secondary",
-	active: "yellow",
-	delayed: "outline",
-	completed: "green",
-	failed: "destructive",
-	cancelled: "outline",
-	paused: "outline",
+const STATE: Record<string, StatusIndicatorProps.Type> = {
+	pending: "pending",
+	waiting: "pending",
+	active: "in-progress",
+	delayed: "pending",
+	completed: "success",
+	failed: "error",
+	cancelled: "stopped",
+	paused: "stopped",
 };
 
-function formatTs(ts?: number): string {
-	if (ts == null) return "—";
-	const d = new Date(ts);
-	return d.toLocaleString();
-}
+const formatTs = (ts?: number) =>
+	ts == null ? "-" : new Date(ts).toLocaleString();
 
-function getJobLabel(row: QueueRow): string {
+const jobLabel = (row: QueueRow) => {
 	const d = row.data as {
 		applicationType?: string;
 		applicationId?: string;
 		composeId?: string;
 		previewDeploymentId?: string;
 		titleLog?: string;
-		type?: string;
-	};
+	} | null;
 	if (!d) return String(row.id);
-	const type = d.applicationType ?? "job";
-	const title = d.titleLog ?? "";
-	if (title) return title;
+	if (d.titleLog) return d.titleLog;
 	if (d.applicationId) return `Application ${d.applicationId.slice(0, 8)}…`;
 	if (d.composeId) return `Compose ${d.composeId.slice(0, 8)}…`;
 	if (d.previewDeploymentId)
 		return `Preview ${d.previewDeploymentId.slice(0, 8)}…`;
-	return `${type} ${String(row.id)}`;
-}
+	return `${d.applicationType ?? "job"} ${String(row.id)}`;
+};
 
-export function ShowQueueTable(props: { embedded?: boolean }) {
-	const { embedded: _embedded = false } = props;
-	const { data: queueList, isLoading } = api.deployment.queueList.useQuery(
+export function ShowQueueTable() {
+	const follow = useFollow();
+	const [selected, setSelected] = useState<QueueRow[]>([]);
+	const { data: queue = [], isLoading } = api.deployment.queueList.useQuery(
 		undefined,
 		{ refetchInterval: 3000 },
 	);
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const utils = api.useUtils();
-	const {
-		mutateAsync: cancelApplicationDeployment,
-		isPending: isCancellingApp,
-	} = api.application.cancelDeployment.useMutation({
-		onSuccess: () => void utils.deployment.queueList.invalidate(),
+	const invalidate = () => void utils.deployment.queueList.invalidate();
+	const cancelApp = api.application.cancelDeployment.useMutation({
+		onSuccess: invalidate,
 	});
-	const {
-		mutateAsync: cancelComposeDeployment,
-		isPending: isCancellingCompose,
-	} = api.compose.cancelDeployment.useMutation({
-		onSuccess: () => void utils.deployment.queueList.invalidate(),
+	const cancelCompose = api.compose.cancelDeployment.useMutation({
+		onSuccess: invalidate,
 	});
-	const isCancelling = isCancellingApp || isCancellingCompose;
+
+	const current = queue.find((r) => r.id === selected[0]?.id);
+	const data = (current?.data ?? {}) as {
+		applicationId?: unknown;
+		composeId?: unknown;
+	};
+	const appId =
+		typeof data.applicationId === "string" ? data.applicationId : undefined;
+	const composeId =
+		typeof data.composeId === "string" ? data.composeId : undefined;
+	// Cancelling a running job is only wired up for the cloud queue.
+	const canCancel =
+		!!isCloud && current?.state === "active" && !!(appId || composeId);
 
 	return (
-		<div className="px-0">
-			{isLoading ? (
-				<div className="flex gap-4 w-full items-center justify-center min-h-[30vh] text-muted-foreground">
-					<Loader2 className="size-4 animate-spin" />
-					<span>Loading queue...</span>
-				</div>
-			) : (
-				<div className="rounded-md border overflow-x-auto">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Job ID</TableHead>
-								<TableHead>Label</TableHead>
-								<TableHead>Type</TableHead>
-								<TableHead>State</TableHead>
-								<TableHead>Added</TableHead>
-								<TableHead>Processed</TableHead>
-								<TableHead>Finished</TableHead>
-								<TableHead>Error</TableHead>
-								<TableHead className="w-[100px]">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{queueList?.length ? (
-								queueList.map((row) => {
-									const d = row.data as Record<string, unknown>;
-									const appType = d?.applicationType as string | undefined;
-									const pathInfo = row.servicePath;
-									const hasLink = pathInfo?.href != null;
-									return (
-										<TableRow key={String(row.id)}>
-											<TableCell className="font-mono text-xs">
-												{String(row.id)}
-											</TableCell>
-											<TableCell className="max-w-[200px] truncate">
-												{getJobLabel(row)}
-											</TableCell>
-											<TableCell>{appType ?? row.name ?? "—"}</TableCell>
-											<TableCell>
-												<Badge variant={stateVariants[row.state] ?? "outline"}>
-													{row.state}
-												</Badge>
-											</TableCell>
-											<TableCell className="text-muted-foreground text-xs">
-												{formatTs(row.timestamp)}
-											</TableCell>
-											<TableCell className="text-muted-foreground text-xs">
-												{formatTs(row.processedOn)}
-											</TableCell>
-											<TableCell className="text-muted-foreground text-xs">
-												{formatTs(row.finishedOn)}
-											</TableCell>
-											<TableCell className="max-w-[180px] truncate text-xs text-destructive">
-												{row.failedReason ?? "—"}
-											</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-1">
-													{hasLink ? (
-														<Button variant="ghost" size="sm" asChild>
-															<Link to={pathInfo!.href!}>
-																<ArrowRight className="size-4 mr-1" />
-																Service
-															</Link>
-														</Button>
-													) : (
-														<span className="text-muted-foreground text-xs">
-															—
-														</span>
-													)}
-													{isCloud &&
-														row.state === "active" &&
-														(d?.applicationId != null ||
-															d?.composeId != null) && (
-															<Button
-																variant="ghost"
-																size="sm"
-																className="text-destructive hover:text-destructive"
-																disabled={isCancelling}
-																onClick={() => {
-																	const appId =
-																		typeof d.applicationId === "string"
-																			? d.applicationId
-																			: undefined;
-																	const compId =
-																		typeof d.composeId === "string"
-																			? d.composeId
-																			: undefined;
-																	if (appId) {
-																		void cancelApplicationDeployment({
-																			applicationId: appId,
-																		});
-																	} else if (compId) {
-																		void cancelComposeDeployment({
-																			composeId: compId,
-																		});
-																	}
-																}}
-															>
-																<XCircle className="size-4 mr-1" />
-																Cancel
-															</Button>
-														)}
-												</div>
-											</TableCell>
-										</TableRow>
-									);
-								})
-							) : (
-								<TableRow>
-									<TableCell colSpan={9} className="text-center py-12">
-										<div className="flex flex-col items-center justify-center gap-2 text-muted-foreground min-h-[30vh]">
-											<ListTodo className="size-8" />
-											<p className="font-medium">Queue is empty</p>
-											<p className="text-sm">
-												Deployment jobs will appear here when they are queued.
-											</p>
-										</div>
-									</TableCell>
-								</TableRow>
-							)}
-						</TableBody>
-					</Table>
-				</div>
-			)}
-		</div>
+		<Table
+			variant="embedded"
+			loading={isLoading}
+			loadingText="Loading the queue"
+			items={queue}
+			trackBy={(r) => String(r.id)}
+			selectionType={isCloud ? "single" : undefined}
+			selectedItems={current ? [current] : []}
+			onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}
+			wrapLines
+			header={
+				<Header
+					counter={`(${queue.length})`}
+					description="Deployment jobs waiting to run or running now."
+					actions={
+						isCloud && (
+							<Button
+								disabled={!canCancel}
+								loading={cancelApp.isPending || cancelCompose.isPending}
+								onClick={() => {
+									if (appId) cancelApp.mutate({ applicationId: appId });
+									else if (composeId) cancelCompose.mutate({ composeId });
+								}}
+							>
+								Cancel deployment
+							</Button>
+						)
+					}
+				>
+					Queue
+				</Header>
+			}
+			empty={
+				<Box textAlign="center" color="inherit" padding="l">
+					<b>The queue is empty</b>
+					<Box variant="p" color="inherit">
+						Deployment jobs appear here while they're queued.
+					</Box>
+				</Box>
+			}
+			columnDefinitions={[
+				{
+					id: "label",
+					header: "Job",
+					isRowHeader: true,
+					cell: (r) =>
+						r.servicePath?.href ? (
+							<Link href={r.servicePath.href} onFollow={follow}>
+								{jobLabel(r)}
+							</Link>
+						) : (
+							jobLabel(r)
+						),
+				},
+				{
+					id: "id",
+					header: "Job ID",
+					cell: (r) => <span className="font-mono">{String(r.id)}</span>,
+				},
+				{
+					id: "type",
+					header: "Type",
+					cell: (r) =>
+						((r.data as { applicationType?: string } | null)?.applicationType ??
+							r.name) ||
+						"-",
+				},
+				{
+					id: "state",
+					header: "State",
+					cell: (r) => (
+						<StatusIndicator type={STATE[r.state] ?? "info"}>
+							{r.state}
+						</StatusIndicator>
+					),
+				},
+				{ id: "added", header: "Added", cell: (r) => formatTs(r.timestamp) },
+				{
+					id: "processed",
+					header: "Processed",
+					cell: (r) => formatTs(r.processedOn),
+				},
+				{
+					id: "finished",
+					header: "Finished",
+					cell: (r) => formatTs(r.finishedOn),
+				},
+				{ id: "error", header: "Error", cell: (r) => r.failedReason ?? "-" },
+			]}
+		/>
 	);
 }
