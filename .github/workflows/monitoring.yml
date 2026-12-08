@@ -5,15 +5,13 @@ on:
     branches: [main, canary]
 
 env:
-  IMAGE_NAME: dokploy/monitoring
+  IMAGE_NAME: lucentcodeworks/monitoring
 
 permissions:
   contents: read
 
 jobs:
   docker-amd:
-    # Publishes to upstream Dokploy registries/repos, which this fork cannot write to.
-    if: github.repository_owner == 'Dokploy'
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -51,8 +49,6 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
   docker-arm:
-    # Publishes to upstream Dokploy registries/repos, which this fork cannot write to.
-    if: github.repository_owner == 'Dokploy'
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout
