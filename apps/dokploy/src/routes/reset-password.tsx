@@ -117,12 +117,14 @@ function ResetPassword() {
 						name="password"
 						label="New password"
 						type="password"
+						autoComplete="new-password"
 					/>
 					<RhfInput
 						control={form.control}
 						name="confirmPassword"
 						label="Confirm password"
 						type="password"
+						autoComplete="new-password"
 					/>
 					<Button
 						variant="primary"

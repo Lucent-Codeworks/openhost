@@ -248,12 +248,14 @@ function Home() {
 					label="Email"
 					type="email"
 					placeholder="you@example.com"
+					autoComplete="username"
 				/>
 				<RhfInput
 					control={loginForm.control}
 					name="password"
 					label="Password"
 					type="password"
+					autoComplete="current-password"
 				/>
 				<Button variant="primary" formAction="submit" loading={isLoginLoading}>
 					Sign in

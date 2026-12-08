@@ -62,11 +62,18 @@ export const RhfInput = <T extends FieldValues>({
 	readOnly,
 	autoFocus,
 	inputMode,
+	autoComplete,
 	...props
 }: FieldProps<T> &
 	Pick<
 		InputProps,
-		"type" | "placeholder" | "disabled" | "readOnly" | "autoFocus" | "inputMode"
+		| "type"
+		| "placeholder"
+		| "disabled"
+		| "readOnly"
+		| "autoFocus"
+		| "inputMode"
+		| "autoComplete"
 	>) => (
 	<Controller
 		control={props.control}
@@ -87,6 +94,7 @@ export const RhfInput = <T extends FieldValues>({
 					}
 					onBlur={field.onBlur}
 					placeholder={placeholder}
+					autoComplete={autoComplete}
 					disabled={disabled}
 					readOnly={readOnly}
 					autoFocus={autoFocus}
