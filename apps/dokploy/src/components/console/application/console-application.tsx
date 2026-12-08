@@ -6,8 +6,6 @@ import {
 } from "@tanstack/react-router";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { ShowDockerLogs } from "~/components/dashboard/application/logs/show";
-import { ContainerFreeMonitoring } from "~/components/dashboard/monitoring/free/container/show-free-container-monitoring";
-import { ContainerPaidMonitoring } from "~/components/dashboard/monitoring/paid/container/show-paid-container-monitoring";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -24,6 +22,7 @@ import { ApplicationConfiguration } from "./configuration";
 import { DeploymentsPanel } from "./deployments-panel";
 import { DomainsPanel } from "./domains-panel";
 import { EnvironmentPanel } from "./environment-panel";
+import { MonitoringPanel } from "./monitoring-panel";
 import { PatchesPanel } from "./patches-panel";
 import { PreviewDeploymentsPanel } from "./preview-deployments-panel";
 import { SchedulesPanel, VolumeBackupsPanel } from "./scheduled-jobs";
@@ -213,22 +212,7 @@ export const ConsoleApplication = () => {
 							)}
 							{showMonitoring && (
 								<TabsContent value="monitoring" className="pt-4">
-									<Container>
-										{application.serverId && isCloud ? (
-											<ContainerPaidMonitoring
-												appName={application.appName}
-												baseUrl={`http://${application.server?.ipAddress}:${application.server?.metricsConfig?.server?.port}`}
-												token={
-													application.server?.metricsConfig?.server?.token || ""
-												}
-											/>
-										) : (
-											<ContainerFreeMonitoring
-												appName={application.appName}
-												serviceId={applicationId}
-											/>
-										)}
-									</Container>
+									<MonitoringPanel application={application} />
 								</TabsContent>
 							)}
 							{permissions?.schedule.read && (
