@@ -14,11 +14,9 @@ import { ShowBuildServer } from "~/components/dashboard/application/advanced/sho
 import { ShowResources } from "~/components/dashboard/application/advanced/show-resources";
 import { ShowTraefikConfig } from "~/components/dashboard/application/advanced/traefik/show-traefik-config";
 import { ShowVolumes } from "~/components/dashboard/application/advanced/volumes/show-volumes";
-import { ShowBuildChooseForm } from "~/components/dashboard/application/build/show";
 import { ShowDeployments } from "~/components/dashboard/application/deployments/show-deployments";
 import { ShowDomains } from "~/components/dashboard/application/domains/show-domains";
 import { ShowEnvironment } from "~/components/dashboard/application/environment/show";
-import { ShowProviderForm } from "~/components/dashboard/application/general/generic/show";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { ShowDockerLogs } from "~/components/dashboard/application/logs/show";
 import { ShowPatches } from "~/components/dashboard/application/patches/show-patches";
@@ -30,85 +28,18 @@ import { ContainerPaidMonitoring } from "~/components/dashboard/monitoring/paid/
 import { AssignNetworks } from "~/components/dashboard/networks/assign-networks";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Skeleton } from "~/components/ui/skeleton";
-import { Switch } from "~/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
-import { api, type RouterOutputs } from "~/utils/api";
+import { api } from "~/utils/api";
 import { Container } from "../container";
-import { notify } from "../notify";
 import { PageHeader } from "../page-header";
 import { StatusIndicator } from "../status-indicator";
 import { ApplicationActions } from "./application-actions";
 import { ApplicationDetails } from "./application-details";
+import { ApplicationConfiguration } from "./configuration";
 
 const ROUTE =
 	"/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId";
-
-type Application = RouterOutputs["application"]["one"];
-
-const DeploymentOptions = ({ application }: { application: Application }) => {
-	const utils = api.useUtils();
-	const update = api.application.update.useMutation();
-	const { applicationId } = application;
-
-	const toggle = async (
-		patch: { autoDeploy: boolean } | { cleanCache: boolean },
-		label: string,
-	) => {
-		try {
-			await update.mutateAsync({ applicationId, ...patch });
-			await utils.application.one.invalidate({ applicationId });
-		} catch (error) {
-			notify("error", {
-				header: `Couldn't update ${label.toLowerCase()}`,
-				content: error instanceof Error ? error.message : "Unknown error",
-			});
-		}
-	};
-
-	const options = [
-		{
-			id: "auto-deploy",
-			label: "Auto-deploy",
-			description: "Deploy automatically when the source changes.",
-			checked: !!application.autoDeploy,
-			onChange: (on: boolean) => toggle({ autoDeploy: on }, "Auto-deploy"),
-		},
-		{
-			id: "clean-cache",
-			label: "Clean build cache",
-			description:
-				"Build from scratch every time. Slower, but avoids stale dependencies.",
-			checked: !!application.cleanCache,
-			onChange: (on: boolean) =>
-				toggle({ cleanCache: on }, "Clean build cache"),
-		},
-	];
-
-	return (
-		<Container header={<h2 className="font-bold">Deployment options</h2>}>
-			<div className="grid gap-4 sm:grid-cols-2">
-				{options.map((option) => (
-					<div key={option.id} className="flex items-start gap-3">
-						<Switch
-							id={option.id}
-							checked={option.checked}
-							onCheckedChange={option.onChange}
-							disabled={update.isPending}
-							className="mt-0.5"
-						/>
-						<label htmlFor={option.id} className="text-sm">
-							<span className="font-semibold">{option.label}</span>
-							<span className="block text-muted-foreground">
-								{option.description}
-							</span>
-						</label>
-					</div>
-				))}
-			</div>
-		</Container>
-	);
-};
 
 export const ConsoleApplication = () => {
 	const { applicationId } = useParams({ from: ROUTE });
@@ -245,12 +176,11 @@ export const ConsoleApplication = () => {
 							</TabsList>
 						</div>
 
-						<TabsContent value="general" className="flex flex-col gap-4 pt-4">
-							<ShowProviderForm applicationId={applicationId} />
-							<ShowBuildChooseForm applicationId={applicationId} />
-							{permissions?.service.create && (
-								<DeploymentOptions application={application} />
-							)}
+						<TabsContent value="general" className="pt-4">
+							<ApplicationConfiguration
+								application={application}
+								canEdit={!!permissions?.service.create}
+							/>
 						</TabsContent>
 						{permissions?.envVars.read && (
 							<TabsContent value="environment" className="pt-4">

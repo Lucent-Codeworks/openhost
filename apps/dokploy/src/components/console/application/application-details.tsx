@@ -96,7 +96,8 @@ export const ApplicationDetails = ({
 }) => {
 	const status = DEPLOY_STATUS[application.applicationStatus];
 	const source = describeSource(application);
-	const builds = !["docker", "drop"].includes(application.sourceType ?? "");
+	// Uploaded archives are built like repositories; only images skip the build.
+	const builds = application.sourceType !== "docker";
 	const deployment = latest(application.deployments);
 	const [domain, ...otherDomains] = application.domains;
 	const ip = application.server?.ipAddress ?? hostIp;
