@@ -94,13 +94,32 @@ const ServiceItem = ({
 const PANEL_WIDTH = 832;
 const EDGE = 8;
 
-// TopNavigation doesn't expose its utility buttons, so find the Services one
-// by its label. When it has collapsed into the overflow menu, open at the edge.
+const isVisible = (el: HTMLElement) => {
+	const rect = el.getBoundingClientRect();
+	return (
+		rect.width > 0 &&
+		rect.left >= 0 &&
+		rect.right <= window.innerWidth &&
+		!el.closest("[aria-hidden='true']")
+	);
+};
+
+// TopNavigation doesn't expose its utility buttons, and it renders a hidden
+// copy of them off-screen to measure what fits. The clicked button still has
+// focus when the panel opens, so anchor to that; otherwise find the visible
+// one by label. When Services has collapsed into the overflow menu, open at
+// the edge.
 const anchorPosition = () => {
 	const nav = document.getElementById("console-top-nav");
-	const button = Array.from(
-		nav?.querySelectorAll<HTMLElement>("button, a") ?? [],
-	).find((el) => el.textContent?.trim() === "Services");
+	const focused = document.activeElement;
+	const button =
+		focused instanceof HTMLElement &&
+		nav?.contains(focused) &&
+		focused.textContent?.trim() === "Services"
+			? focused
+			: Array.from(nav?.querySelectorAll<HTMLElement>("button, a") ?? []).find(
+					(el) => el.textContent?.trim() === "Services" && isVisible(el),
+				);
 	const top = (nav?.getBoundingClientRect().bottom ?? 0) + 4;
 	if (!button) return { top, left: EDGE };
 	const width = Math.min(PANEL_WIDTH, window.innerWidth - EDGE * 2);
