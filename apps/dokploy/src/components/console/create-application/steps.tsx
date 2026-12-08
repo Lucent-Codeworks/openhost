@@ -57,6 +57,7 @@ import {
 	type ApplicationForm,
 	buildsFromSource,
 	deploysOnTag,
+	emptyHosted,
 	isHostedSource,
 	parseWatchPaths,
 	type Source,
@@ -239,7 +240,12 @@ const SOURCE_CHOICES: Choice<Source>[] = [
 	},
 ];
 
-export const SourceStep = () => {
+export const SourceStep = ({
+	allowLater = true,
+}: {
+	/** Offer "Set up later"; off when editing an existing application. */
+	allowLater?: boolean;
+}) => {
 	const form = useFormContext<ApplicationForm>();
 	const source = useWatch({ control: form.control, name: "source" });
 	return (
@@ -251,10 +257,19 @@ export const SourceStep = () => {
 				onChange={(value) => {
 					form.setValue("source", value);
 					// Accounts and repositories belong to one host, so a different
-					// host starts from an empty selection.
-					form.resetField("hosted");
+					// host starts from an empty selection. Going back to the saved
+					// host restores what was saved.
+					if (value === form.formState.defaultValues?.source) {
+						form.resetField("hosted");
+					} else {
+						form.setValue("hosted", emptyHosted());
+					}
 				}}
-				choices={SOURCE_CHOICES}
+				choices={
+					allowLater
+						? SOURCE_CHOICES
+						: SOURCE_CHOICES.filter((choice) => choice.value !== "later")
+				}
 			/>
 			{isHostedSource(source) && (
 				<HostedSource key={source} provider={source} />

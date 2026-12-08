@@ -2,7 +2,6 @@ import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/stand
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { BuildType } from "~/components/dashboard/application/build/show";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Form } from "~/components/ui/form";
 import { slugify } from "~/lib/slug";
@@ -14,11 +13,7 @@ import {
 	type ApplicationForm,
 	applicationDefaults,
 	buildsFromSource,
-	deploysOnTag,
-	type HostedSource,
-	isHostedSource,
 	makeApplicationSchema,
-	parseWatchPaths,
 	STEP_FIELDS,
 } from "./schema";
 import {
@@ -29,6 +24,7 @@ import {
 	ReviewStep,
 	SourceStep,
 } from "./steps";
+import { useSaveApplication } from "./use-save-application";
 
 const ROUTE =
 	"/dashboard/project/$projectId/environment/$environmentId/create/application";
@@ -78,75 +74,12 @@ export const CreateApplicationWizard = () => {
 		HOST_SERVER_LABEL;
 
 	const create = api.application.create.useMutation();
-	const saveGithub = api.application.saveGithubProvider.useMutation();
-	const saveGit = api.application.saveGitProvider.useMutation();
-	const saveGitlab = api.application.saveGitlabProvider.useMutation();
-	const saveBitbucket = api.application.saveBitbucketProvider.useMutation();
-	const saveGitea = api.application.saveGiteaProvider.useMutation();
-	const saveDocker = api.application.saveDockerProvider.useMutation();
-	const saveBuildType = api.application.saveBuildType.useMutation();
+	const { saveSource, saveBuild } = useSaveApplication();
 	const saveEnvironment = api.application.saveEnvironment.useMutation();
 	const generateDomain = api.domain.generateDomain.useMutation();
 	const createDomain = api.domain.create.useMutation();
 	const deploy = api.application.deploy.useMutation();
 	const [submitting, setSubmitting] = useState(false);
-
-	const saveHostedSource = (
-		provider: HostedSource,
-		applicationId: string,
-		hosted: ApplicationForm["hosted"],
-		advanced: ApplicationForm["advanced"],
-	) => {
-		const shared = {
-			applicationId,
-			watchPaths: deploysOnTag({ source: provider, hosted })
-				? []
-				: parseWatchPaths(advanced.watchPaths),
-			enableSubmodules: advanced.enableSubmodules,
-		};
-		switch (provider) {
-			case "github":
-				return saveGithub.mutateAsync({
-					...shared,
-					githubId: hosted.providerId,
-					owner: hosted.owner,
-					repository: hosted.name,
-					branch: hosted.branch,
-					buildPath: hosted.buildPath,
-					triggerType: hosted.triggerType,
-				});
-			case "gitlab":
-				return saveGitlab.mutateAsync({
-					...shared,
-					gitlabId: hosted.providerId,
-					gitlabOwner: hosted.owner,
-					gitlabRepository: hosted.name,
-					gitlabProjectId: Number(hosted.projectId),
-					gitlabPathNamespace: hosted.pathNamespace,
-					gitlabBranch: hosted.branch,
-					gitlabBuildPath: hosted.buildPath,
-				});
-			case "bitbucket":
-				return saveBitbucket.mutateAsync({
-					...shared,
-					bitbucketId: hosted.providerId,
-					bitbucketOwner: hosted.owner,
-					bitbucketRepository: hosted.name,
-					bitbucketRepositorySlug: hosted.slug || hosted.name,
-					bitbucketBranch: hosted.branch,
-					bitbucketBuildPath: hosted.buildPath,
-				});
-			case "gitea":
-				return saveGitea.mutateAsync({
-					...shared,
-					giteaId: hosted.providerId,
-					giteaOwner: hosted.owner,
-					giteaRepository: hosted.name,
-					giteaBranch: hosted.branch,
-					giteaBuildPath: hosted.buildPath,
-				});
-		}
-	};
 
 	const validate = (fields: readonly string[]) => () =>
 		form.trigger(fields as (keyof ApplicationForm)[], { shouldFocus: true });
@@ -196,72 +129,12 @@ export const CreateApplicationWizard = () => {
 			}
 		};
 
-		if (isHostedSource(values.source)) {
-			const provider = values.source;
-			await attempt("Source", () =>
-				saveHostedSource(
-					provider,
-					applicationId,
-					values.hosted,
-					values.advanced,
-				),
-			);
+		if (values.source !== "later") {
+			await attempt("Source", () => saveSource(applicationId, values));
 		}
-		if (values.source === "git") {
-			await attempt("Source", () =>
-				saveGit.mutateAsync({
-					applicationId,
-					customGitUrl: values.git.url.trim(),
-					customGitBranch: values.git.branch,
-					customGitBuildPath: values.git.buildPath,
-					customGitSSHKeyId: values.git.sshKeyId || null,
-					watchPaths: parseWatchPaths(values.advanced.watchPaths),
-					enableSubmodules: values.advanced.enableSubmodules,
-				}),
-			);
-		}
-		if (values.source === "docker") {
-			await attempt("Source", () =>
-				saveDocker.mutateAsync({
-					applicationId,
-					dockerImage: values.docker.image.trim(),
-					registryUrl: values.docker.registryUrl || null,
-					username: values.docker.username || null,
-					password: values.docker.password || null,
-				}),
-			);
-		}
-
 		if (buildsFromSource(values.source)) {
-			const { build } = values;
-			const is = (type: BuildType) => build.type === type;
 			await attempt("Build settings", () =>
-				saveBuildType.mutateAsync({
-					applicationId,
-					buildType: build.type,
-					dockerfile: is(BuildType.dockerfile)
-						? build.dockerfile || "Dockerfile"
-						: null,
-					dockerContextPath: is(BuildType.dockerfile)
-						? build.dockerContextPath
-						: null,
-					dockerBuildStage: is(BuildType.dockerfile)
-						? build.dockerBuildStage
-						: null,
-					publishDirectory: is(BuildType.nixpacks)
-						? build.publishDirectory || null
-						: null,
-					isStaticSpa:
-						is(BuildType.nixpacks) || is(BuildType.static)
-							? build.isStaticSpa
-							: null,
-					herokuVersion: is(BuildType.heroku_buildpacks)
-						? build.herokuVersion
-						: null,
-					railpackVersion: is(BuildType.railpack)
-						? build.railpackVersion
-						: null,
-				}),
+				saveBuild(applicationId, values.build),
 			);
 		}
 

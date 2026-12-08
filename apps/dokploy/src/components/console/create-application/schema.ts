@@ -13,7 +13,7 @@ export type HostedSource = (typeof HOSTED_SOURCES)[number];
 export const SOURCES = [...HOSTED_SOURCES, "git", "docker", "later"] as const;
 export type Source = (typeof SOURCES)[number];
 
-export const isHostedSource = (source: Source): source is HostedSource =>
+export const isHostedSource = (source: string): source is HostedSource =>
 	(HOSTED_SOURCES as readonly string[]).includes(source);
 
 export const DOMAIN_MODES = ["none", "generated", "custom"] as const;
@@ -177,24 +177,26 @@ export const makeApplicationSchema = ({
 
 export type ApplicationForm = z.infer<ReturnType<typeof makeApplicationSchema>>;
 
+export const emptyHosted = (): ApplicationForm["hosted"] => ({
+	providerId: "",
+	repository: "",
+	owner: "",
+	name: "",
+	slug: "",
+	projectId: "",
+	pathNamespace: "",
+	branch: "",
+	buildPath: "/",
+	triggerType: "push",
+});
+
 export const applicationDefaults = (slug: string): ApplicationForm => ({
 	name: "",
 	appName: `${slug}-`,
 	description: "",
 	serverId: "",
 	source: "github",
-	hosted: {
-		providerId: "",
-		repository: "",
-		owner: "",
-		name: "",
-		slug: "",
-		projectId: "",
-		pathNamespace: "",
-		branch: "",
-		buildPath: "/",
-		triggerType: "push",
-	},
+	hosted: emptyHosted(),
 	git: { url: "", branch: "main", buildPath: "/", sshKeyId: "" },
 	advanced: { watchPaths: "", enableSubmodules: false },
 	docker: { image: "", registryUrl: "", username: "", password: "" },
