@@ -15,8 +15,6 @@ import { ShowResources } from "~/components/dashboard/application/advanced/show-
 import { ShowTraefikConfig } from "~/components/dashboard/application/advanced/traefik/show-traefik-config";
 import { ShowVolumes } from "~/components/dashboard/application/advanced/volumes/show-volumes";
 import { ShowDeployments } from "~/components/dashboard/application/deployments/show-deployments";
-import { ShowDomains } from "~/components/dashboard/application/domains/show-domains";
-import { ShowEnvironment } from "~/components/dashboard/application/environment/show";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { ShowDockerLogs } from "~/components/dashboard/application/logs/show";
 import { ShowPatches } from "~/components/dashboard/application/patches/show-patches";
@@ -37,6 +35,8 @@ import { StatusIndicator } from "../status-indicator";
 import { ApplicationActions } from "./application-actions";
 import { ApplicationDetails } from "./application-details";
 import { ApplicationConfiguration } from "./configuration";
+import { DomainsPanel } from "./domains-panel";
+import { EnvironmentPanel } from "./environment-panel";
 
 const ROUTE =
 	"/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId";
@@ -184,12 +184,21 @@ export const ConsoleApplication = () => {
 						</TabsContent>
 						{permissions?.envVars.read && (
 							<TabsContent value="environment" className="pt-4">
-								<ShowEnvironment applicationId={applicationId} />
+								<EnvironmentPanel
+									application={application}
+									canEdit={!!permissions?.envVars.write}
+								/>
 							</TabsContent>
 						)}
 						{permissions?.domain.read && (
 							<TabsContent value="domains" className="pt-4">
-								<ShowDomains id={applicationId} type="application" />
+								<DomainsPanel
+									applicationId={applicationId}
+									serverId={application.serverId}
+									serverIp={
+										application.server?.ipAddress ?? hostIp ?? undefined
+									}
+								/>
 							</TabsContent>
 						)}
 						{permissions?.deployment.read && (
