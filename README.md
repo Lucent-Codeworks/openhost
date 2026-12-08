@@ -50,12 +50,22 @@ Dokploy includes multiple features to make your life easier.
 
 ## 🚀 Getting Started
 
-To get started, run the following command on a VPS:
-
-Want to skip the installation process? [Try the Dokploy Cloud](https://app.dokploy.com).
+To get started, run the following command as root on a VPS:
 
 ```bash
-curl -sSL https://dokploy.com/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/Lucent-Codeworks/openhost/main/scripts/install.sh | bash
+```
+
+This installs the [`lucentcodeworks/openhost`](https://hub.docker.com/r/lucentcodeworks/openhost) image. By default it uses the newest GitHub release, or `latest` if none exists yet. To pin a tag, set `DOKPLOY_VERSION`:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/Lucent-Codeworks/openhost/main/scripts/install.sh | DOKPLOY_VERSION=v0.31.9 bash
+```
+
+To update an existing install in place:
+
+```bash
+docker service update --image lucentcodeworks/openhost:<tag> dokploy
 ```
 
 For detailed documentation, visit [docs.dokploy.com](https://docs.dokploy.com).

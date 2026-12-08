@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE_NAME: dokploy/dokploy
+  IMAGE_NAME: lucentcodeworks/openhost
 
 permissions:
   contents: read
@@ -156,12 +156,11 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "npm_version=${VERSION#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Fetch install.sh
+      - name: Pin install.sh to this release
         env:
           RELEASE_VERSION: ${{ steps.get_version.outputs.version }}
         run: |
-          curl -fsSL https://raw.githubusercontent.com/Dokploy/website/main/apps/website/public/install.sh -o install.sh
-          head -1 install.sh | grep -q '^#!' || { echo "Downloaded install.sh is not a shell script"; exit 1; }
+          cp scripts/install.sh install.sh
           grep -q 'DOKPLOY_VERSION' install.sh || { echo "install.sh no longer supports DOKPLOY_VERSION pinning"; exit 1; }
           { head -1 install.sh; echo "DOKPLOY_VERSION=\"\${DOKPLOY_VERSION:-${RELEASE_VERSION}}\""; tail -n +2 install.sh; } > install-pinned.sh
           mv install-pinned.sh install.sh
@@ -181,7 +180,8 @@ jobs:
 
   sync-version:
     needs: [generate-release]
-    if: github.ref == 'refs/heads/main'
+    # Pushes to the upstream Dokploy MCP/CLI/SDK repos, which this fork cannot write to.
+    if: github.ref == 'refs/heads/main' && github.repository_owner == 'Dokploy'
     runs-on: ubuntu-latest
     env:
       NPM_VERSION: ${{ needs.generate-release.outputs.npm_version }}

@@ -8,6 +8,7 @@ const noop = vi.fn();
 
 vi.mock("@dokploy/server", () => ({
 	CLEANUP_CRON_JOB: "0 0 * * *",
+	DOKPLOY_IMAGE: "lucentcodeworks/openhost",
 	checkGPUStatus: noop,
 	checkPortInUse: noop,
 	checkPostgresHealth: noop,
@@ -143,7 +144,11 @@ describe("settings.updateServer", () => {
 
 		expect(mockSpawnAsync).toHaveBeenCalledWith(
 			"docker",
-			expect.arrayContaining(["service", "update", "dokploy/dokploy:v9.9.9"]),
+			expect.arrayContaining([
+				"service",
+				"update",
+				"lucentcodeworks/openhost:v9.9.9",
+			]),
 		);
 	});
 });

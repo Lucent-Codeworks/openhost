@@ -51,7 +51,7 @@ feat: add new feature
 
 ## Setup
 
-Before you start, please make the clone based on the `canary` branch, since the `main` branch is the source of truth and should always reflect the latest stable release, also the PRs will be merged to the `canary` branch.
+Before you start, please make the clone based on the `main` branch. PRs are merged into `main`.
 
 We use Node v24.22.1 and recommend this specific version. If you have nvm installed, you can run `nvm install 24.22.1 && nvm use` in the root directory.
 
@@ -112,7 +112,7 @@ then run build command
 pnpm run docker:build
 ```
 
-To push the docker image
+To push the docker image to [`lucentcodeworks/openhost`](https://hub.docker.com/r/lucentcodeworks/openhost) (requires `docker login` with push access)
 
 ```bash
 pnpm run docker:push
@@ -169,7 +169,7 @@ curl -sSL "https://github.com/buildpacks/pack/releases/download/v0.39.1/pack-v0.
 
 ## Pull Request
 
-- The `canary` branch is the source of truth and should always reflect the latest stable release.
+- The `main` branch is the source of truth and should always reflect the latest stable release.
 - Create a new branch for each feature or bug fix.
 - Make sure to add tests for your changes.
 - Make sure to update the documentation for any changes Go to the [docs.dokploy.com](https://docs.dokploy.com) website to see the changes.

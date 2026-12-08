@@ -24,7 +24,7 @@ on:
         default: ''
 
 env:
-  DOKPLOY_IMAGE:   dokploy/dokploy
+  DOKPLOY_IMAGE:   lucentcodeworks/openhost
   DOKPLOY_SERVICE: dokploy
   DOKPLOY_PORT:    3000
 
@@ -55,9 +55,9 @@ jobs:
             [ "$(printf '%s\n%s\n' "${1#v}" "${2#v}" | sort -V | tail -n1)" = "${1#v}" ]
           }
 
-          # Fetch all semver tags from Docker Hub (dokploy/dokploy)
+          # Fetch all semver tags from Docker Hub ($DOKPLOY_IMAGE)
           ALL_TAGS=$(curl -fsSL \
-            "https://hub.docker.com/v2/repositories/dokploy/dokploy/tags?page_size=100" | \
+            "https://hub.docker.com/v2/repositories/${DOKPLOY_IMAGE}/tags?page_size=100" | \
             jq -r '.results[].name' | \
             grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | \
             sort -V)
@@ -134,7 +134,7 @@ jobs:
       #   • initializes Docker Swarm + dokploy-network itself
       - name: Install Dokploy at VERSION A (${{ matrix.pair.from }})
         run: |
-          curl -fsSL https://dokploy.com/install.sh -o /tmp/install.sh
+          curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/scripts/install.sh" -o /tmp/install.sh
           chmod +x /tmp/install.sh
           sudo -E env \
             DOKPLOY_VERSION="${{ matrix.pair.from }}" \

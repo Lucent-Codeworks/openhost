@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   build-and-push-cloud-image:
+    # Publishes to upstream Dokploy registries/repos, which this fork cannot write to.
+    if: github.repository_owner == 'Dokploy'
     runs-on: ubuntu-latest
 
     steps:
@@ -49,6 +51,8 @@ jobs:
             NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
 
   build-and-push-schedule-image:
+    # Publishes to upstream Dokploy registries/repos, which this fork cannot write to.
+    if: github.repository_owner == 'Dokploy'
     runs-on: ubuntu-latest
 
     steps:
@@ -83,6 +87,8 @@ jobs:
           platforms: linux/amd64
 
   build-and-push-server-image:
+    # Publishes to upstream Dokploy registries/repos, which this fork cannot write to.
+    if: github.repository_owner == 'Dokploy'
     runs-on: ubuntu-latest
 
     steps:

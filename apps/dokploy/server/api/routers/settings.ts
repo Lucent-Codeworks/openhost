@@ -14,6 +14,7 @@ import {
 	cleanupSystem,
 	cleanupVolumes,
 	DEFAULT_UPDATE_DATA,
+	DOKPLOY_IMAGE,
 	findServerById,
 	findShadowedHostsSafely,
 	findShadowedLetsEncryptHosts,
@@ -694,7 +695,7 @@ export const settingsRouter = createTRPCRouter({
 				"update",
 				"--force",
 				"--image",
-				`dokploy/dokploy:${data.latestVersion}`,
+				`${DOKPLOY_IMAGE}:${data.latestVersion}`,
 				"dokploy",
 			]);
 			await audit(ctx, {

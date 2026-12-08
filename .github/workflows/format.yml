@@ -2,9 +2,9 @@ name: autofix.ci
 
 on:
   push:
-    branches: [canary]
+    branches: [main]
   pull_request:
-    branches: [canary]
+    branches: [main]
 
 permissions:
   contents: read
