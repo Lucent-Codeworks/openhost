@@ -1,42 +1,24 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SegmentedControl from "@cloudscape-design/components/segmented-control";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import type { SandboxTemplateName } from "@dokploy/server/db/schema";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { useNavigate } from "@tanstack/react-router";
-import { Box, PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
-import { Textarea } from "~/components/ui/textarea";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput, RhfSelect, RhfTextarea } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
+
+const LOCAL = "local";
 
 const schema = z
 	.object({
@@ -97,6 +79,7 @@ export const AddSandbox = ({ serverId }: Props) => {
 		resolver: zodResolver(schema),
 	});
 	const source = form.watch("source");
+	const close = () => setOpen(false);
 
 	const onSubmit = async (values: FormValues) => {
 		try {
@@ -115,7 +98,7 @@ export const AddSandbox = ({ serverId }: Props) => {
 				envVars: values.envVars?.trim() || undefined,
 				runtime: values.runtime?.trim() || undefined,
 			});
-			toast.success("Sandbox created");
+			notify("success", { header: "Sandbox created" });
 			await utils.sandbox.list.invalidate();
 			setOpen(false);
 			form.reset();
@@ -124,292 +107,167 @@ export const AddSandbox = ({ serverId }: Props) => {
 				params: { sandboxId: sandbox.sandboxId },
 			});
 		} catch {
-			toast.error("Error creating the sandbox");
+			notify("error", { header: "Couldn't create the sandbox" });
 		}
 	};
 
+	const serverOptions = [
+		...(showLocalOption ? [{ value: LOCAL, label: "This server" }] : []),
+		...(servers ?? []).map((s) => ({ value: s.serverId, label: s.name })),
+	];
+
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger asChild>
-				<Button>
-					<PlusIcon className="size-4" />
-					Create Sandbox
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl md:max-h-[90vh] overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						<Box className="size-5 text-muted-foreground" />
-						New Sandbox
-					</DialogTitle>
-					<DialogDescription>
-						An ephemeral, resource-limited container you can drive through the
-						API. It is removed automatically when its timeout expires.
-					</DialogDescription>
-				</DialogHeader>
-				{error && <AlertBlock type="error">{error.message}</AlertBlock>}
-				<Form {...form}>
-					<form
-						id="add-sandbox-form"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid gap-4"
-					>
-						<FormField
+		<>
+			<Button variant="primary" onClick={() => setOpen(true)}>
+				Create sandbox
+			</Button>
+			<Modal
+				visible={open}
+				onDismiss={close}
+				size="medium"
+				header={
+					<Header description="An ephemeral, resource-limited container you can drive through the API. It's removed automatically when its timeout expires.">
+						New sandbox
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={close}
+						primaryLabel="Create"
+						onPrimary={() => form.handleSubmit(onSubmit)()}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						form.handleSubmit(onSubmit)();
+					}}
+				>
+					<SpaceBetween size="l">
+						{error && <Alert type="error">{error.message}</Alert>}
+						<RhfInput
 							control={form.control}
 							name="name"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Name</FormLabel>
-									<FormControl>
-										<Input placeholder="my-sandbox" {...field} />
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Name"
+							placeholder="my-sandbox"
+							optional
 						/>
-
-						<FormField
+						<Controller
 							control={form.control}
 							name="source"
 							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Image</FormLabel>
-									<Tabs value={field.value} onValueChange={field.onChange}>
-										<TabsList>
-											<TabsTrigger value="template">Template</TabsTrigger>
-											<TabsTrigger value="image">Custom image</TabsTrigger>
-										</TabsList>
-									</Tabs>
-								</FormItem>
+								<FormField label="Image">
+									<SegmentedControl
+										selectedId={field.value}
+										onChange={({ detail }) => field.onChange(detail.selectedId)}
+										options={[
+											{ id: "template", text: "Template" },
+											{ id: "image", text: "Custom image" },
+										]}
+									/>
+								</FormField>
 							)}
 						/>
-
 						{source === "template" ? (
-							<FormField
+							<RhfSelect
 								control={form.control}
 								name="template"
-								render={({ field }) => (
-									<FormItem>
-										<Select value={field.value} onValueChange={field.onChange}>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a template" />
-											</SelectTrigger>
-											<SelectContent>
-												{(templates ?? []).map((template) => (
-													<SelectItem key={template.name} value={template.name}>
-														<span className="capitalize">{template.name}</span>
-														<span className="text-muted-foreground">
-															{" "}
-															· {template.description}
-														</span>
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Template"
+								placeholder="Select a template"
+								options={(templates ?? []).map((t) => ({
+									value: t.name,
+									label: t.name,
+									description: t.description,
+								}))}
 							/>
 						) : (
-							<FormField
+							<RhfInput
 								control={form.control}
 								name="image"
-								render={({ field }) => (
-									<FormItem>
-										<FormControl>
-											<Input placeholder="alpine:3.20" {...field} />
-										</FormControl>
-										<FormDescription>
-											The image must contain a POSIX shell (sh) and tail.
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Custom image"
+								placeholder="alpine:3.20"
+								description="The image must contain a POSIX shell (sh) and tail."
 							/>
 						)}
-
 						{(servers?.length ?? 0) > 0 && (
-							<FormField
+							<Controller
 								control={form.control}
 								name="serverId"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Server</FormLabel>
+								render={({ field, fieldState }) => (
+									<FormField
+										label="Server"
+										errorText={fieldState.error?.message}
+									>
 										<Select
-											value={field.value ?? "dokploy"}
-											onValueChange={(value) =>
-												field.onChange(value === "dokploy" ? null : value)
+											selectedOption={
+												serverOptions.find(
+													(o) => o.value === (field.value ?? LOCAL),
+												) ?? null
 											}
-										>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a server" />
-											</SelectTrigger>
-											<SelectContent>
-												{showLocalOption && (
-													<SelectItem value="dokploy">
-														Dokploy Server
-													</SelectItem>
-												)}
-												{servers?.map((server) => (
-													<SelectItem
-														key={server.serverId}
-														value={server.serverId}
-													>
-														{server.name}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										<FormMessage />
-									</FormItem>
+											onChange={({ detail }) =>
+												field.onChange(
+													detail.selectedOption.value === LOCAL
+														? null
+														: detail.selectedOption.value,
+												)
+											}
+											options={serverOptions}
+											placeholder="Select a server"
+										/>
+									</FormField>
 								)}
 							/>
 						)}
-
-						<div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-							<FormField
+						<ColumnLayout columns={3}>
+							<RhfInput
 								control={form.control}
 								name="cpu"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>CPU cores</FormLabel>
-										<FormControl>
-											<Input
-												type="number"
-												step="0.1"
-												min={0.1}
-												{...field}
-												onChange={(event) =>
-													field.onChange(event.target.valueAsNumber)
-												}
-											/>
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="CPU cores"
+								type="number"
 							/>
-							<FormField
+							<RhfInput
 								control={form.control}
 								name="memoryMb"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Memory (MB)</FormLabel>
-										<FormControl>
-											<Input
-												type="number"
-												step="64"
-												min={64}
-												{...field}
-												onChange={(event) =>
-													field.onChange(event.target.valueAsNumber)
-												}
-											/>
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Memory (MB)"
+								type="number"
 							/>
-							<FormField
+							<RhfInput
 								control={form.control}
 								name="timeoutMinutes"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Timeout (minutes)</FormLabel>
-										<FormControl>
-											<Input
-												type="number"
-												step="1"
-												min={1}
-												{...field}
-												onChange={(event) =>
-													field.onChange(event.target.valueAsNumber)
-												}
-											/>
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Timeout (minutes)"
+								type="number"
 							/>
-						</div>
-
-						<FormField
+						</ColumnLayout>
+						<RhfSelect
 							control={form.control}
 							name="networkMode"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Network</FormLabel>
-									<Select value={field.value} onValueChange={field.onChange}>
-										<SelectTrigger>
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="isolated">
-												Isolated (no network access)
-											</SelectItem>
-											<SelectItem value="internet">Internet access</SelectItem>
-										</SelectContent>
-									</Select>
-									<FormDescription>
-										Sandboxes are never attached to dokploy-network or any
-										application network.
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Network"
+							description="Sandboxes never join the shared service network or any application network."
+							options={[
+								{ value: "isolated", label: "Isolated (no network access)" },
+								{ value: "internet", label: "Internet access" },
+							]}
 						/>
-
-						<FormField
+						<RhfInput
 							control={form.control}
 							name="runtime"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Runtime</FormLabel>
-									<FormControl>
-										<Input
-											placeholder="runc (default)"
-											className="font-mono"
-											{...field}
-										/>
-									</FormControl>
-									<FormDescription>
-										Optional Docker runtime, for example runsc (gVisor). It must
-										be installed and registered on the server.
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Runtime"
+							placeholder="runc"
+							optional
+							description="A Docker runtime such as runsc (gVisor). It must be installed and registered on the server."
 						/>
-
-						<FormField
+						<RhfTextarea
 							control={form.control}
 							name="envVars"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Environment variables</FormLabel>
-									<FormControl>
-										<Textarea
-											placeholder={"KEY=value\nOTHER=value"}
-											className="font-mono min-h-[80px]"
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Environment variables"
+							placeholder={"KEY=value\nOTHER=value"}
+							optional
 						/>
-					</form>
-				</Form>
-				<DialogFooter>
-					<Button
-						type="submit"
-						form="add-sandbox-form"
-						isLoading={isPending}
-						disabled={isPending}
-					>
-						Create
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

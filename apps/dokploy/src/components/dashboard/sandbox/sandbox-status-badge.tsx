@@ -1,16 +1,23 @@
-import { Badge } from "~/components/ui/badge";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
 
 type SandboxStatus = "creating" | "running" | "killed" | "error";
 
-const variants: Record<SandboxStatus, "green" | "yellow" | "blank" | "red"> = {
-	running: "green",
-	creating: "yellow",
-	killed: "blank",
-	error: "red",
+const TYPES: Record<SandboxStatus, StatusIndicatorProps.Type> = {
+	running: "success",
+	creating: "in-progress",
+	killed: "stopped",
+	error: "error",
+};
+
+const LABELS: Record<SandboxStatus, string> = {
+	running: "Running",
+	creating: "Creating",
+	killed: "Killed",
+	error: "Error",
 };
 
 export const SandboxStatusBadge = ({ status }: { status: SandboxStatus }) => (
-	<Badge variant={variants[status]} className="capitalize">
-		{status}
-	</Badge>
+	<StatusIndicator type={TYPES[status]}>{LABELS[status]}</StatusIndicator>
 );
