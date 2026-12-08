@@ -1,27 +1,15 @@
-import { DownloadIcon, Loader2 } from "lucide-react";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
 import { useMemo, useState } from "react";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import { ScrollArea } from "~/components/ui/scroll-area";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import { StatusIndicator } from "~/components/console/status-indicator";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -77,7 +65,7 @@ export const VaultImportDialog = ({
 }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const [vaultProviderId, setVaultProviderId] = useState<string | undefined>();
-	const [selected, setSelected] = useState<Set<string>>(new Set());
+	const [selected, setSelected] = useState<string[]>([]);
 	const [keyOverrides, setKeyOverrides] = useState<Record<string, string>>({});
 
 	const { data: allProviders } = api.vaultProvider.all.useQuery();
@@ -99,12 +87,17 @@ export const VaultImportDialog = ({
 	const activeProvider = providers.find(
 		(p) => p.vaultProviderId === activeProviderId,
 	);
+	const providerOptions = providers.map((p) => ({
+		value: p.vaultProviderId,
+		label: p.name,
+		description: p.providerType,
+	}));
 
 	const { data: secretNames, isLoading } =
 		api.vaultProvider.listSecretNames.useQuery(
 			{
-				vaultProviderId: activeProviderId!,
-				projectId: projectId!,
+				vaultProviderId: activeProviderId ?? "",
+				projectId: projectId ?? "",
 				environmentId,
 			},
 			{ enabled: isOpen && !!activeProviderId && !!projectId },
@@ -115,63 +108,32 @@ export const VaultImportDialog = ({
 	const rows = useMemo(
 		() =>
 			(secretNames ?? []).map((secretName) => {
-				const defaultKey = normalizeSecretName(secretName);
-				const key = keyOverrides[secretName] ?? defaultKey;
-				return {
-					secretName,
-					key,
-					conflict: existingKeys.has(key),
-				};
+				const key = keyOverrides[secretName] ?? normalizeSecretName(secretName);
+				return { secretName, key, conflict: existingKeys.has(key) };
 			}),
 		[secretNames, keyOverrides, existingKeys],
 	);
 
-	const resetState = () => {
-		setSelected(new Set());
+	const close = () => {
+		setIsOpen(false);
+		setVaultProviderId(undefined);
+		setSelected([]);
 		setKeyOverrides({});
-	};
-
-	const handleOpenChange = (open: boolean) => {
-		setIsOpen(open);
-		if (!open) {
-			setVaultProviderId(undefined);
-			resetState();
-		}
-	};
-
-	const toggleRow = (secretName: string, checked: boolean) => {
-		setSelected((prev) => {
-			const next = new Set(prev);
-			if (checked) next.add(secretName);
-			else next.delete(secretName);
-			return next;
-		});
-	};
-
-	const toggleAll = () => {
-		const selectableNonConflicting = rows.filter((r) => !r.conflict);
-		const allSelected =
-			selectableNonConflicting.length > 0 &&
-			selectableNonConflicting.every((r) => selected.has(r.secretName));
-		setSelected(
-			allSelected
-				? new Set()
-				: new Set(selectableNonConflicting.map((r) => r.secretName)),
-		);
 	};
 
 	const handleImport = () => {
 		if (!activeProvider) return;
 		let next = currentEnv;
 		for (const row of rows) {
-			if (!selected.has(row.secretName)) continue;
-			const ref = `\${{vault.${activeProvider.name}.${row.secretName}}}`;
-			next = setEnvValue(next, row.key, ref);
+			if (!selected.includes(row.secretName)) continue;
+			next = setEnvValue(
+				next,
+				row.key,
+				`\${{vault.${activeProvider.name}.${row.secretName}}}`,
+			);
 		}
 		onImport(next);
-		setIsOpen(false);
-		setVaultProviderId(undefined);
-		resetState();
+		close();
 	};
 
 	if (!projectId || providers.length === 0) {
@@ -179,129 +141,107 @@ export const VaultImportDialog = ({
 	}
 
 	return (
-		<Dialog open={isOpen} onOpenChange={handleOpenChange}>
-			<DialogTrigger asChild>
-				<Button type="button" variant="outline" size="sm">
-					<DownloadIcon className="mr-2 size-4" />
-					Import from Vault
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle>Import secrets from vault</DialogTitle>
-					<DialogDescription>
-						Select the secrets to import as{" "}
-						<code>{"${{vault.<provider>.<secret>}}"}</code> references. Secrets
-						already defined below are skipped unless you check them explicitly.
-					</DialogDescription>
-				</DialogHeader>
-
-				<div className="flex flex-col gap-4">
-					<div className="flex flex-col gap-2">
-						<Label>Vault provider</Label>
+		<>
+			<Button iconName="download" onClick={() => setIsOpen(true)}>
+				Import from vault
+			</Button>
+			<Modal
+				visible={isOpen}
+				onDismiss={close}
+				size="large"
+				header={
+					<Header description="Each selected secret is added as a vault reference. Secrets already defined are skipped unless you select them.">
+						Import secrets from vault
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={close}
+						primaryLabel={`Import ${selected.length || ""} ${selected.length === 1 ? "secret" : "secrets"}`}
+						onPrimary={handleImport}
+						disabled={selected.length === 0}
+					/>
+				}
+			>
+				<SpaceBetween size="l">
+					<FormField label="Vault provider">
 						<Select
-							value={activeProviderId}
-							onValueChange={(value) => {
-								setVaultProviderId(value);
-								resetState();
+							selectedOption={
+								providerOptions.find((o) => o.value === activeProviderId) ??
+								null
+							}
+							onChange={({ detail }) => {
+								setVaultProviderId(detail.selectedOption.value);
+								setSelected([]);
+								setKeyOverrides({});
 							}}
-						>
-							<SelectTrigger>
-								<SelectValue placeholder="Select a provider" />
-							</SelectTrigger>
-							<SelectContent>
-								{providers.map((provider) => (
-									<SelectItem
-										key={provider.vaultProviderId}
-										value={provider.vaultProviderId}
-									>
-										{provider.name} ({provider.providerType})
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-
-					{isLoading ? (
-						<div className="flex items-center justify-center gap-2 py-8 text-muted-foreground text-sm">
-							<Loader2 className="size-4 animate-spin" />
-							Loading secrets...
-						</div>
-					) : rows.length === 0 ? (
-						<div className="py-8 text-center text-muted-foreground text-sm">
-							No secrets found for this provider.
-						</div>
-					) : (
-						<>
-							<div className="flex items-center justify-between">
-								<Label className="flex items-center gap-2">
-									<Checkbox
-										checked={
-											rows.some((r) => !r.conflict) &&
-											rows
-												.filter((r) => !r.conflict)
-												.every((r) => selected.has(r.secretName))
+							options={providerOptions}
+						/>
+					</FormField>
+					<Table
+						variant="embedded"
+						items={rows}
+						trackBy="secretName"
+						loading={isLoading}
+						loadingText="Loading secrets"
+						selectionType="multi"
+						selectedItems={rows.filter((r) => selected.includes(r.secretName))}
+						onSelectionChange={({ detail }) =>
+							setSelected(detail.selectedItems.map((r) => r.secretName))
+						}
+						header={
+							<Header
+								counter={
+									rows.length
+										? `(${selected.length}/${rows.length})`
+										: undefined
+								}
+							>
+								Secrets
+							</Header>
+						}
+						columnDefinitions={[
+							{
+								id: "secret",
+								header: "Secret",
+								cell: (r) => <Box variant="code">{r.secretName}</Box>,
+							},
+							{
+								id: "key",
+								header: "Variable name",
+								cell: (r) => (
+									<Input
+										value={r.key}
+										onChange={({ detail }) =>
+											setKeyOverrides((prev) => ({
+												...prev,
+												[r.secretName]: detail.value
+													.toUpperCase()
+													.replace(/[^A-Z0-9_]/g, "_"),
+											}))
 										}
-										onCheckedChange={toggleAll}
 									/>
-									Select all
-								</Label>
-								<span className="text-muted-foreground text-sm">
-									{selected.size} selected
-								</span>
-							</div>
-							<ScrollArea className="h-80 rounded-md border">
-								<div className="flex flex-col divide-y">
-									{rows.map((row) => (
-										<div
-											key={row.secretName}
-											className="flex items-center gap-3 p-3"
-										>
-											<Checkbox
-												checked={selected.has(row.secretName)}
-												onCheckedChange={(checked) =>
-													toggleRow(row.secretName, checked === true)
-												}
-											/>
-											<div className="flex min-w-0 flex-1 flex-col gap-1">
-												<span className="truncate font-mono text-muted-foreground text-xs">
-													{row.secretName}
-												</span>
-												<Input
-													value={row.key}
-													onChange={(e) =>
-														setKeyOverrides((prev) => ({
-															...prev,
-															[row.secretName]: e.target.value
-																.toUpperCase()
-																.replace(/[^A-Z0-9_]/g, "_"),
-														}))
-													}
-													className="h-8 font-mono text-sm"
-												/>
-											</div>
-											{row.conflict && (
-												<Badge variant="secondary">already exists</Badge>
-											)}
-										</div>
-									))}
-								</div>
-							</ScrollArea>
-						</>
-					)}
-				</div>
-
-				<DialogFooter>
-					<Button
-						type="button"
-						onClick={handleImport}
-						disabled={selected.size === 0}
-					>
-						Import {selected.size > 0 ? selected.size : ""} secret
-						{selected.size === 1 ? "" : "s"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+								),
+							},
+							{
+								id: "conflict",
+								header: "",
+								cell: (r) =>
+									r.conflict && (
+										<StatusIndicator type="warning">
+											Already defined
+										</StatusIndicator>
+									),
+							},
+						]}
+						empty={
+							<Box textAlign="center" color="text-status-inactive">
+								No secrets found for this provider.
+							</Box>
+						}
+					/>
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

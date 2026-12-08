@@ -1,58 +1,28 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Tiles from "@cloudscape-design/components/tiles";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { AlertTriangle, Database, HelpCircle } from "lucide-react";
-import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { useEffect } from "react";
+import { Controller, type Resolver, useForm } from "react-hook-form";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { DB_ENGINE_ICONS } from "~/components/icons/data-tools-icons";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import {
-	LibsqlIcon,
-	MariadbIcon,
-	MongodbIcon,
-	MysqlIcon,
-	PostgresqlIcon,
-	RedisIcon,
-} from "~/components/icons/data-tools-icons";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
-import { Textarea } from "~/components/ui/textarea";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
+	RhfInput,
+	RhfSelect,
+	RhfTextarea,
+	RhfToggle,
+} from "~/components/kit/rhf";
+import { generateRandomPassword } from "~/lib/password-utils";
 import { slugify } from "~/lib/slug";
 import { api } from "~/utils/api";
 import { APP_NAME_MESSAGE, APP_NAME_REGEX } from "~/utils/schema";
+import { NameField, ServerField, toServerId } from "./new-service-fields";
 
 type DbType = z.infer<typeof mySchema>["type"];
 
@@ -180,623 +150,321 @@ const mySchema = z
 		}
 	});
 
-const databasesMap = {
-	postgres: {
-		icon: <PostgresqlIcon />,
-		label: "PostgreSQL",
-	},
-	mongo: {
-		icon: <MongodbIcon />,
-		label: "MongoDB",
-	},
-	mariadb: {
-		icon: <MariadbIcon />,
-		label: "MariaDB",
-	},
-	mysql: {
-		icon: <MysqlIcon />,
-		label: "MySQL",
-	},
-	redis: {
-		icon: <RedisIcon />,
-		label: "Redis",
-	},
-	libsql: {
-		icon: <LibsqlIcon className="size-10" />,
-		label: "libSQL",
-	},
-};
+const ENGINES: { value: DbType; label: string }[] = [
+	{ value: "postgres", label: "PostgreSQL" },
+	{ value: "mysql", label: "MySQL" },
+	{ value: "mariadb", label: "MariaDB" },
+	{ value: "mongo", label: "MongoDB" },
+	{ value: "redis", label: "Redis" },
+	{ value: "libsql", label: "libSQL" },
+];
 
 type AddDatabase = z.infer<typeof mySchema>;
+
+// The fields of every engine at once; the schema narrows them on submit.
+type FormValues = {
+	type: DbType;
+	name: string;
+	appName: string;
+	databasePassword: string;
+	dockerImage: string;
+	description: string | null;
+	serverId: string | null;
+	databaseUser?: string;
+	databaseName?: string;
+	databaseRootPassword?: string;
+	sqldNode?: "primary" | "replica";
+	sqldPrimaryUrl?: string;
+	enableNamespaces?: boolean;
+	replicaSets?: boolean;
+};
 
 interface Props {
 	environmentId: string;
 	projectName?: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
-export const AddDatabase = ({ environmentId, projectName }: Props) => {
+export const AddDatabase = ({
+	environmentId,
+	projectName,
+	open,
+	onOpenChange,
+}: Props) => {
 	const utils = api.useUtils();
-	const [visible, setVisible] = useState(false);
 	const slug = slugify(projectName);
-	const { data: isCloud } = api.settings.isCloud.useQuery();
-	const { data: webServerSettings } =
-		api.settings.getWebServerSettings.useQuery();
-	const showLocalOption = !isCloud && !webServerSettings?.remoteServersOnly;
-	const { data: servers } = api.server.withSSHKey.useQuery();
-	const libsqlMutation = api.libsql.create.useMutation();
-	const mariadbMutation = api.mariadb.create.useMutation();
-	const mongoMutation = api.mongo.create.useMutation();
-	const mysqlMutation = api.mysql.create.useMutation();
-	const postgresMutation = api.postgres.create.useMutation();
-	const redisMutation = api.redis.create.useMutation();
+	const mutations = {
+		libsql: api.libsql.create.useMutation(),
+		mariadb: api.mariadb.create.useMutation(),
+		mongo: api.mongo.create.useMutation(),
+		mysql: api.mysql.create.useMutation(),
+		postgres: api.postgres.create.useMutation(),
+		redis: api.redis.create.useMutation(),
+	};
 
-	// Get environment data to extract projectId
-	const { data: environment } = api.environment.one.useQuery({ environmentId });
-
-	const hasServers = servers && servers.length > 0;
-	// Show dropdown logic based on cloud environment
-	// Cloud: show only if there are remote servers (no Dokploy option)
-	// Self-hosted: show only if there are remote servers (Dokploy is default, hide if no remote servers)
-	const shouldShowServerDropdown = hasServers;
-
-	const form = useForm({
-		defaultValues: {
-			type: "postgres",
-			dockerImage: "",
-			name: "",
-			appName: `${slug}-`,
-			databasePassword: "",
-			description: "",
-			databaseName: "",
-			databaseUser: "",
-			serverId: null,
-		},
-		resolver: zodResolver(mySchema),
+	const defaults: FormValues = {
+		type: "postgres",
+		dockerImage: "",
+		name: "",
+		appName: `${slug}-`,
+		databasePassword: "",
+		description: "",
+		databaseName: "",
+		databaseUser: "",
+		serverId: null,
+	};
+	const form = useForm<FormValues, unknown, AddDatabase>({
+		defaultValues: defaults,
+		resolver: zodResolver(mySchema) as Resolver<
+			FormValues,
+			unknown,
+			AddDatabase
+		>,
 	});
 	const sqldNode = form.watch("sqldNode");
 	const type = form.watch("type");
-	const activeMutation = {
-		libsql: libsqlMutation,
-		mariadb: mariadbMutation,
-		mongo: mongoMutation,
-		mysql: mysqlMutation,
-		postgres: postgresMutation,
-		redis: redisMutation,
-	};
+	const mutation = mutations[type];
+
+	useEffect(() => {
+		if (open) form.reset(defaults);
+		// Only a fresh open resets; the defaults object changes every render.
+	}, [open]);
 
 	const onSubmit = async (data: AddDatabase) => {
-		const defaultDockerImage =
-			data.dockerImage || dockerImageDefaultPlaceholder[data.type];
-
-		let promise: Promise<unknown> | null = null;
-		const commonParams = {
+		const common = {
 			name: data.name,
 			appName: data.appName,
-			dockerImage: defaultDockerImage,
-			serverId: data.serverId === "dokploy" ? undefined : data.serverId,
+			dockerImage: data.dockerImage || dockerImageDefaultPlaceholder[data.type],
 			environmentId,
 			description: data.description,
+			serverId: toServerId(data.serverId) ?? null,
 		};
+		const user = (t: Exclude<DbType, "redis">, value?: string) =>
+			value || databasesUserDefaultPlaceholder[t];
 
-		if (data.type === "libsql") {
-			promise = libsqlMutation.mutateAsync({
-				...commonParams,
-				sqldNode: data.sqldNode,
-				sqldPrimaryUrl: data.sqldPrimaryUrl ?? null,
-				enableNamespaces: data.enableNamespaces,
-				databasePassword: data.databasePassword,
-				databaseUser:
-					data.databaseUser || databasesUserDefaultPlaceholder[data.type],
-				serverId: data.serverId === "dokploy" ? null : data.serverId,
-			});
-		} else if (data.type === "mariadb") {
-			promise = mariadbMutation.mutateAsync({
-				...commonParams,
-				databasePassword: data.databasePassword,
-				databaseRootPassword: data.databaseRootPassword || "",
-				databaseName: data.databaseName || "mariadb",
-				databaseUser:
-					data.databaseUser || databasesUserDefaultPlaceholder[data.type],
-				serverId: data.serverId === "dokploy" ? null : data.serverId,
-			});
-		} else if (data.type === "mongo") {
-			promise = mongoMutation.mutateAsync({
-				...commonParams,
-				databasePassword: data.databasePassword,
-				databaseUser:
-					data.databaseUser || databasesUserDefaultPlaceholder[data.type],
-				serverId: data.serverId === "dokploy" ? null : data.serverId,
-				replicaSets: data.replicaSets,
-			});
-		} else if (data.type === "mysql") {
-			promise = mysqlMutation.mutateAsync({
-				...commonParams,
-				databasePassword: data.databasePassword,
-				databaseName: data.databaseName || "mysql",
-				databaseUser:
-					data.databaseUser || databasesUserDefaultPlaceholder[data.type],
-				serverId: data.serverId === "dokploy" ? null : data.serverId,
-				databaseRootPassword: data.databaseRootPassword || "",
-			});
-		} else if (data.type === "postgres") {
-			promise = postgresMutation.mutateAsync({
-				...commonParams,
-				databasePassword: data.databasePassword,
-				databaseName: data.databaseName || "postgres",
-				databaseUser:
-					data.databaseUser || databasesUserDefaultPlaceholder[data.type],
-				serverId: data.serverId === "dokploy" ? null : data.serverId,
-			});
-		} else if (data.type === "redis") {
-			promise = redisMutation.mutateAsync({
-				...commonParams,
-				databasePassword: data.databasePassword,
-				serverId: data.serverId === "dokploy" ? null : data.serverId,
-			});
-		}
-
-		if (promise) {
-			await promise
-				.then(async () => {
-					toast.success("Database Created");
-					form.reset({
-						type: "postgres",
-						dockerImage: "",
-						name: "",
-						appName: `${projectName}-`,
-						databasePassword: "",
-						description: "",
-						databaseName: "",
-						databaseUser: "",
+		try {
+			switch (data.type) {
+				case "libsql":
+					await mutations.libsql.mutateAsync({
+						...common,
+						sqldNode: data.sqldNode,
+						sqldPrimaryUrl: data.sqldPrimaryUrl ?? null,
+						enableNamespaces: data.enableNamespaces,
+						databasePassword: data.databasePassword,
+						databaseUser: user("libsql", data.databaseUser),
 					});
-					setVisible(false);
-					// Invalidate the project query to refresh the environment data
-					await utils.environment.one.invalidate({
-						environmentId,
+					break;
+				case "mariadb":
+					await mutations.mariadb.mutateAsync({
+						...common,
+						databasePassword: data.databasePassword,
+						databaseRootPassword: data.databaseRootPassword || "",
+						databaseName: data.databaseName || "mariadb",
+						databaseUser: user("mariadb", data.databaseUser),
 					});
-				})
-				.catch(() => {
-					toast.error("Error creating a database");
-				});
+					break;
+				case "mongo":
+					await mutations.mongo.mutateAsync({
+						...common,
+						databasePassword: data.databasePassword,
+						databaseUser: user("mongo", data.databaseUser),
+						replicaSets: data.replicaSets,
+					});
+					break;
+				case "mysql":
+					await mutations.mysql.mutateAsync({
+						...common,
+						databasePassword: data.databasePassword,
+						databaseName: data.databaseName || "mysql",
+						databaseUser: user("mysql", data.databaseUser),
+						databaseRootPassword: data.databaseRootPassword || "",
+					});
+					break;
+				case "postgres":
+					await mutations.postgres.mutateAsync({
+						...common,
+						databasePassword: data.databasePassword,
+						databaseName: data.databaseName || "postgres",
+						databaseUser: user("postgres", data.databaseUser),
+					});
+					break;
+				case "redis":
+					await mutations.redis.mutateAsync({
+						...common,
+						databasePassword: data.databasePassword,
+					});
+					break;
+			}
+			notify("success", { header: `Database ${data.name} created` });
+			await utils.environment.one.invalidate({ environmentId });
+			onOpenChange(false);
+		} catch {
+			// The mutation's error is shown inline above the form.
 		}
 	};
 
+	const generate = (field: "databasePassword" | "databaseRootPassword") => (
+		<Button
+			formAction="none"
+			iconName="refresh"
+			onClick={() =>
+				form.setValue(field, generateRandomPassword(), { shouldValidate: true })
+			}
+		>
+			Generate
+		</Button>
+	);
+
+	const hasName = type === "mariadb" || type === "mysql" || type === "postgres";
+	const hasRoot = type === "mariadb" || type === "mysql";
+
 	return (
-		<Dialog open={visible} onOpenChange={setVisible}>
-			<DialogTrigger className="w-full">
-				<DropdownMenuItem
-					className="w-full cursor-pointer space-x-3"
-					onSelect={(e) => e.preventDefault()}
-				>
-					<Database className="size-4 text-muted-foreground" />
-					<span>Database</span>
-				</DropdownMenuItem>
-			</DialogTrigger>
-			<DialogContent className="md:max-h-[90vh]  sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle>Databases</DialogTitle>
-				</DialogHeader>
-
-				<Form {...form}>
-					<form
-						id="hook-form"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-8 "
-					>
-						<FormField
+		<Modal
+			visible={open}
+			onDismiss={() => onOpenChange(false)}
+			size="large"
+			header={
+				<Header description="Run a managed database container in this environment.">
+					Create database
+				</Header>
+			}
+			footer={
+				<ModalFooter
+					onCancel={() => onOpenChange(false)}
+					primaryLabel="Create database"
+					onPrimary={form.handleSubmit(onSubmit)}
+					loading={form.formState.isSubmitting}
+				/>
+			}
+		>
+			<form onSubmit={form.handleSubmit(onSubmit)}>
+				<SpaceBetween size="l">
+					{mutation.isError && (
+						<Alert type="error" header="Couldn't create the database">
+							{mutation.error?.message}
+						</Alert>
+					)}
+					<Controller
+						control={form.control}
+						name="type"
+						render={({ field }) => (
+							<FormField label="Engine" stretch>
+								<Tiles
+									value={field.value}
+									onChange={({ detail }) =>
+										field.onChange(detail.value as DbType)
+									}
+									columns={3}
+									items={ENGINES.map((engine) => {
+										const Icon = DB_ENGINE_ICONS[engine.value];
+										return {
+											value: engine.value,
+											label: engine.label,
+											image: <Icon className="size-8" />,
+										};
+									})}
+								/>
+							</FormField>
+						)}
+					/>
+					<NameField
+						control={form.control}
+						setValue={form.setValue}
+						projectSlug={slug}
+					/>
+					<ServerField control={form.control} name="serverId" />
+					<RhfInput
+						control={form.control}
+						name="appName"
+						label="App name"
+						description="The name of the Docker Swarm service."
+					/>
+					<RhfTextarea
+						control={form.control}
+						name="description"
+						label="Description"
+						optional
+					/>
+					{hasName && (
+						<RhfInput
 							control={form.control}
-							defaultValue={form.control._defaultValues.type}
-							name="type"
-							render={({ field }) => (
-								<FormItem className="space-y-3">
-									<FormLabel className="text-muted-foreground">
-										Select a database
-									</FormLabel>
-									<FormControl>
-										<RadioGroup
-											onValueChange={field.onChange}
-											defaultValue={field.value}
-											className="grid w-full grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"
-										>
-											{Object.entries(databasesMap).map(([key, value]) => (
-												<FormItem
-													key={key}
-													className="flex w-full items-center space-x-3 space-y-0"
-												>
-													<FormControl className="w-full">
-														<div>
-															<RadioGroupItem
-																value={key}
-																id={key}
-																className="peer sr-only"
-															/>
-															<Label
-																htmlFor={key}
-																className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary has-data-[state=checked]:border-primary cursor-pointer"
-															>
-																{value.icon}
-																{value.label}
-															</Label>
-														</div>
-													</FormControl>
-												</FormItem>
-											))}
-										</RadioGroup>
-									</FormControl>
-									<FormMessage />
-									{activeMutation[field.value].isError && (
-										<div className="flex flex-row gap-4 rounded-lg bg-red-50 p-2 dark:bg-red-950">
-											<AlertTriangle className="text-red-600 dark:text-red-400" />
-											<span className="text-sm text-red-600 dark:text-red-400">
-												{activeMutation[field.value].error?.message}
-											</span>
-										</div>
-									)}
-								</FormItem>
-							)}
+							name="databaseName"
+							label="Database name"
+							placeholder={`Default ${type}`}
+							optional
 						/>
-						<div className="flex flex-col gap-4">
-							<FormLabel className="text-lg font-semibold leading-none tracking-tight">
-								Fill the next fields.
-							</FormLabel>
-							<div className="flex flex-col gap-2">
-								<FormField
-									control={form.control}
-									name="name"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Name</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="Name"
-													{...field}
-													onChange={(e) => {
-														const val = e.target.value || "";
-														const serviceName = slugify(val.trim());
-														form.setValue("appName", `${slug}-${serviceName}`);
-														field.onChange(val);
-													}}
-												/>
-											</FormControl>
-
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-								{shouldShowServerDropdown && (
-									<FormField
-										control={form.control}
-										name="serverId"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Select a Server</FormLabel>
-												<Select
-													onValueChange={field.onChange}
-													defaultValue={
-														field.value ||
-														(showLocalOption ? "dokploy" : undefined)
-													}
-												>
-													<SelectTrigger>
-														<SelectValue
-															placeholder={
-																showLocalOption ? "Dokploy" : "Select a Server"
-															}
-														/>
-													</SelectTrigger>
-													<SelectContent>
-														<SelectGroup>
-															{showLocalOption && (
-																<SelectItem value="dokploy">
-																	<span className="flex items-center gap-2 justify-between w-full">
-																		<span>Dokploy</span>
-																		<span className="text-muted-foreground text-xs self-center">
-																			Default
-																		</span>
-																	</span>
-																</SelectItem>
-															)}
-															{servers?.map((server) => (
-																<SelectItem
-																	key={server.serverId}
-																	value={server.serverId}
-																>
-																	{server.name}
-																</SelectItem>
-															))}
-															<SelectLabel>
-																Servers (
-																{servers?.length + (showLocalOption ? 1 : 0)})
-															</SelectLabel>
-														</SelectGroup>
-													</SelectContent>
-												</Select>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-								<FormField
-									control={form.control}
-									name="appName"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel className="flex items-center gap-2">
-												App Name
-												<TooltipProvider delayDuration={0}>
-													<Tooltip>
-														<TooltipTrigger asChild>
-															<HelpCircle className="size-4 text-muted-foreground" />
-														</TooltipTrigger>
-														<TooltipContent side="right">
-															<p>
-																This will be the name of the Docker Swarm
-																service
-															</p>
-														</TooltipContent>
-													</Tooltip>
-												</TooltipProvider>
-											</FormLabel>
-											<FormControl>
-												<Input placeholder="my-app" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="description"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Description</FormLabel>
-											<FormControl>
-												<Textarea
-													className="h-24"
-													placeholder="Description"
-													{...field}
-													value={field.value || ""}
-												/>
-											</FormControl>
-
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-								{(type === "mariadb" ||
-									type === "mysql" ||
-									type === "postgres") && (
-									<FormField
-										control={form.control}
-										name="databaseName"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Database Name</FormLabel>
-												<FormControl>
-													<Input placeholder="Database Name" {...field} />
-												</FormControl>
-
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-
-								{type === "libsql" && (
-									<FormField
-										control={form.control}
-										name="sqldNode"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Sqld Node</FormLabel>
-												<Select
-													onValueChange={field.onChange}
-													defaultValue={field.value || "primary"}
-												>
-													<SelectTrigger>
-														<SelectValue placeholder={"primary"} />
-													</SelectTrigger>
-													<SelectContent>
-														<SelectGroup>
-															{["primary", "replica"].map((node) => (
-																<SelectItem key={node} value={node}>
-																	{node.charAt(0).toUpperCase() + node.slice(1)}
-																</SelectItem>
-															))}
-														</SelectGroup>
-													</SelectContent>
-												</Select>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-								{type === "libsql" && sqldNode === "replica" && (
-									<FormField
-										control={form.control}
-										name="sqldPrimaryUrl"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Sqld Primary URL</FormLabel>
-												<FormControl>
-													<Input
-														placeholder={"https://<host>:<port>"}
-														autoComplete="off"
-														{...field}
-													/>
-												</FormControl>
-
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-								{type === "libsql" && (
-									<FormField
-										control={form.control}
-										name="enableNamespaces"
-										render={({ field }) => {
-											return (
-												<FormItem>
-													<FormLabel>Enable Namespaces</FormLabel>
-													<FormControl>
-														<Select
-															onValueChange={(value) =>
-																field.onChange(Boolean(value))
-															}
-															defaultValue={
-																field.value ? String(field.value) : "false"
-															}
-														>
-															<SelectTrigger>
-																<SelectValue placeholder={"false"} />
-															</SelectTrigger>
-															<SelectContent>
-																<SelectGroup>
-																	{["false", "true"].map((node) => (
-																		<SelectItem key={node} value={node}>
-																			{node.charAt(0).toUpperCase() +
-																				node.slice(1)}
-																		</SelectItem>
-																	))}
-																</SelectGroup>
-															</SelectContent>
-														</Select>
-													</FormControl>
-
-													<FormMessage />
-												</FormItem>
-											);
-										}}
-									/>
-								)}
-								{(type === "libsql" ||
-									type === "mariadb" ||
-									type === "mongo" ||
-									type === "mysql" ||
-									type === "postgres") && (
-									<FormField
-										control={form.control}
-										name="databaseUser"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Database User</FormLabel>
-												<FormControl>
-													<Input
-														placeholder={`Default ${databasesUserDefaultPlaceholder[type]}`}
-														autoComplete="off"
-														{...field}
-													/>
-												</FormControl>
-
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-
-								<FormField
-									control={form.control}
-									name="databasePassword"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Database Password</FormLabel>
-											<FormControl>
-												<Input
-													type="password"
-													placeholder="******************"
-													autoComplete="one-time-code"
-													enablePasswordGenerator={true}
-													{...field}
-												/>
-											</FormControl>
-
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-								{(type === "mariadb" || type === "mysql") && (
-									<FormField
-										control={form.control}
-										name="databaseRootPassword"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Database Root password</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="******************"
-														enablePasswordGenerator={true}
-														{...field}
-													/>
-												</FormControl>
-
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-
-								<FormField
-									control={form.control}
-									name="dockerImage"
-									defaultValue={form.formState.defaultValues?.dockerImage}
-									render={({ field }) => {
-										return (
-											<FormItem>
-												<FormLabel>Docker image</FormLabel>
-												<FormControl>
-													<Input
-														placeholder={`Default ${dockerImageDefaultPlaceholder[type]}`}
-														{...field}
-													/>
-												</FormControl>
-
-												<FormMessage />
-											</FormItem>
-										);
-									}}
-								/>
-
-								{type === "mongo" && (
-									<FormField
-										control={form.control}
-										name="replicaSets"
-										render={({ field }) => {
-											return (
-												<FormItem className="flex flex-row items-center justify-between p-3 mt-4 border rounded-lg shadow-xs">
-													<div className="space-y-0.5">
-														<FormLabel>Use Replica Sets</FormLabel>
-													</div>
-													<FormControl>
-														<Switch
-															checked={field.value}
-															onCheckedChange={field.onChange}
-														/>
-													</FormControl>
-
-													<FormMessage />
-												</FormItem>
-											);
-										}}
-									/>
-								)}
-							</div>
-						</div>
-					</form>
-
-					<DialogFooter>
-						<Button
-							isLoading={form.formState.isSubmitting}
-							form="hook-form"
-							type="submit"
-						>
-							Create
-						</Button>
-					</DialogFooter>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					)}
+					{type === "libsql" && (
+						<RhfSelect
+							control={form.control}
+							name="sqldNode"
+							label="Node role"
+							options={[
+								{ value: "primary", label: "Primary" },
+								{ value: "replica", label: "Replica" },
+							]}
+						/>
+					)}
+					{type === "libsql" && sqldNode === "replica" && (
+						<RhfInput
+							control={form.control}
+							name="sqldPrimaryUrl"
+							label="Primary URL"
+							placeholder="https://<host>:<port>"
+						/>
+					)}
+					{type === "libsql" && (
+						<RhfToggle
+							control={form.control}
+							name="enableNamespaces"
+							label="Enable namespaces"
+						/>
+					)}
+					{type !== "redis" && (
+						<RhfInput
+							control={form.control}
+							name="databaseUser"
+							label="Database user"
+							placeholder={`Default ${databasesUserDefaultPlaceholder[type]}`}
+							optional
+						/>
+					)}
+					<RhfInput
+						control={form.control}
+						name="databasePassword"
+						label="Database password"
+						type="password"
+						autoComplete="new-password"
+						secondaryControl={generate("databasePassword")}
+					/>
+					{hasRoot && (
+						<RhfInput
+							control={form.control}
+							name="databaseRootPassword"
+							label="Root password"
+							type="password"
+							autoComplete="new-password"
+							optional
+							secondaryControl={generate("databaseRootPassword")}
+						/>
+					)}
+					<RhfInput
+						control={form.control}
+						name="dockerImage"
+						label="Docker image"
+						placeholder={`Default ${dockerImageDefaultPlaceholder[type]}`}
+						optional
+					/>
+					{type === "mongo" && (
+						<RhfToggle
+							control={form.control}
+							name="replicaSets"
+							label="Use replica sets"
+						/>
+					)}
+				</SpaceBetween>
+			</form>
+		</Modal>
 	);
 };

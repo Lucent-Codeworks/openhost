@@ -1,17 +1,17 @@
+import Box from "@cloudscape-design/components/box";
+import Spinner from "@cloudscape-design/components/spinner";
 import { useMemo } from "react";
-import { ContainerActionsMenu } from "~/components/dashboard/docker/container-actions-menu";
 import type { EnvironmentService } from "~/components/dashboard/project/environment-services";
-import { Skeleton } from "~/components/ui/skeleton";
 import { api, type RouterOutputs } from "~/utils/api";
-import { ResourceChildMessage, ResourceChildRow } from "../resource-table";
 import { StatusIndicator, type StatusType } from "../status-indicator";
 
-type Container = RouterOutputs["docker"]["getContainersByAppNameMatch"][number];
+export type ComposeContainer =
+	RouterOutputs["docker"]["getContainersByAppNameMatch"][number];
 export type ComposeHealth = RouterOutputs["docker"]["getComposeHealth"][string];
 
 // Docker container states and Swarm task states share this one table.
-const containerStatus = (
-	container: Container,
+export const containerStatus = (
+	container: ComposeContainer,
 ): { type: StatusType; label: string } => {
 	const state = container.state.toLowerCase();
 	switch (state) {
@@ -103,119 +103,43 @@ export const ComposeRuntime = ({
 	loading: boolean;
 }) => {
 	if (!health) {
-		return loading ? (
-			<Skeleton className="h-4 w-24" />
-		) : (
-			<span className="text-muted-foreground">-</span>
-		);
+		return loading ? <Spinner /> : <Box color="text-status-inactive">-</Box>;
 	}
 	const status = healthStatus(health);
-	return (
-		<StatusIndicator type={status.type} className="whitespace-nowrap">
-			{status.label}
-		</StatusIndicator>
-	);
+	return <StatusIndicator type={status.type}>{status.label}</StatusIndicator>;
 };
 
-export const ComposeChildRows = ({
-	service,
-}: {
-	service: EnvironmentService;
-}) => {
-	const utils = api.useUtils();
-	const compose = service.compose;
-	const input = {
-		appName: compose?.appName ?? "",
-		appType: compose?.composeType,
-		serverId: service.serverId ?? undefined,
-	};
-	const { data, isPending, isError } =
-		api.docker.getContainersByAppNameMatch.useQuery(input, {
-			enabled: !!compose?.appName,
-		});
+export type ContainersState =
+	| { status: "pending" }
+	| { status: "error" }
+	| { status: "done"; containers: ComposeContainer[] };
 
-	if (!compose) return null;
-	const isStack = compose.composeType === "stack";
-
-	const onActionComplete = () => {
-		utils.docker.getContainersByAppNameMatch.invalidate(input);
-		utils.docker.getComposeHealth.invalidate();
-	};
-
-	if (isPending) {
-		return (
-			<ResourceChildMessage>
-				<Skeleton className="h-4 w-full max-w-sm" />
-			</ResourceChildMessage>
-		);
-	}
-	if (isError) {
-		return (
-			<ResourceChildMessage>
-				<StatusIndicator type="error">
-					Couldn't load the containers for {service.name}.
-				</StatusIndicator>
-			</ResourceChildMessage>
-		);
-	}
-	if (!data || data.length === 0) {
-		return (
-			<ResourceChildMessage>
-				<span className="text-muted-foreground">
-					Nothing is running. Deploy {service.name} to start its services.
-				</span>
-			</ResourceChildMessage>
-		);
-	}
-
-	return data.map((container, index) => {
-		const status = containerStatus(container);
-		const node =
-			"node" in container && typeof container.node === "string"
-				? container.node
-				: undefined;
-		return (
-			<ResourceChildRow
-				key={container.containerId || container.name}
-				isLast={index === data.length - 1}
-				cells={{
-					name: (
-						<div className="flex min-w-0 items-center gap-2">
-							<span className="font-medium" title={container.name}>
-								{container.service || container.name}
-							</span>
-							{container.image && (
-								<span className="truncate font-mono text-xs text-muted-foreground">
-									{container.image}
-								</span>
-							)}
-							<ContainerActionsMenu
-								container={{
-									containerId: container.containerId,
-									name: container.service || container.name,
-								}}
-								serverId={service.serverId ?? undefined}
-								serviceId={service.id}
-								onActionComplete={onActionComplete}
-							/>
-						</div>
-					),
-					type: isStack ? "Swarm task" : "Container",
-					status: (
-						<StatusIndicator type={status.type}>{status.label}</StatusIndicator>
-					),
-					runtime: (
-						<span className="whitespace-nowrap text-muted-foreground">
-							{container.status || "-"}
-						</span>
-					),
-					server: isStack
-						? node || "-"
-						: (service.serverName ?? (
-								<span className="text-muted-foreground">openhost host</span>
-							)),
-				}}
-			/>
+/**
+ * Containers of the expanded compose services only, so collapsed rows cost
+ * no request.
+ */
+export const useExpandedContainers = (expanded: EnvironmentService[]) => {
+	const composes = expanded.filter((service) => service.compose);
+	const results = api.useQueries((t) =>
+		composes.map((service) =>
+			t.docker.getContainersByAppNameMatch({
+				appName: service.compose?.appName ?? "",
+				appType: service.compose?.composeType,
+				serverId: service.serverId ?? undefined,
+			}),
+		),
+	);
+	const byService = new Map<string, ContainersState>();
+	composes.forEach((service, index) => {
+		const result = results[index];
+		byService.set(
+			service.id,
+			!result || result.isPending
+				? { status: "pending" }
+				: result.isError
+					? { status: "error" }
+					: { status: "done", containers: result.data ?? [] },
 		);
 	});
+	return byService;
 };
