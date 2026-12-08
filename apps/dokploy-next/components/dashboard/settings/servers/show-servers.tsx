@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/utils/api";
 import { TerminalModal } from "../web-server/terminal-modal";
 import { ShowServerActions } from "./actions/show-server-actions";
+import { ToggleRemoteServersOnly } from "./actions/toggle-remote-servers-only";
 import { DeleteServerModal } from "./delete-server-modal";
 import { HandleServers } from "./handle-servers";
 import { ShowServerSecurity } from "./security/show-server-security";
@@ -65,6 +66,11 @@ export const ShowServers = () => {
 						<CardDescription>
 							Add servers to deploy your applications remotely.
 						</CardDescription>
+						{!isCloud && (auth?.role === "owner" || auth?.role === "admin") && (
+							<div className="pt-2">
+								<ToggleRemoteServersOnly />
+							</div>
+						)}
 
 						{isCloud && (
 							<span

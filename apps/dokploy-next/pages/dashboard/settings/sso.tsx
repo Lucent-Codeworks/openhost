@@ -4,7 +4,6 @@ import type { GetServerSidePropsContext } from "next";
 import type { ReactElement } from "react";
 import superjson from "superjson";
 import { ToggleEnforceSSO } from "@/components/dashboard/settings/servers/actions/toggle-enforce-sso";
-import { ToggleRemoteServersOnly } from "@/components/dashboard/settings/servers/actions/toggle-remote-servers-only";
 import { DashboardLayout } from "@/components/layouts/dashboard-layout";
 import { EnterpriseFeatureGate } from "@/components/proprietary/enterprise-feature-gate";
 import { ForwardAuthServers } from "@/components/proprietary/sso/forward-auth-servers";
@@ -61,7 +60,7 @@ const Page = ({ isCloud }: Props) => {
 								lockedProps={{
 									title: "Self-hosted Restrictions",
 									description:
-										"Deployment and authentication restrictions are part of Dokploy Enterprise. Add a valid license to configure them.",
+										"Authentication restrictions are part of Dokploy Enterprise. Add a valid license to configure them.",
 									ctaLabel: "Go to License",
 								}}
 							>
@@ -70,11 +69,10 @@ const Page = ({ isCloud }: Props) => {
 										Self-hosted Restrictions
 									</CardTitle>
 									<CardDescription>
-										Control deployment targets and authentication behavior.
+										Control authentication behavior.
 									</CardDescription>
 								</CardHeader>
 								<CardContent className="flex flex-col gap-4">
-									<ToggleRemoteServersOnly />
 									<ToggleEnforceSSO />
 								</CardContent>
 							</EnterpriseFeatureGate>

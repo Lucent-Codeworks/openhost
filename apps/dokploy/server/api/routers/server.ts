@@ -33,13 +33,11 @@ import {
 	findMemberByUserId,
 	hasPermission,
 } from "@dokploy/server/services/permission";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
 import { findSSHKeyById } from "@dokploy/server/services/ssh-key";
 import { TRPCError } from "@trpc/server";
 import { observable } from "@trpc/server/observable";
 import { and, desc, eq, getTableColumns, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { updateServersBasedOnQuantity } from "@/server/routes/stripe/webhook";
 import {
 	createTRPCRouter,
 	protectedProcedure,
@@ -64,6 +62,7 @@ import {
 	redis,
 	server,
 } from "@/server/db/schema";
+import { updateServersBasedOnQuantity } from "@/server/routes/stripe/webhook";
 import {
 	canOwnerCreateMoreServers,
 	createServerWithSideEffects,
@@ -311,18 +310,8 @@ export const serverRouter = createTRPCRouter({
 			.filter((s) => accessibleIds.has(s.serverId))
 			.map((s) => ({ ...s, isCloudServer: cloudServerIds.has(s.serverId) }));
 	}),
-	allForPermissions: withPermission("member", "update")
-		.use(async ({ ctx, next }) => {
-			const licensed = await hasValidLicense(ctx.session.activeOrganizationId);
-			if (!licensed) {
-				throw new TRPCError({
-					code: "FORBIDDEN",
-					message: "Valid enterprise license required",
-				});
-			}
-			return next();
-		})
-		.query(async ({ ctx }) => {
+	allForPermissions: withPermission("member", "update").query(
+		async ({ ctx }) => {
 			return await db.query.server.findMany({
 				columns: {
 					serverId: true,
@@ -333,7 +322,8 @@ export const serverRouter = createTRPCRouter({
 				orderBy: desc(server.createdAt),
 				where: eq(server.organizationId, ctx.session.activeOrganizationId),
 			});
-		}),
+		},
+	),
 	count: protectedProcedure.query(async ({ ctx }) => {
 		const servers = await findPlanServersByUserId(ctx.user.id);
 		return servers.length;

@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ToggleEnforceSSO } from "~/components/dashboard/settings/servers/actions/toggle-enforce-sso";
-import { ToggleRemoteServersOnly } from "~/components/dashboard/settings/servers/actions/toggle-remote-servers-only";
 import { EnterpriseFeatureGate } from "~/components/proprietary/enterprise-feature-gate";
 import { ForwardAuthServers } from "~/components/proprietary/sso/forward-auth-servers";
 import { SSOSettings } from "~/components/proprietary/sso/sso-settings";
@@ -68,7 +67,7 @@ function Page() {
 								lockedProps={{
 									title: "Self-hosted Restrictions",
 									description:
-										"Deployment and authentication restrictions are part of Dokploy Enterprise. Add a valid license to configure them.",
+										"Authentication restrictions are part of Dokploy Enterprise. Add a valid license to configure them.",
 									ctaLabel: "Go to License",
 								}}
 							>
@@ -77,11 +76,10 @@ function Page() {
 										Self-hosted Restrictions
 									</CardTitle>
 									<CardDescription>
-										Control deployment targets and authentication behavior.
+										Control authentication behavior.
 									</CardDescription>
 								</CardHeader>
 								<CardContent className="flex flex-col gap-4">
-									<ToggleRemoteServersOnly />
 									<ToggleEnforceSSO />
 								</CardContent>
 							</EnterpriseFeatureGate>
