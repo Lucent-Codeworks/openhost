@@ -60,8 +60,12 @@ import { api } from "~/utils/api";
 export const Route = createFileRoute(
 	"/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId",
 )({
-	validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
+	validateSearch: (
+		search: Record<string, unknown>,
+	): { tab?: string; section?: string } => ({
 		tab: typeof search.tab === "string" ? search.tab : undefined,
+		// A part of a tab, used by the console's Advanced tab.
+		section: typeof search.section === "string" ? search.section : undefined,
 	}),
 	loader: async ({ context, params }) => {
 		const application = await context.trpc.application.one
