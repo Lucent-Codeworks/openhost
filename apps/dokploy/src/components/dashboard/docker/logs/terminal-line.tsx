@@ -7,8 +7,9 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { useSurface } from "~/lib/surface";
 import { cn } from "~/lib/utils";
-import { getLogType, type LogLine } from "./utils";
+import { getLogType, type LogLine, type LogType } from "./utils";
 
 interface LogLineProps {
 	log: LogLine;
@@ -18,9 +19,19 @@ interface LogLineProps {
 
 const fancyAnsi = new FancyAnsi();
 
+// The console labels levels with text colour rather than filled pills.
+const CONSOLE_LEVEL: Record<LogType, string> = {
+	error: "text-destructive",
+	warning: "text-warning",
+	debug: "text-muted-foreground",
+	success: "text-success",
+	info: "text-info",
+};
+
 export function TerminalLine({ log, noTimestamp, searchTerm }: LogLineProps) {
 	const { timestamp, message, rawTimestamp } = log;
 	const { type, variant, color } = getLogType(message);
+	const isConsole = useSurface() === "console";
 
 	const formattedTime = timestamp
 		? timestamp.toLocaleString([], {
@@ -111,12 +122,23 @@ export function TerminalLine({ log, noTimestamp, searchTerm }: LogLineProps) {
 					</span>
 				)}
 
-				<Badge
-					variant={variant}
-					className="w-14 justify-center text-[10px] px-1 py-0"
-				>
-					{type}
-				</Badge>
+				{isConsole ? (
+					<span
+						className={cn(
+							"w-14 shrink-0 text-[10px] font-semibold uppercase leading-4",
+							CONSOLE_LEVEL[type],
+						)}
+					>
+						{type}
+					</span>
+				) : (
+					<Badge
+						variant={variant}
+						className="w-14 justify-center text-[10px] px-1 py-0"
+					>
+						{type}
+					</Badge>
+				)}
 			</div>
 			<span className="dark:text-gray-200 font-mono text-foreground whitespace-pre-wrap break-all">
 				{highlightMessage(message, searchTerm || "")}

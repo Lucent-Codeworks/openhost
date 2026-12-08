@@ -5,7 +5,6 @@ import {
 	useSearch,
 } from "@tanstack/react-router";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
-import { ShowDockerLogs } from "~/components/dashboard/application/logs/show";
 import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -22,6 +21,7 @@ import { ApplicationConfiguration } from "./configuration";
 import { DeploymentsPanel } from "./deployments-panel";
 import { DomainsPanel } from "./domains-panel";
 import { EnvironmentPanel } from "./environment-panel";
+import { LogsPanel } from "./logs-panel";
 import { MonitoringPanel } from "./monitoring-panel";
 import { PatchesPanel } from "./patches-panel";
 import { PreviewDeploymentsPanel } from "./preview-deployments-panel";
@@ -203,9 +203,9 @@ export const ConsoleApplication = () => {
 							)}
 							{permissions?.logs.read && (
 								<TabsContent value="logs" className="pt-4">
-									<ShowDockerLogs
+									<LogsPanel
 										appName={application.appName}
-										serverId={application.serverId || ""}
+										serverId={application.serverId}
 										serviceId={applicationId}
 									/>
 								</TabsContent>
