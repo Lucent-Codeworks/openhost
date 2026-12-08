@@ -66,7 +66,7 @@ const projectStatus = (
 		return { type: "in-progress", label: "Deploying", rank: 1 };
 	if (statuses.every((s) => s === "idle" || !s))
 		return { type: "stopped", label: "Not deployed", rank: 3 };
-	return { type: "success", label: "Healthy", rank: 2 };
+	return { type: "success", label: "Deployed", rank: 2 };
 };
 
 const defaultEnvironment = (project: ProjectListItem) =>
@@ -317,8 +317,11 @@ export const ConsoleProjects = () => {
 						columns={COLUMNS}
 						getRowId={(p) => p.projectId}
 						loading={isPending}
-						selectedId={selected?.projectId ?? null}
-						onSelectionChange={setSelectedId}
+						selection={{
+							mode: "single",
+							selectedId: selected?.projectId ?? null,
+							onChange: setSelectedId,
+						}}
 						defaultSort={{ columnId: "created", desc: true }}
 						filter={
 							<FilterBar

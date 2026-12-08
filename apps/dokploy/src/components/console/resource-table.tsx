@@ -35,12 +35,24 @@ export type ResourceColumn<T> = {
 	id: string;
 	header: string;
 	cell: (item: T) => ReactNode;
-	sortValue?: (item: T) => string | number;
+	sortValue?: (item: T) => string | number | undefined;
 	/** The column that names the row; it is always visible. */
 	isRowHeader?: boolean;
 	defaultHidden?: boolean;
 	className?: string;
 };
+
+export type Selection =
+	| {
+			mode: "single";
+			selectedId: string | null;
+			onChange: (id: string | null) => void;
+	  }
+	| {
+			mode: "multi";
+			selectedIds: string[];
+			onChange: (ids: string[]) => void;
+	  };
 
 type Props<T> = {
 	/** Keys the saved page size and column choices for this table. */
@@ -49,8 +61,7 @@ type Props<T> = {
 	columns: ResourceColumn<T>[];
 	getRowId: (item: T) => string;
 	loading?: boolean;
-	selectedId?: string | null;
-	onSelectionChange?: (id: string | null) => void;
+	selection?: Selection;
 	defaultSort?: { columnId: string; desc: boolean };
 	filter?: ReactNode;
 	empty: ReactNode;
@@ -67,14 +78,17 @@ export function ResourceTable<T>({
 	columns,
 	getRowId,
 	loading,
-	selectedId,
-	onSelectionChange,
+	selection,
 	defaultSort,
 	filter,
 	empty,
 	ariaLabel,
 }: Props<T>) {
-	const selectable = !!onSelectionChange;
+	const selectable = !!selection;
+	const isRowSelected = (id: string) =>
+		selection?.mode === "multi"
+			? selection.selectedIds.includes(id)
+			: selection?.selectedId === id;
 	const [preferences, setPreferences] = useTablePreferences(tableId, {
 		pageSize: 25,
 		hiddenColumns: columns.filter((c) => c.defaultHidden).map((c) => c.id),
@@ -135,8 +149,27 @@ export function ResourceTable<T>({
 	const colSpan = visibleColumns.length + (selectable ? 1 : 0);
 	const rows = table.getRowModel().rows;
 
-	const toggleRow = (id: string) =>
-		onSelectionChange?.(selectedId === id ? null : id);
+	const toggleRow = (id: string) => {
+		if (!selection) return;
+		if (selection.mode === "single") {
+			selection.onChange(selection.selectedId === id ? null : id);
+			return;
+		}
+		selection.onChange(
+			selection.selectedIds.includes(id)
+				? selection.selectedIds.filter((s) => s !== id)
+				: [...selection.selectedIds, id],
+		);
+	};
+
+	// Select-all covers every row that passes the filters, not just this page,
+	// because bulk actions are usually meant for "everything I filtered to".
+	const allIds = items.map(getRowId);
+	const selectedCount =
+		selection?.mode === "multi"
+			? allIds.filter((id) => selection.selectedIds.includes(id)).length
+			: 0;
+	const allSelected = allIds.length > 0 && selectedCount === allIds.length;
 
 	return (
 		<div>
@@ -208,7 +241,24 @@ export function ResourceTable<T>({
 						<tr className="border-b">
 							{selectable && (
 								<th className="w-10 px-3">
-									<span className="sr-only">Select</span>
+									{selection?.mode === "multi" ? (
+										<input
+											type="checkbox"
+											checked={allSelected}
+											ref={(el) => {
+												if (el) {
+													el.indeterminate = selectedCount > 0 && !allSelected;
+												}
+											}}
+											onChange={() =>
+												selection.onChange(allSelected ? [] : allIds)
+											}
+											aria-label="Select all rows"
+											className="size-4 accent-primary"
+										/>
+									) : (
+										<span className="sr-only">Select</span>
+									)}
 								</th>
 							)}
 							{visibleColumns.map((column) => {
@@ -271,7 +321,7 @@ export function ResourceTable<T>({
 						)}
 						{!loading &&
 							rows.map((row) => {
-								const isSelected = selectedId === row.id;
+								const isSelected = isRowSelected(row.id);
 								return (
 									<tr
 										key={row.id}
@@ -290,7 +340,9 @@ export function ResourceTable<T>({
 										{selectable && (
 											<td className="px-3">
 												<input
-													type="radio"
+													type={
+														selection?.mode === "multi" ? "checkbox" : "radio"
+													}
 													name={`${tableId}-selection`}
 													checked={isSelected}
 													onChange={() => toggleRow(row.id)}
