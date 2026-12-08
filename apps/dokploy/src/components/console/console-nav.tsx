@@ -1,68 +1,68 @@
-import { Link, useRouterState } from "@tanstack/react-router";
-import { ArrowLeft, Settings } from "lucide-react";
-import {
-	Sidebar,
-	SidebarContent,
-	SidebarFooter,
-	SidebarGroup,
-	SidebarGroupLabel,
-	SidebarMenu,
-	SidebarMenuButton,
-	SidebarMenuItem,
-} from "~/components/ui/sidebar";
+import Box from "@cloudscape-design/components/box";
+import SideNavigation, {
+	type SideNavigationProps,
+} from "@cloudscape-design/components/side-navigation";
+import { useParams, useRouterState } from "@tanstack/react-router";
 import { api } from "~/utils/api";
 import { isActiveRoute, type SingleNavItem } from "../layouts/side";
 import { UpdateServerButton } from "../layouts/update-server";
+import { extractServicesFromEnvironment } from "../shared/advance-breadcrumb";
 import { groupNavItems, useConsoleMenu } from "./console-menu";
 import { useFavorites } from "./favorites";
-import { ProjectNav } from "./project-nav";
+import { serviceHref } from "./service-link";
+import { useFollow } from "./use-follow";
 
-const groupLabel = "h-7 text-[11px] font-bold uppercase tracking-wide";
+type Item = SideNavigationProps.Item;
 
-const NavLinks = ({
-	title,
-	items,
-	pathname,
-}: {
-	title: string;
-	items: SingleNavItem[];
-	pathname: string;
-}) => (
-	<SidebarGroup className="py-1">
-		<SidebarGroupLabel className={groupLabel}>{title}</SidebarGroupLabel>
-		<SidebarMenu>
-			{items.map((item) => (
-				<SidebarMenuItem key={item.url}>
-					<SidebarMenuButton
-						asChild
-						size="sm"
-						isActive={isActiveRoute({ itemUrl: item.url, pathname })}
-						className="data-active:font-semibold"
-					>
-						<Link to={item.url}>{item.title}</Link>
-					</SidebarMenuButton>
-				</SidebarMenuItem>
-			))}
-		</SidebarMenu>
-	</SidebarGroup>
-);
+const links = (items: SingleNavItem[]): Item[] =>
+	items.map((item) => ({ type: "link", text: item.title, href: item.url }));
 
-const BackLink = ({ to, label }: { to: string; label: string }) => (
-	<SidebarGroup className="py-1">
-		<SidebarMenu>
-			<SidebarMenuItem>
-				<SidebarMenuButton asChild size="sm">
-					<Link to={to}>
-						<ArrowLeft />
-						{label}
-					</Link>
-				</SidebarMenuButton>
-			</SidebarMenuItem>
-		</SidebarMenu>
-	</SidebarGroup>
-);
+const useProjectItems = (): Item[] => {
+	const params = useParams({ strict: false });
+	const projectId = params.projectId ?? "";
+	const environmentId = params.environmentId ?? "";
+	const { data: project } = api.project.one.useQuery(
+		{ projectId },
+		{ enabled: !!projectId },
+	);
+	const { data: environment } = api.environment.one.useQuery(
+		{ environmentId },
+		{ enabled: !!environmentId },
+	);
+	const services = extractServicesFromEnvironment(environment);
+
+	return [
+		{ type: "link", text: "All projects", href: "/dashboard/projects" },
+		{ type: "divider" },
+		{
+			type: "section",
+			text: project?.name ?? "Project",
+			defaultExpanded: true,
+			items: (project?.environments ?? []).map((env) => ({
+				type: "link",
+				text: env.name,
+				href: `/dashboard/project/${projectId}/environment/${env.environmentId}`,
+			})),
+		},
+		...(environmentId
+			? [
+					{
+						type: "section" as const,
+						text: environment ? `Services · ${environment.name}` : "Services",
+						defaultExpanded: true,
+						items: services.map((service) => ({
+							type: "link" as const,
+							text: service.name,
+							href: serviceHref(projectId, environmentId, service),
+						})),
+					},
+				]
+			: []),
+	];
+};
 
 export const ConsoleNav = () => {
+	const follow = useFollow();
 	const pathname = useRouterState({
 		select: (s) => (s.resolvedLocation ?? s.location).pathname,
 	});
@@ -71,6 +71,7 @@ export const ConsoleNav = () => {
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data: version } = api.settings.getDokployVersion.useQuery();
+	const projectItems = useProjectItems();
 
 	const inSettings = pathname.startsWith("/dashboard/settings");
 	const inProject = pathname.startsWith("/dashboard/project/");
@@ -81,61 +82,66 @@ export const ConsoleNav = () => {
 		.map((url) => allItems.find((item) => item.url === url))
 		.filter((item): item is SingleNavItem => !!item);
 
+	const sections: Item[] = groupNavItems(inSettings ? settings : home).map(
+		(group) => ({
+			type: "section",
+			text: group.title,
+			defaultExpanded: true,
+			items: links(group.items),
+		}),
+	);
+
+	const items: Item[] = inProject
+		? projectItems
+		: [
+				...(inSettings
+					? [
+							{
+								type: "link" as const,
+								text: "Back to resources",
+								href: "/dashboard/home",
+							},
+							{ type: "divider" as const },
+						]
+					: []),
+				...(!inSettings && favoriteItems.length > 0
+					? [
+							{
+								type: "section" as const,
+								text: "Favorites",
+								defaultExpanded: true,
+								items: links(favoriteItems),
+							},
+						]
+					: []),
+				...sections,
+			];
+
+	if (!inSettings) {
+		items.push(
+			{ type: "divider" },
+			{ type: "link", text: "Settings", href: "/dashboard/settings/profile" },
+		);
+	}
+
+	// Project pages link to exact paths; elsewhere a nested page (a settings
+	// sub-route, say) highlights its closest menu entry.
+	const activeHref = inProject
+		? pathname
+		: (allItems.find((item) => isActiveRoute({ itemUrl: item.url, pathname }))
+				?.url ?? pathname);
+
 	return (
-		<Sidebar
-			collapsible="offcanvas"
-			className="top-10! h-[calc(100svh-(--spacing(10)))]!"
-		>
-			<SidebarContent className="gap-0 py-2">
-				<nav aria-label="Console" className="flex flex-1 flex-col">
-					{inProject ? (
-						<ProjectNav />
-					) : (
-						<>
-							{inSettings && (
-								<BackLink to="/dashboard/home" label="Back to resources" />
-							)}
-							{!inSettings && favoriteItems.length > 0 && (
-								<NavLinks
-									title="Favorites"
-									items={favoriteItems}
-									pathname={pathname}
-								/>
-							)}
-							{groupNavItems(inSettings ? settings : home).map((group) => (
-								<NavLinks
-									key={group.title}
-									title={group.title}
-									items={group.items}
-									pathname={pathname}
-								/>
-							))}
-						</>
-					)}
-					{!inSettings && (
-						<SidebarGroup className="mt-auto py-1">
-							<SidebarMenu>
-								<SidebarMenuItem>
-									<SidebarMenuButton asChild size="sm">
-										<Link to="/dashboard/settings/profile">
-											<Settings />
-											Settings
-										</Link>
-									</SidebarMenuButton>
-								</SidebarMenuItem>
-							</SidebarMenu>
-						</SidebarGroup>
-					)}
-				</nav>
-			</SidebarContent>
-			<SidebarFooter className="gap-2">
+		<>
+			<SideNavigation activeHref={activeHref} onFollow={follow} items={items} />
+			<Box padding={{ horizontal: "l", vertical: "m" }}>
 				{!isCloud && permissions?.organization.update && <UpdateServerButton />}
 				{version && (
-					<div className="px-2 text-xs text-muted-foreground">
+					<Box variant="small" color="text-body-secondary">
 						Version {version}
-					</div>
+					</Box>
 				)}
-			</SidebarFooter>
-		</Sidebar>
+			</Box>
+		</>
 	);
 };

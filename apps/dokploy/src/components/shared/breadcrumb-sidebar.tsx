@@ -18,6 +18,7 @@ import {
 import { Separator } from "~/components/ui/separator";
 import { SidebarTrigger } from "~/components/ui/sidebar";
 import { TimeBadge } from "~/components/ui/time-badge";
+import { useSurface } from "~/lib/surface";
 import { api } from "~/utils/api";
 
 interface BreadcrumbEntry {
@@ -33,7 +34,7 @@ interface Props {
 	list: BreadcrumbEntry[];
 }
 
-export const BreadcrumbSidebar = ({ list }: Props) => {
+const ClassicBreadcrumbSidebar = ({ list }: Props) => {
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 
 	return (
@@ -84,3 +85,7 @@ export const BreadcrumbSidebar = ({ list }: Props) => {
 		</header>
 	);
 };
+
+// The console shell draws its own breadcrumbs and navigation toggle.
+export const BreadcrumbSidebar = ({ list }: Props) =>
+	useSurface() === "console" ? null : <ClassicBreadcrumbSidebar list={list} />;

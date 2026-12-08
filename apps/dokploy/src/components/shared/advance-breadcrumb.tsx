@@ -20,6 +20,7 @@ import {
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
 import { SidebarTrigger } from "~/components/ui/sidebar";
+import { useSurface } from "~/lib/surface";
 import { matchesSearch } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 
@@ -146,7 +147,7 @@ const getTargetEnvironmentId = (
 	);
 };
 
-export const AdvanceBreadcrumb = () => {
+const ClassicAdvanceBreadcrumb = () => {
 	const navigate = useNavigate();
 	const params = useParams({ strict: false });
 
@@ -613,3 +614,7 @@ export const AdvanceBreadcrumb = () => {
 		</header>
 	);
 };
+
+// The console shell draws its own breadcrumbs and navigation toggle.
+export const AdvanceBreadcrumb = () =>
+	useSurface() === "console" ? null : <ClassicAdvanceBreadcrumb />;

@@ -53,3 +53,10 @@ export const serviceLink = (
 			});
 	}
 };
+
+export const serviceHref = (
+	projectId: string,
+	environmentId: string,
+	service: { id: string; type: ServiceType },
+) =>
+	`/dashboard/project/${projectId}/environment/${environmentId}/services/${service.type}/${service.id}`;
