@@ -1,17 +1,12 @@
-import { LockKeyhole, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
+import { useState } from "react";
+import { notify } from "~/components/console/notify";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { ToggleVisibilityInput } from "~/components/shared/toggle-visibility-input";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
 import { api } from "~/utils/api";
 import { HandleSecurity } from "./handle-security";
 
@@ -20,103 +15,121 @@ interface Props {
 }
 
 export const ShowSecurity = ({ applicationId }: Props) => {
-	const { data, refetch } = api.application.one.useQuery(
-		{
-			applicationId,
-		},
+	const { data, refetch, isPending } = api.application.one.useQuery(
+		{ applicationId },
 		{ enabled: !!applicationId },
 	);
-
-	const { mutateAsync: deleteSecurity, isPending: isRemoving } =
-		api.security.delete.useMutation();
-
+	const { mutateAsync: deleteSecurity } = api.security.delete.useMutation();
 	const utils = api.useUtils();
-	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between flex-wrap gap-4">
-				<div>
-					<CardTitle className="text-xl">Security</CardTitle>
-					<CardDescription>Add basic auth to your application</CardDescription>
-				</div>
+	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
 
-				{data && data?.security.length > 0 && (
-					<HandleSecurity applicationId={applicationId}>
-						Add Security
-					</HandleSecurity>
-				)}
-			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				{data?.security.length === 0 ? (
-					<div className="flex w-full flex-col items-center justify-center gap-3 pt-10">
-						<LockKeyhole className="size-8 text-muted-foreground" />
-						<span className="text-base text-muted-foreground">
-							No security configured
-						</span>
-						<HandleSecurity applicationId={applicationId}>
-							Add Security
-						</HandleSecurity>
-					</div>
-				) : (
-					<div className="flex flex-col pt-2">
-						<div className="flex flex-col gap-6 ">
-							{data?.security.map((security) => (
-								<div key={security.securityId}>
-									<div className="flex w-full flex-col md:flex-row justify-between md:items-center gap-4 md:gap-10 border rounded-lg p-4">
-										<div className="grid grid-cols-1 md:grid-cols-2 flex-col gap-4 md:gap-8">
-											<div className="flex flex-col gap-2">
-												<Label>Username</Label>
-												<Input disabled value={security.username} />
-											</div>
-											<div className="flex flex-col gap-2">
-												<Label>Password</Label>
-												<ToggleVisibilityInput
-													value={security.password}
-													disabled
-												/>
-											</div>
-										</div>
-										<div className="flex flex-row gap-2">
-											<HandleSecurity
-												securityId={security.securityId}
-												applicationId={applicationId}
-											/>
-											<DialogAction
-												title="Delete Security"
-												description="Are you sure you want to delete this security?"
-												type="destructive"
-												onClick={async () => {
-													await deleteSecurity({
-														securityId: security.securityId,
-													})
-														.then(() => {
-															refetch();
-															utils.application.readTraefikConfig.invalidate({
-																applicationId,
-															});
-															toast.success("Security deleted successfully");
-														})
-														.catch(() => {
-															toast.error("Error deleting security");
-														});
-												}}
-											>
-												<Button
-													variant="ghost"
-													size="icon"
-													className="group hover:bg-red-500/10"
-													isLoading={isRemoving}
-												>
-													<Trash2 className="size-4 text-primary group-hover:text-red-500" />
-												</Button>
-											</DialogAction>
-										</div>
-									</div>
-								</div>
-							))}
-						</div>
-					</div>
-				)}
-			</CardContent>
-		</Card>
+	const items = data?.security ?? [];
+	const selected = items.find((s) => s.securityId === selectedId);
+
+	return (
+		<>
+			<Table
+				variant="container"
+				loading={isPending}
+				loadingText="Loading"
+				items={items}
+				trackBy="securityId"
+				selectionType="single"
+				selectedItems={selected ? [selected] : []}
+				onSelectionChange={({ detail }) =>
+					setSelectedId(detail.selectedItems[0]?.securityId ?? null)
+				}
+				header={
+					<Header
+						counter={items.length ? `(${items.length})` : undefined}
+						description="Require a username and password before anyone reaches this application."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									disabled={!selected}
+									onClick={() => setDialog("delete")}
+								>
+									Delete
+								</Button>
+								<Button disabled={!selected} onClick={() => setDialog("edit")}>
+									Edit
+								</Button>
+								<HandleSecurity applicationId={applicationId} />
+							</SpaceBetween>
+						}
+					>
+						Basic auth
+					</Header>
+				}
+				columnDefinitions={[
+					{
+						id: "username",
+						header: "Username",
+						isRowHeader: true,
+						cell: (s) => <span className="font-mono">{s.username}</span>,
+					},
+					{
+						id: "password",
+						header: "Password",
+						cell: (s) => (
+							<SpaceBetween
+								direction="horizontal"
+								size="xxs"
+								alignItems="center"
+							>
+								<span>••••••••</span>
+								<CopyToClipboard
+									variant="icon"
+									textToCopy={s.password}
+									copyButtonAriaLabel="Copy password"
+									copySuccessText="Password copied"
+									copyErrorText="Couldn't copy the password"
+								/>
+							</SpaceBetween>
+						),
+					},
+				]}
+				empty={
+					<Box textAlign="center" color="inherit" padding="l">
+						<b>No basic auth configured</b>
+						<Box variant="p" color="inherit">
+							Anyone with the URL can reach this application.
+						</Box>
+					</Box>
+				}
+			/>
+			{selected && (
+				<>
+					<HandleSecurity
+						applicationId={applicationId}
+						securityId={selected.securityId}
+						open={dialog === "edit"}
+						onOpenChange={(o) => setDialog(o ? "edit" : null)}
+					/>
+					<DialogAction
+						open={dialog === "delete"}
+						onOpenChange={(o) => setDialog(o ? "delete" : null)}
+						title="Delete basic auth"
+						confirmLabel="Delete"
+						description={`Remove the credentials for ${selected.username}?`}
+						onClick={async () => {
+							await deleteSecurity({ securityId: selected.securityId })
+								.then(() => {
+									refetch();
+									utils.application.readTraefikConfig.invalidate({
+										applicationId,
+									});
+									setSelectedId(null);
+									notify("success", { header: "Basic auth deleted" });
+								})
+								.catch(() =>
+									notify("error", { header: "Error deleting basic auth" }),
+								);
+						}}
+					/>
+				</>
+			)}
+		</>
 	);
 };
