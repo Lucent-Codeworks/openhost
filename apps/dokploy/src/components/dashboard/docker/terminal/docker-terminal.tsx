@@ -1,3 +1,7 @@
+import Box from "@cloudscape-design/components/box";
+import FormField from "@cloudscape-design/components/form-field";
+import SegmentedControl from "@cloudscape-design/components/segmented-control";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { Terminal } from "@xterm/xterm";
 import React, { useEffect, useRef } from "react";
 import { FitAddon } from "xterm-addon-fit";
@@ -5,7 +9,6 @@ import "@xterm/xterm/css/xterm.css";
 import { AttachAddon } from "@xterm/addon-attach";
 import { ClipboardAddon } from "@xterm/addon-clipboard";
 import { useTheme } from "next-themes";
-import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { fixMacOsAltKeys } from "~/lib/terminal-keyboard";
 
 interface Props {
@@ -26,7 +29,7 @@ export const DockerTerminal: React.FC<Props> = ({
 	serviceId,
 }) => {
 	const termRef = useRef(null);
-	const [activeWay, setActiveWay] = React.useState<string | undefined>("bash");
+	const [activeWay, setActiveWay] = React.useState("bash");
 	const { resolvedTheme } = useTheme();
 	useEffect(() => {
 		if (!containerId || containerId === PLACEHOLDER_CONTAINER_ID) {
@@ -102,30 +105,29 @@ export const DockerTerminal: React.FC<Props> = ({
 		!!containerId && containerId !== PLACEHOLDER_CONTAINER_ID;
 
 	return (
-		<div className="flex flex-col gap-4">
+		<SpaceBetween size="m">
 			{hasContainer && (
-				<div className="flex flex-col gap-2  mt-4">
-					<span>
-						Select way to connect to <b>{containerId}</b>
-					</span>
-					<Tabs value={activeWay} onValueChange={setActiveWay}>
-						<TabsList>
-							<TabsTrigger value="bash">Bash</TabsTrigger>
-							<TabsTrigger value="sh">/bin/sh</TabsTrigger>
-						</TabsList>
-					</Tabs>
-				</div>
+				<FormField label="Shell" description={`Connect to ${containerId}`}>
+					<SegmentedControl
+						selectedId={activeWay}
+						onChange={({ detail }) => setActiveWay(detail.selectedId)}
+						options={[
+							{ id: "bash", text: "Bash" },
+							{ id: "sh", text: "/bin/sh" },
+						]}
+					/>
+				</FormField>
 			)}
 			{hasContainer ? (
 				<div className="w-full h-[420px] rounded-lg p-2 bg-transparent border">
 					<div id={id} ref={termRef} className="h-full" />
 				</div>
 			) : (
-				<div className="flex h-[420px] w-full items-center justify-center rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+				<Box textAlign="center" color="text-status-inactive" padding="xxl">
 					Select a container above to open a terminal. If none are listed, make
 					sure the service is deployed and running.
-				</div>
+				</Box>
 			)}
-		</div>
+		</SpaceBetween>
 	);
 };
