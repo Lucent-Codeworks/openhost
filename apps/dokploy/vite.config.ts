@@ -41,7 +41,12 @@ export default defineConfig(({ command }) => ({
 	],
 	define: nextPublicEnv(),
 	// The production SSR bundle is self-contained, so the image only ships the API server's dependencies.
-	ssr: command === "build" ? { noExternal: true } : undefined,
+	// In dev, Cloudscape must go through Vite too: its ESM uses extensionless
+	// imports and imports CSS, neither of which Node's own loader accepts.
+	ssr:
+		command === "build"
+			? { noExternal: true }
+			: { noExternal: [/^@cloudscape-design\//] },
 	resolve: {
 		// One QueryClient context for the router integration and the tRPC hooks.
 		dedupe: ["@tanstack/react-query", "@tanstack/query-core"],
