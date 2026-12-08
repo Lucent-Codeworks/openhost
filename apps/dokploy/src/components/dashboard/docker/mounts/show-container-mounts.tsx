@@ -1,26 +1,14 @@
-import { Badge } from "~/components/ui/badge";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
+import Box from "@cloudscape-design/components/box";
+import Modal from "@cloudscape-design/components/modal";
+import Table from "@cloudscape-design/components/table";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { api } from "~/utils/api";
 
 interface Props {
 	containerId: string;
 	serverId?: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
 interface Mount {
@@ -34,79 +22,54 @@ interface Mount {
 	Driver?: string;
 }
 
-export const ShowContainerMounts = ({ containerId, serverId }: Props) => {
-	const { data } = api.docker.getConfig.useQuery(
-		{
-			containerId,
-			serverId,
-		},
-		{
-			enabled: !!containerId,
-		},
+export const ShowContainerMounts = ({
+	containerId,
+	serverId,
+	open,
+	onOpenChange,
+}: Props) => {
+	const { data, isPending } = api.docker.getConfig.useQuery(
+		{ containerId, serverId },
+		{ enabled: open && !!containerId },
 	);
-
 	const mounts: Mount[] = data?.Mounts ?? [];
 
 	return (
-		<Dialog>
-			<DialogTrigger asChild>
-				<DropdownMenuItem
-					className="w-full cursor-pointer"
-					onSelect={(e) => e.preventDefault()}
-				>
-					View Mounts
-				</DropdownMenuItem>
-			</DialogTrigger>
-			<DialogContent className="w-full md:w-[70vw] min-w-[70vw]">
-				<DialogHeader>
-					<DialogTitle>Container Mounts</DialogTitle>
-					<DialogDescription>
-						Volume and bind mounts for this container
-					</DialogDescription>
-				</DialogHeader>
-				<div className="overflow-auto max-h-[70vh]">
-					{mounts.length === 0 ? (
-						<div className="text-center text-muted-foreground py-8">
-							No mounts found for this container.
-						</div>
-					) : (
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Type</TableHead>
-									<TableHead>Source</TableHead>
-									<TableHead>Destination</TableHead>
-									<TableHead>Mode</TableHead>
-									<TableHead>Read/Write</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{mounts.map((mount, index) => (
-									<TableRow key={index}>
-										<TableCell>
-											<Badge variant="outline">{mount.Type}</Badge>
-										</TableCell>
-										<TableCell className="font-mono text-xs max-w-[250px] truncate">
-											{mount.Name || mount.Source}
-										</TableCell>
-										<TableCell className="font-mono text-xs max-w-[250px] truncate">
-											{mount.Destination}
-										</TableCell>
-										<TableCell className="text-xs">
-											{mount.Mode || "-"}
-										</TableCell>
-										<TableCell>
-											<Badge variant={mount.RW ? "default" : "secondary"}>
-												{mount.RW ? "RW" : "RO"}
-											</Badge>
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					)}
-				</div>
-			</DialogContent>
-		</Dialog>
+		<Modal
+			visible={open}
+			onDismiss={() => onOpenChange(false)}
+			size="large"
+			header="Container mounts"
+			footer={
+				<ModalFooter onCancel={() => onOpenChange(false)} cancelLabel="Close" />
+			}
+		>
+			<Table
+				variant="embedded"
+				loading={isPending}
+				loadingText="Loading mounts"
+				items={mounts}
+				empty={<Box textAlign="center">No mounts.</Box>}
+				columnDefinitions={[
+					{ id: "type", header: "Type", cell: (m) => m.Type },
+					{
+						id: "source",
+						header: "Source",
+						cell: (m) => <Box variant="code">{m.Name || m.Source}</Box>,
+					},
+					{
+						id: "destination",
+						header: "Destination",
+						cell: (m) => <Box variant="code">{m.Destination}</Box>,
+					},
+					{ id: "mode", header: "Mode", cell: (m) => m.Mode || "-" },
+					{
+						id: "rw",
+						header: "Access",
+						cell: (m) => (m.RW ? "Read/write" : "Read-only"),
+					},
+				]}
+			/>
+		</Modal>
 	);
 };

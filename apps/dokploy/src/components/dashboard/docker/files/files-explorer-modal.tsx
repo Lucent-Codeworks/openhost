@@ -1,34 +1,27 @@
-import {
-	ChevronRight,
-	Download,
-	File,
-	Folder,
-	FolderOpen,
-	Loader2,
-	RefreshCw,
-	Trash2,
-} from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import BreadcrumbGroup from "@cloudscape-design/components/breadcrumb-group";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Icon from "@cloudscape-design/components/icon";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import { colorBorderDividerDefault } from "@cloudscape-design/design-tokens";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
 import { api } from "~/utils/api";
 
 type Props = {
 	serverId?: string;
-	children?: React.ReactNode;
-	asDropdownItem?: boolean;
+	/** The element that opens the modal. */
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 } & (
 	| { containerId: string; volumeName?: undefined }
 	| { volumeName: string; containerId?: undefined }
@@ -40,9 +33,7 @@ const joinPath = (base: string, name: string) =>
 const decodeBase64 = (base64: string) => {
 	const binary = atob(base64);
 	const bytes = new Uint8Array(binary.length);
-	for (let i = 0; i < binary.length; i++) {
-		bytes[i] = binary.charCodeAt(i);
-	}
+	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
 	return bytes;
 };
 
@@ -51,12 +42,18 @@ export const FilesExplorerModal = ({
 	volumeName,
 	serverId,
 	children,
-	asDropdownItem = true,
+	open: controlledOpen,
+	onOpenChange,
 }: Props) => {
-	const [open, setOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const open = controlledOpen ?? ownOpen;
 	const [path, setPath] = useState("/");
 	const [selectedFile, setSelectedFile] = useState<string | null>(null);
 	const [editorContent, setEditorContent] = useState("");
+	const [pendingDelete, setPendingDelete] = useState<{
+		path: string;
+		isDirectory: boolean;
+	} | null>(null);
 
 	const isVolume = !!volumeName;
 	const utils = api.useUtils();
@@ -102,44 +99,40 @@ export const FilesExplorerModal = ({
 	);
 
 	useEffect(() => {
-		if (fileBytes && !isBinary) {
+		if (fileBytes && !isBinary)
 			setEditorContent(new TextDecoder().decode(fileBytes));
-		}
 	}, [fileBytes, isBinary]);
 
 	const writeContainerFile = api.docker.writeContainerFile.useMutation();
 	const writeVolumeFile = api.dockerVolume.writeVolumeFile.useMutation();
 	const deleteContainerFile = api.docker.deleteContainerFile.useMutation();
 	const deleteVolumeFile = api.dockerVolume.deleteVolumeFile.useMutation();
-
 	const isSaving = writeContainerFile.isPending || writeVolumeFile.isPending;
-	const isDeleting =
-		deleteContainerFile.isPending || deleteVolumeFile.isPending;
 
 	const saveFile = async () => {
 		if (!selectedFile) return;
 		try {
-			if (isVolume) {
+			if (isVolume)
 				await writeVolumeFile.mutateAsync({
 					volumeName,
 					path: selectedFile,
 					content: editorContent,
 					serverId,
 				});
-			} else {
+			else
 				await writeContainerFile.mutateAsync({
 					containerId: containerId ?? "",
 					path: selectedFile,
 					content: editorContent,
 					serverId,
 				});
-			}
-			toast.success("File saved");
+			notify("success", { header: "File saved" });
 			refetchFile();
 		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Failed to save file",
-			);
+			notify("error", {
+				header: "Couldn't save the file",
+				content: error instanceof Error ? error.message : undefined,
+			});
 		}
 	};
 
@@ -160,24 +153,26 @@ export const FilesExplorerModal = ({
 				});
 				await utils.docker.listContainerFiles.invalidate();
 			}
-			toast.success("Deleted");
-			if (selectedFile === entryPath) {
-				setSelectedFile(null);
-			}
+			notify("success", { header: `Deleted ${entryPath}` });
+			if (selectedFile === entryPath) setSelectedFile(null);
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Failed to delete");
+			notify("error", {
+				header: "Couldn't delete",
+				content: error instanceof Error ? error.message : undefined,
+			});
 		}
 	};
 
-	const breadcrumbs = path.split("/").filter(Boolean);
+	const segments = path.split("/").filter(Boolean);
 
 	const navigate = (nextPath: string) => {
-		setPath(nextPath);
+		setPath(nextPath || "/");
 		setSelectedFile(null);
 	};
 
-	const handleOpenChange = (value: boolean) => {
-		setOpen(value);
+	const setOpen = (value: boolean) => {
+		setOwnOpen(value);
+		onOpenChange?.(value);
 		if (!value) {
 			setPath("/");
 			setSelectedFile(null);
@@ -187,8 +182,7 @@ export const FilesExplorerModal = ({
 
 	const downloadFile = () => {
 		if (!fileBytes || !selectedFile) return;
-		const blob = new Blob([fileBytes]);
-		const url = URL.createObjectURL(blob);
+		const url = URL.createObjectURL(new Blob([fileBytes]));
 		const anchor = document.createElement("a");
 		anchor.href = url;
 		anchor.download = selectedFile.split("/").pop() ?? "file";
@@ -196,206 +190,208 @@ export const FilesExplorerModal = ({
 		URL.revokeObjectURL(url);
 	};
 
+	const panel = {
+		border: `1px solid ${colorBorderDividerDefault}`,
+		borderRadius: 8,
+	};
+
 	return (
-		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogTrigger asChild>
-				{asDropdownItem ? (
-					<DropdownMenuItem
-						className="w-full cursor-pointer space-x-3"
-						onSelect={(e) => e.preventDefault()}
+		<>
+			{children && <Trigger onOpen={() => setOpen(true)}>{children}</Trigger>}
+			<Modal
+				visible={open}
+				onDismiss={() => setOpen(false)}
+				size="max"
+				header={
+					<Header
+						description={
+							isVolume
+								? `Browse and edit files in the ${volumeName} volume.`
+								: "Browse and edit files in the container's filesystem."
+						}
 					>
-						{children}
-					</DropdownMenuItem>
-				) : (
-					children
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-6xl">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						<FolderOpen className="size-5" />
-						{isVolume ? "Volume Files" : "Container Files"}
-					</DialogTitle>
-					<DialogDescription>
-						{isVolume
-							? `Browse and edit files inside the "${volumeName}" volume`
-							: "Browse and edit files inside the container's filesystem"}
-					</DialogDescription>
-				</DialogHeader>
-
-				<div className="flex items-center gap-1 text-sm font-mono flex-wrap">
-					<button
-						type="button"
-						className="hover:underline text-muted-foreground"
-						onClick={() => navigate("/")}
-					>
-						/
-					</button>
-					{breadcrumbs.map((segment, index) => (
-						<span
-							key={`/${breadcrumbs.slice(0, index + 1).join("/")}`}
-							className="flex items-center gap-1"
-						>
-							<button
-								type="button"
-								className="hover:underline text-muted-foreground"
-								onClick={() =>
-									navigate(`/${breadcrumbs.slice(0, index + 1).join("/")}`)
-								}
-							>
-								{segment}
-							</button>
-							{index < breadcrumbs.length - 1 && (
-								<ChevronRight className="size-3 text-muted-foreground" />
-							)}
-						</span>
-					))}
-					<Button
-						variant="ghost"
-						size="icon"
-						className="ml-auto size-7"
-						onClick={() => refetchEntries()}
-					>
-						<RefreshCw
-							className={`size-4 ${isRefetching ? "animate-spin" : ""}`}
+						{isVolume ? "Volume files" : "Container files"}
+					</Header>
+				}
+				footer={
+					<ModalFooter onCancel={() => setOpen(false)} cancelLabel="Close" />
+				}
+			>
+				<SpaceBetween size="s">
+					<div className="flex items-center gap-2">
+						<div className="min-w-0 flex-1">
+							<BreadcrumbGroup
+								ariaLabel="Path"
+								items={[
+									{ text: "/", href: "/" },
+									...segments.map((segment, i) => ({
+										text: segment,
+										href: `/${segments.slice(0, i + 1).join("/")}`,
+									})),
+								]}
+								onFollow={(e) => {
+									e.preventDefault();
+									navigate(e.detail.href);
+								}}
+							/>
+						</div>
+						<Button
+							iconName="refresh"
+							variant="icon"
+							ariaLabel="Refresh"
+							loading={isRefetching}
+							onClick={() => refetchEntries()}
 						/>
-					</Button>
-				</div>
-
-				<div className="flex gap-4 min-h-[55vh] max-h-[65vh]">
-					<div className="w-72 shrink-0 border rounded-lg overflow-y-auto">
-						{isLoadingEntries ? (
-							<div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground p-4">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : entriesError ? (
-							<div className="p-3">
-								<AlertBlock type="error">{entriesError.message}</AlertBlock>
-							</div>
-						) : (
-							<div className="flex flex-col p-1">
-								{path !== "/" && (
-									<button
-										type="button"
-										className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted text-left"
-										onClick={() =>
-											navigate(`/${breadcrumbs.slice(0, -1).join("/")}` || "/")
-										}
-									>
-										<Folder className="size-4 shrink-0 text-muted-foreground" />
-										..
-									</button>
-								)}
-								{entries?.length === 0 && (
-									<span className="px-2 py-1.5 text-sm text-muted-foreground">
-										Empty directory
-									</span>
-								)}
-								{entries?.map((entry) => {
-									const entryPath = joinPath(path, entry.name);
-									return (
-										<div
-											key={entry.name}
-											className={`group flex items-center rounded-md hover:bg-muted ${
-												selectedFile === entryPath ? "bg-muted" : ""
-											}`}
-										>
-											<button
-												type="button"
-												className="flex flex-1 items-center gap-2 px-2 py-1.5 text-sm text-left min-w-0"
+					</div>
+					<div className="flex min-h-[55vh] max-h-[65vh] gap-4">
+						<div className="w-72 shrink-0 overflow-y-auto p-1" style={panel}>
+							{isLoadingEntries ? (
+								<Box padding="s">
+									<StatusIndicator type="loading">Loading</StatusIndicator>
+								</Box>
+							) : entriesError ? (
+								<Alert type="error">{entriesError.message}</Alert>
+							) : (
+								<ul className="flex flex-col">
+									{path !== "/" && (
+										<li>
+											<Button
+												variant="inline-link"
+												iconName="folder"
 												onClick={() =>
-													entry.isDirectory
-														? navigate(entryPath)
-														: setSelectedFile(entryPath)
+													navigate(`/${segments.slice(0, -1).join("/")}`)
 												}
 											>
-												{entry.isDirectory ? (
-													<Folder className="size-4 shrink-0 text-muted-foreground" />
-												) : (
-													<File className="size-4 shrink-0 text-muted-foreground" />
-												)}
-												<span className="truncate">{entry.name}</span>
-											</button>
-											<DialogAction
-												title={`Delete ${entry.name}?`}
-												description={`This will permanently delete ${entryPath}${entry.isDirectory ? " and all its contents" : ""}.`}
-												onClick={() => deleteEntry(entryPath)}
+												..
+											</Button>
+										</li>
+									)}
+									{entries?.length === 0 && (
+										<Box padding="xs" color="text-body-secondary">
+											Empty directory
+										</Box>
+									)}
+									{entries?.map((entry) => {
+										const entryPath = joinPath(path, entry.name);
+										return (
+											<li
+												key={entry.name}
+												className="group flex items-center gap-1 px-1"
 											>
-												<Button
-													variant="ghost"
-													size="icon"
-													className="size-7 opacity-0 group-hover:opacity-100 shrink-0"
-													isLoading={isDeleting}
-												>
-													<Trash2 className="size-3.5 text-destructive" />
-												</Button>
-											</DialogAction>
-										</div>
-									);
-								})}
-							</div>
-						)}
-					</div>
-
-					<div className="flex-1 min-w-0 flex flex-col gap-2">
-						{!selectedFile ? (
-							<div className="flex flex-1 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-								Select a file to view or edit it
-							</div>
-						) : isLoadingFile ? (
-							<div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground rounded-lg border">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : fileError ? (
-							<AlertBlock type="error">{fileError.message}</AlertBlock>
-						) : (
-							<>
-								<div className="flex items-center gap-2">
-									<span className="text-sm font-mono truncate text-muted-foreground">
-										{selectedFile}
-									</span>
-									<div className="ml-auto flex items-center gap-2">
-										<Button variant="outline" size="sm" onClick={downloadFile}>
-											<Download className="size-4" />
-											Download
-										</Button>
-										<Button
-											size="sm"
-											isLoading={isSaving}
-											disabled={isBinary || file?.truncated}
-											onClick={saveFile}
-										>
-											Save
-										</Button>
-									</div>
+												<div className="min-w-0 flex-1 truncate">
+													<Button
+														variant="inline-link"
+														iconName={entry.isDirectory ? "folder" : "file"}
+														onClick={() =>
+															entry.isDirectory
+																? navigate(entryPath)
+																: setSelectedFile(entryPath)
+														}
+													>
+														{selectedFile === entryPath ? (
+															<b>{entry.name}</b>
+														) : (
+															entry.name
+														)}
+													</Button>
+												</div>
+												<span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+													<Button
+														variant="inline-icon"
+														iconName="remove"
+														ariaLabel={`Delete ${entry.name}`}
+														onClick={() =>
+															setPendingDelete({
+																path: entryPath,
+																isDirectory: entry.isDirectory,
+															})
+														}
+													/>
+												</span>
+											</li>
+										);
+									})}
+								</ul>
+							)}
+						</div>
+						<div className="flex min-w-0 flex-1 flex-col gap-2">
+							{!selectedFile ? (
+								<div
+									className="flex flex-1 items-center justify-center"
+									style={{ ...panel, borderStyle: "dashed" }}
+								>
+									<Box color="text-body-secondary">
+										<Icon name="file" /> Choose a file to view or edit it.
+									</Box>
 								</div>
-								{file?.truncated ? (
-									<AlertBlock type="warning">
-										This file is larger than 512KB. Showing a truncated preview;
-										editing is disabled. Use Download to get the truncated
-										content or the terminal for full access.
-									</AlertBlock>
-								) : isBinary ? (
-									<div className="flex flex-1 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-										Binary file — use Download instead
-									</div>
-								) : (
-									<div className="flex-1 overflow-auto rounded-lg border">
-										<CodeEditor
-											lineWrapping
-											value={editorContent}
-											onChange={(value) => setEditorContent(value)}
-											wrapperClassName="h-full font-mono"
-										/>
-									</div>
-								)}
-							</>
-						)}
+							) : isLoadingFile ? (
+								<StatusIndicator type="loading">
+									Loading the file
+								</StatusIndicator>
+							) : fileError ? (
+								<Alert type="error">{fileError.message}</Alert>
+							) : (
+								<>
+									<Header
+										variant="h3"
+										actions={
+											<SpaceBetween direction="horizontal" size="xs">
+												<Button iconName="download" onClick={downloadFile}>
+													Download
+												</Button>
+												<Button
+													variant="primary"
+													loading={isSaving}
+													disabled={isBinary || file?.truncated}
+													onClick={saveFile}
+												>
+													Save
+												</Button>
+											</SpaceBetween>
+										}
+									>
+										<Box variant="code">{selectedFile}</Box>
+									</Header>
+									{file?.truncated ? (
+										<Alert type="warning">
+											This file is larger than 512 KB, so only a truncated
+											preview is shown and editing is off. Download it, or use
+											the terminal for full access.
+										</Alert>
+									) : isBinary ? (
+										<Box
+											color="text-body-secondary"
+											textAlign="center"
+											padding="xl"
+										>
+											Binary file. Download it instead.
+										</Box>
+									) : (
+										<div className="flex-1 overflow-auto" style={panel}>
+											<CodeEditor
+												lineWrapping
+												value={editorContent}
+												onChange={setEditorContent}
+												wrapperClassName="h-full font-mono"
+											/>
+										</div>
+									)}
+								</>
+							)}
+						</div>
 					</div>
-				</div>
-			</DialogContent>
-		</Dialog>
+				</SpaceBetween>
+			</Modal>
+			<DialogAction
+				open={!!pendingDelete}
+				onOpenChange={(next) => !next && setPendingDelete(null)}
+				title={`Delete ${pendingDelete?.path.split("/").pop()}?`}
+				confirmLabel="Delete"
+				description={`Permanently deletes ${pendingDelete?.path}${pendingDelete?.isDirectory ? " and everything in it" : ""}.`}
+				onClick={async () => {
+					if (pendingDelete) await deleteEntry(pendingDelete.path);
+				}}
+			/>
+		</>
 	);
 };

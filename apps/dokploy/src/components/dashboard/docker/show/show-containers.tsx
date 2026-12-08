@@ -1,48 +1,18 @@
-import {
-	type ColumnFiltersState,
-	flexRender,
-	getCoreRowModel,
-	getFilteredRowModel,
-	getPaginationRowModel,
-	getSortedRowModel,
-	type SortingState,
-	useReactTable,
-	type VisibilityState,
-} from "@tanstack/react-table";
-import { ChevronDown, Container, RefreshCw } from "lucide-react";
-import * as React from "react";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	DropdownMenu,
-	DropdownMenuCheckboxItem,
-	DropdownMenuContent,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Pagination from "@cloudscape-design/components/pagination";
+import Select from "@cloudscape-design/components/select";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
+import { useState } from "react";
+import { ContainerActionsMenu } from "~/components/dashboard/docker/container-actions-menu";
 import { api, type RouterOutputs } from "~/utils/api";
-import { columns } from "./columns";
+
 export type Container = NonNullable<
 	RouterOutputs["docker"]["getContainers"]
 >[0];
@@ -61,239 +31,153 @@ const CONTAINER_STATES = [
 	"dead",
 ];
 
+const stateType = (state: string): StatusIndicatorProps.Type =>
+	state === "running"
+		? "success"
+		: state === "exited" || state === "dead"
+			? "error"
+			: state === "restarting"
+				? "in-progress"
+				: "stopped";
+
+const ALL = { value: "all", label: "All states" };
+
 export const ShowContainers = ({ serverId }: Props) => {
 	const { data, isPending, refetch, isRefetching } =
 		api.docker.getContainers.useQuery(
-			{
-				serverId,
-			},
-			{
-				refetchInterval: 10_000,
-			},
+			{ serverId },
+			{ refetchInterval: 10_000 },
 		);
+	const [stateFilter, setStateFilter] = useState(ALL);
 
-	const [sorting, setSorting] = React.useState<SortingState>([]);
-	const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
-		[],
+	const rows = (data ?? []).filter(
+		(c) => stateFilter.value === "all" || c.state === stateFilter.value,
 	);
-	const [columnVisibility, setColumnVisibility] =
-		React.useState<VisibilityState>({});
-	const [rowSelection, setRowSelection] = React.useState({});
-
-	const table = useReactTable({
-		data: data ?? [],
-		columns,
-		onSortingChange: setSorting,
-		onColumnFiltersChange: setColumnFilters,
-		getCoreRowModel: getCoreRowModel(),
-		getPaginationRowModel: getPaginationRowModel(),
-		getSortedRowModel: getSortedRowModel(),
-		getFilteredRowModel: getFilteredRowModel(),
-		onColumnVisibilityChange: setColumnVisibility,
-		onRowSelectionChange: setRowSelection,
-		state: {
-			sorting,
-			columnFilters,
-			columnVisibility,
-			rowSelection,
+	const {
+		items,
+		collectionProps,
+		filterProps,
+		filteredItemsCount,
+		paginationProps,
+	} = useCollection(rows, {
+		filtering: {
+			fields: ["name", "image"],
+			empty: (
+				<Box textAlign="center" color="inherit">
+					No containers.
+				</Box>
+			),
+			noMatch: (
+				<Box textAlign="center" color="inherit">
+					No containers match the filter.
+				</Box>
+			),
 		},
+		sorting: { defaultState: { sortingColumn: { sortingField: "name" } } },
+		pagination: { pageSize: 25 },
 	});
 
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl">
-				<div className="rounded-xl bg-background shadow-md ">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<Container className="size-6 text-muted-foreground self-center" />
-							Docker Containers
-						</CardTitle>
-						<CardDescription>
-							See all the containers of your dokploy server
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="space-y-2 py-8 border-t px-3 sm:px-6">
-						<div className="gap-4 pb-20 w-full">
-							<div className="flex flex-col gap-4  w-full overflow-auto">
-								<div className="flex items-center gap-2 max-sm:flex-wrap">
-									<Input
-										placeholder="Filter by name..."
-										value={
-											(table.getColumn("name")?.getFilterValue() as string) ??
-											""
-										}
-										onChange={(event) =>
-											table
-												.getColumn("name")
-												?.setFilterValue(event.target.value)
-										}
-										className="md:max-w-sm"
-									/>
-									<Select
-										value={
-											(table.getColumn("state")?.getFilterValue() as string) ??
-											"all"
-										}
-										onValueChange={(value) =>
-											table
-												.getColumn("state")
-												?.setFilterValue(value === "all" ? undefined : value)
-										}
-									>
-										<SelectTrigger className="w-40 max-sm:w-full capitalize">
-											<SelectValue placeholder="Filter by state" />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="all">All states</SelectItem>
-											{CONTAINER_STATES.map((state) => (
-												<SelectItem
-													key={state}
-													value={state}
-													className="capitalize"
-												>
-													{state}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-									<Button
-										variant="outline"
-										size="icon"
-										className="shrink-0 sm:ml-auto"
-										onClick={() => refetch()}
-										disabled={isRefetching}
-									>
-										<RefreshCw
-											className={`h-4 w-4 ${isRefetching ? "animate-spin" : ""}`}
-										/>
-										<span className="sr-only">Refresh</span>
-									</Button>
-									<DropdownMenu>
-										<DropdownMenuTrigger asChild>
-											<Button variant="outline" className="max-sm:w-full">
-												Columns <ChevronDown className="ml-2 h-4 w-4" />
-											</Button>
-										</DropdownMenuTrigger>
-										<DropdownMenuContent align="end">
-											{table
-												.getAllColumns()
-												.filter((column) => column.getCanHide())
-												.map((column) => {
-													return (
-														<DropdownMenuCheckboxItem
-															key={column.id}
-															className="capitalize"
-															checked={column.getIsVisible()}
-															onCheckedChange={(value) =>
-																column.toggleVisibility(!!value)
-															}
-														>
-															{column.id}
-														</DropdownMenuCheckboxItem>
-													);
-												})}
-										</DropdownMenuContent>
-									</DropdownMenu>
-								</div>
-								<div className="rounded-md border">
-									{isPending ? (
-										<div className="w-full flex-col gap-2 flex items-center justify-center h-[55vh]">
-											<span className="text-muted-foreground text-lg font-medium">
-												Loading...
-											</span>
-										</div>
-									) : data?.length === 0 ? (
-										<div className="flex-col gap-2 flex items-center justify-center h-[55vh]">
-											<span className="text-muted-foreground text-lg font-medium">
-												No results.
-											</span>
-										</div>
-									) : (
-										<Table>
-											<TableHeader>
-												{table.getHeaderGroups().map((headerGroup) => (
-													<TableRow key={headerGroup.id}>
-														{headerGroup.headers.map((header) => {
-															return (
-																<TableHead key={header.id}>
-																	{header.isPlaceholder
-																		? null
-																		: flexRender(
-																				header.column.columnDef.header,
-																				header.getContext(),
-																			)}
-																</TableHead>
-															);
-														})}
-													</TableRow>
-												))}
-											</TableHeader>
-											<TableBody>
-												{table?.getRowModel()?.rows?.length ? (
-													table.getRowModel().rows.map((row) => (
-														<TableRow
-															key={row.id}
-															data-state={row.getIsSelected() && "selected"}
-														>
-															{row.getVisibleCells().map((cell) => (
-																<TableCell key={cell.id}>
-																	{flexRender(
-																		cell.column.columnDef.cell,
-																		cell.getContext(),
-																	)}
-																</TableCell>
-															))}
-														</TableRow>
-													))
-												) : (
-													<TableRow>
-														<TableCell
-															colSpan={columns.length}
-															className="h-24 text-center"
-														>
-															{isPending ? (
-																<div className="w-full flex-col gap-2 flex items-center justify-center h-[55vh]">
-																	<span className="text-muted-foreground text-lg font-medium">
-																		Loading...
-																	</span>
-																</div>
-															) : (
-																<>No results.</>
-															)}
-														</TableCell>
-													</TableRow>
-												)}
-											</TableBody>
-										</Table>
-									)}
-								</div>
-								{data && data?.length > 0 && (
-									<div className="flex items-center justify-end space-x-2 py-4">
-										<div className="space-x-2 flex flex-wrap">
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.previousPage()}
-												disabled={!table.getCanPreviousPage()}
-											>
-												Previous
-											</Button>
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.nextPage()}
-												disabled={!table.getCanNextPage()}
-											>
-												Next
-											</Button>
-										</div>
-									</div>
-								)}
-							</div>
-						</div>
-					</CardContent>
+		<Table
+			{...collectionProps}
+			variant="full-page"
+			stickyHeader
+			loading={isPending}
+			loadingText="Loading containers"
+			items={items}
+			trackBy="containerId"
+			header={
+				<Header
+					variant="awsui-h1-sticky"
+					counter={data ? `(${data.length})` : undefined}
+					description="Every container on the server."
+					actions={
+						<Button
+							iconName="refresh"
+							ariaLabel="Refresh containers"
+							loading={isRefetching}
+							onClick={() => refetch()}
+						/>
+					}
+				>
+					Containers
+				</Header>
+			}
+			filter={
+				<div className="flex flex-wrap items-center gap-2">
+					<div className="min-w-60 flex-1">
+						<TextFilter
+							{...filterProps}
+							filteringPlaceholder="Find by name or image"
+							countText={`${filteredItemsCount} ${filteredItemsCount === 1 ? "match" : "matches"}`}
+						/>
+					</div>
+					<Select
+						selectedOption={stateFilter}
+						onChange={({ detail }) =>
+							setStateFilter(detail.selectedOption as typeof ALL)
+						}
+						options={[
+							ALL,
+							...CONTAINER_STATES.map((s) => ({ value: s, label: s })),
+						]}
+						ariaLabel="Filter by state"
+					/>
 				</div>
-			</Card>
-		</div>
+			}
+			pagination={<Pagination {...paginationProps} />}
+			columnDefinitions={[
+				{
+					id: "name",
+					header: "Name",
+					isRowHeader: true,
+					sortingField: "name",
+					cell: (c) => c.name,
+				},
+				{
+					id: "state",
+					header: "State",
+					sortingField: "state",
+					cell: (c) => (
+						<StatusIndicator type={stateType(c.state)}>
+							{c.state}
+						</StatusIndicator>
+					),
+				},
+				{
+					id: "status",
+					header: "Status",
+					sortingField: "status",
+					cell: (c) => c.status,
+				},
+				{
+					id: "image",
+					header: "Image",
+					sortingField: "image",
+					cell: (c) => <Box variant="code">{c.image}</Box>,
+				},
+				{
+					id: "ports",
+					header: "Ports",
+					cell: (c) => (
+						<span className="block max-w-64 truncate" title={c.ports}>
+							{c.ports || "-"}
+						</span>
+					),
+				},
+				{
+					id: "actions",
+					header: <span className="sr-only">Actions</span>,
+					cell: (c) => (
+						<ContainerActionsMenu
+							container={c}
+							serverId={c.serverId ?? undefined}
+							onActionComplete={() => refetch()}
+							extended
+						/>
+					),
+				},
+			]}
+		/>
 	);
 };

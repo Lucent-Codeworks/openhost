@@ -197,7 +197,6 @@ export const ComposeChildRows = ({
 								serverId={service.serverId ?? undefined}
 								serviceId={service.id}
 								onActionComplete={onActionComplete}
-								triggerClassName="ml-auto size-6 shrink-0 p-0"
 							/>
 						</div>
 					),

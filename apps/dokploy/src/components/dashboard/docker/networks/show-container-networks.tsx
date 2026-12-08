@@ -1,119 +1,88 @@
-import { Badge } from "~/components/ui/badge";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
+import Box from "@cloudscape-design/components/box";
+import Modal from "@cloudscape-design/components/modal";
+import Table from "@cloudscape-design/components/table";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { api } from "~/utils/api";
 
 interface Props {
 	containerId: string;
 	serverId?: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
 interface Network {
-	IPAMConfig: unknown;
-	Links: unknown;
 	Aliases: string[] | null;
 	MacAddress: string;
-	NetworkID: string;
-	EndpointID: string;
 	Gateway: string;
 	IPAddress: string;
 	IPPrefixLen: number;
-	IPv6Gateway: string;
-	GlobalIPv6Address: string;
-	GlobalIPv6PrefixLen: number;
-	DriverOpts: unknown;
 }
 
-export const ShowContainerNetworks = ({ containerId, serverId }: Props) => {
-	const { data } = api.docker.getConfig.useQuery(
-		{
-			containerId,
-			serverId,
-		},
-		{
-			enabled: !!containerId,
-		},
+export const ShowContainerNetworks = ({
+	containerId,
+	serverId,
+	open,
+	onOpenChange,
+}: Props) => {
+	const { data, isPending } = api.docker.getConfig.useQuery(
+		{ containerId, serverId },
+		{ enabled: open && !!containerId },
 	);
-
 	const networks: Record<string, Network> =
 		data?.NetworkSettings?.Networks ?? {};
-	const entries = Object.entries(networks);
+	const items = Object.entries(networks).map(([name, network]) => ({
+		name,
+		...network,
+	}));
 
 	return (
-		<Dialog>
-			<DialogTrigger asChild>
-				<DropdownMenuItem
-					className="w-full cursor-pointer"
-					onSelect={(e) => e.preventDefault()}
-				>
-					View Networks
-				</DropdownMenuItem>
-			</DialogTrigger>
-			<DialogContent className="w-full md:w-[70vw] min-w-[70vw]">
-				<DialogHeader>
-					<DialogTitle>Container Networks</DialogTitle>
-					<DialogDescription>
-						Networks attached to this container
-					</DialogDescription>
-				</DialogHeader>
-				<div className="overflow-auto max-h-[70vh]">
-					{entries.length === 0 ? (
-						<div className="text-center text-muted-foreground py-8">
-							No networks found for this container.
-						</div>
-					) : (
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Network</TableHead>
-									<TableHead>IP Address</TableHead>
-									<TableHead>Gateway</TableHead>
-									<TableHead>MAC Address</TableHead>
-									<TableHead>Aliases</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{entries.map(([name, network]) => (
-									<TableRow key={name}>
-										<TableCell>
-											<Badge variant="outline">{name}</Badge>
-										</TableCell>
-										<TableCell className="font-mono text-xs">
-											{network.IPAddress
-												? `${network.IPAddress}/${network.IPPrefixLen}`
-												: "-"}
-										</TableCell>
-										<TableCell className="font-mono text-xs">
-											{network.Gateway || "-"}
-										</TableCell>
-										<TableCell className="font-mono text-xs">
-											{network.MacAddress || "-"}
-										</TableCell>
-										<TableCell className="text-xs">
-											{network.Aliases?.join(", ") || "-"}
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					)}
-				</div>
-			</DialogContent>
-		</Dialog>
+		<Modal
+			visible={open}
+			onDismiss={() => onOpenChange(false)}
+			size="large"
+			header="Container networks"
+			footer={
+				<ModalFooter onCancel={() => onOpenChange(false)} cancelLabel="Close" />
+			}
+		>
+			<Table
+				variant="embedded"
+				loading={isPending}
+				loadingText="Loading networks"
+				items={items}
+				empty={<Box textAlign="center">No networks.</Box>}
+				columnDefinitions={[
+					{ id: "name", header: "Network", cell: (n) => n.name },
+					{
+						id: "ip",
+						header: "IP address",
+						cell: (n) =>
+							n.IPAddress ? (
+								<Box variant="code">{`${n.IPAddress}/${n.IPPrefixLen}`}</Box>
+							) : (
+								"-"
+							),
+					},
+					{
+						id: "gateway",
+						header: "Gateway",
+						cell: (n) =>
+							n.Gateway ? <Box variant="code">{n.Gateway}</Box> : "-",
+					},
+					{
+						id: "mac",
+						header: "MAC address",
+						cell: (n) =>
+							n.MacAddress ? <Box variant="code">{n.MacAddress}</Box> : "-",
+					},
+					{
+						id: "aliases",
+						header: "Aliases",
+						cell: (n) => n.Aliases?.join(", ") || "-",
+					},
+				]}
+			/>
+		</Modal>
 	);
 };

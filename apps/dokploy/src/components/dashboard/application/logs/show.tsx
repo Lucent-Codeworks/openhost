@@ -35,33 +35,43 @@ interface Props {
 	appName: string;
 	serverId?: string;
 	serviceId?: string;
+	/** Compose services; plain docker-compose has no swarm tasks to choose from. */
+	appType?: "stack" | "docker-compose";
 }
 
-export const ShowDockerLogs = ({ appName, serverId, serviceId }: Props) => {
+export const ShowDockerLogs = ({
+	appName,
+	serverId,
+	serviceId,
+	appType,
+}: Props) => {
 	const [containerId, setContainerId] = useState<string | undefined>();
 	const [option, setOption] = useState<"swarm" | "native">("native");
 
+	const hasSwarm = appType !== "docker-compose";
+	const serviceTasks = api.docker.getServiceContainersByAppName.useQuery(
+		{ appName, serverId },
+		{ enabled: !!appName && option === "swarm" && !appType },
+	);
+	const stackTasks = api.docker.getStackContainersByAppName.useQuery(
+		{ appName, serverId },
+		{
+			enabled: !!appName && option === "swarm" && appType === "stack",
+			refetchInterval: 5000,
+		},
+	);
 	const { data: services, isPending: servicesLoading } =
-		api.docker.getServiceContainersByAppName.useQuery(
-			{
-				appName,
-				serverId,
-			},
-			{
-				enabled: !!appName && option === "swarm",
-			},
-		);
+		appType === "stack" ? stackTasks : serviceTasks;
 
-	const { data: containers, isPending: containersLoading } =
+	const { data: allContainers, isPending: containersLoading } =
 		api.docker.getContainersByAppNameMatch.useQuery(
-			{
-				appName,
-				serverId,
-			},
+			{ appName, appType, serverId },
 			{
 				enabled: !!appName && option === "native",
+				refetchInterval: appType ? 5000 : undefined,
 			},
 		);
+	const containers = allContainers?.filter((c) => c.containerId);
 
 	const availableContainers = option === "native" ? containers : services;
 
@@ -112,23 +122,27 @@ export const ShowDockerLogs = ({ appName, serverId, serviceId }: Props) => {
 					label="Container"
 					description="Choose a container to view its logs."
 					secondaryControl={
-						<SegmentedControl
-							selectedId={option}
-							onChange={({ detail }) => {
-								setContainerId(undefined);
-								setOption(detail.selectedId as "swarm" | "native");
-							}}
-							label="Container source"
-							options={[
-								{ id: "native", text: "Native" },
-								{ id: "swarm", text: "Swarm" },
-							]}
-						/>
+						hasSwarm && (
+							<SegmentedControl
+								selectedId={option}
+								onChange={({ detail }) => {
+									setContainerId(undefined);
+									setOption(detail.selectedId as "swarm" | "native");
+								}}
+								label="Container source"
+								options={[
+									{ id: "native", text: "Native" },
+									{ id: "swarm", text: "Swarm" },
+								]}
+							/>
+						)
 					}
 					stretch
 				>
 					<Select
-						selectedOption={options.find((o) => o.value === containerId) ?? null}
+						selectedOption={
+							options.find((o) => o.value === containerId) ?? null
+						}
 						onChange={({ detail }) =>
 							setContainerId(detail.selectedOption.value)
 						}
