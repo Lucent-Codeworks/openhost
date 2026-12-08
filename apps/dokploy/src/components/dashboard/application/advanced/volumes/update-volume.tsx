@@ -74,6 +74,8 @@ interface Props {
 		| "mysql"
 		| "postgres"
 		| "redis";
+	/** Replaces the default button, e.g. with a menu item. */
+	trigger?: React.ReactNode;
 }
 
 export const UpdateVolume = ({
@@ -81,6 +83,7 @@ export const UpdateVolume = ({
 	type,
 	refetch,
 	serviceType,
+	trigger,
 }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const _utils = api.useUtils();
@@ -198,14 +201,16 @@ export const UpdateVolume = ({
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-blue-500/10 "
-					isLoading={isPending}
-				>
-					<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-				</Button>
+				{trigger ?? (
+					<Button
+						variant="ghost"
+						size="icon"
+						className="group hover:bg-blue-500/10 "
+						isLoading={isPending}
+					>
+						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-3xl">
 				<DialogHeader>

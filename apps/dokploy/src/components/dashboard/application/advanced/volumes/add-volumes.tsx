@@ -43,6 +43,8 @@ interface Props {
 		| "redis";
 	refetch: () => void;
 	children?: React.ReactNode;
+	/** Replaces the default button, e.g. with a menu item. */
+	trigger?: React.ReactNode;
 }
 
 const mountSchema = z.object({
@@ -84,6 +86,7 @@ export const AddVolumes = ({
 	serviceType,
 	refetch,
 	children = <PlusIcon className="h-4 w-4" />,
+	trigger,
 }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const { mutateAsync } = api.mounts.create.useMutation();
@@ -156,7 +159,7 @@ export const AddVolumes = ({
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger className="" asChild>
-				<Button>{children}</Button>
+				{trigger ?? <Button>{children}</Button>}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-3xl">
 				<DialogHeader>

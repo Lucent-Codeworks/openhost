@@ -46,12 +46,15 @@ interface Props {
 	applicationId: string;
 	portId?: string;
 	children?: React.ReactNode;
+	/** Replaces the default button, e.g. with a menu item. */
+	trigger?: React.ReactNode;
 }
 
 export const HandlePorts = ({
 	applicationId,
 	portId,
 	children = <PlusIcon className="h-4 w-4" />,
+	trigger,
 }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const utils = api.useUtils();
@@ -113,17 +116,18 @@ export const HandlePorts = ({
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				{portId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 "
-					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<Button>{children}</Button>
-				)}
+				{trigger ??
+					(portId ? (
+						<Button
+							variant="ghost"
+							size="icon"
+							className="group hover:bg-blue-500/10 "
+						>
+							<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+						</Button>
+					) : (
+						<Button>{children}</Button>
+					))}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>

@@ -37,12 +37,15 @@ interface Props {
 	applicationId: string;
 	securityId?: string;
 	children?: React.ReactNode;
+	/** Replaces the default button, e.g. with a menu item. */
+	trigger?: React.ReactNode;
 }
 
 export const HandleSecurity = ({
 	applicationId,
 	securityId,
 	children = <PlusIcon className="h-4 w-4" />,
+	trigger,
 }: Props) => {
 	const utils = api.useUtils();
 	const [isOpen, setIsOpen] = useState(false);
@@ -103,17 +106,18 @@ export const HandleSecurity = ({
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				{securityId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 "
-					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<Button>{children}</Button>
-				)}
+				{trigger ??
+					(securityId ? (
+						<Button
+							variant="ghost"
+							size="icon"
+							className="group hover:bg-blue-500/10 "
+						>
+							<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+						</Button>
+					) : (
+						<Button>{children}</Button>
+					))}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>

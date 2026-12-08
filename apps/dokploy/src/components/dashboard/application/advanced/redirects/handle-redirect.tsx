@@ -79,12 +79,15 @@ interface Props {
 	applicationId: string;
 	redirectId?: string;
 	children?: React.ReactNode;
+	/** Replaces the default button, e.g. with a menu item. */
+	trigger?: React.ReactNode;
 }
 
 export const HandleRedirect = ({
 	applicationId,
 	redirectId,
 	children = <PlusIcon className="w-4 h-4" />,
+	trigger,
 }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const [presetSelected, setPresetSelected] = useState("");
@@ -167,17 +170,18 @@ export const HandleRedirect = ({
 	return (
 		<Dialog open={isOpen} onOpenChange={onDialogToggle}>
 			<DialogTrigger asChild>
-				{redirectId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 "
-					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<Button>{children}</Button>
-				)}
+				{trigger ??
+					(redirectId ? (
+						<Button
+							variant="ghost"
+							size="icon"
+							className="group hover:bg-blue-500/10 "
+						>
+							<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+						</Button>
+					) : (
+						<Button>{children}</Button>
+					))}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
