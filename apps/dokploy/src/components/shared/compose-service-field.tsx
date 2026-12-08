@@ -1,6 +1,7 @@
 import Alert from "@cloudscape-design/components/alert";
 import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
 import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
 import Select from "@cloudscape-design/components/select";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useState } from "react";
@@ -21,14 +22,18 @@ export const ComposeServiceField = <T extends FieldValues>({
 	composeId,
 	enabled = true,
 	label = "Service",
+	allowManual,
 }: {
 	control: Control<T>;
 	name: FieldPath<T>;
 	composeId: string;
 	enabled?: boolean;
 	label?: string;
+	/** Offer typing the service name, for services the list can't find. */
+	allowManual?: boolean;
 }) => {
 	const [source, setSource] = useState<Source>("cache");
+	const [manual, setManual] = useState(false);
 	const {
 		data: services = [],
 		isFetching,
@@ -43,9 +48,11 @@ export const ComposeServiceField = <T extends FieldValues>({
 		},
 	);
 
-	const reload = (next: Source) => {
-		if (source === next) refetch();
-		else setSource(next);
+	const onMenu = (id: string) => {
+		if (id === "manual") return setManual((m) => !m);
+		setManual(false);
+		if (source === id) refetch();
+		else setSource(id as Source);
 	};
 
 	return (
@@ -73,27 +80,48 @@ export const ComposeServiceField = <T extends FieldValues>({
 										text: "From the repository",
 										description: "Clones the repository to read the services.",
 									},
+									...(allowManual
+										? [
+												{
+													id: "manual",
+													text: manual
+														? "Choose from the list"
+														: "Type the name",
+												},
+											]
+										: []),
 								]}
-								onItemClick={({ detail }) => reload(detail.id as Source)}
+								onItemClick={({ detail }) => onMenu(detail.id)}
 							>
-								Reload services
+								{allowManual ? "Options" : "Reload services"}
 							</ButtonDropdown>
 						}
 					>
-						<Select
-							selectedOption={
-								field.value ? { label: field.value, value: field.value } : null
-							}
-							options={services.map((s) => ({ label: s, value: s }))}
-							placeholder="Choose a service"
-							empty="No services found"
-							statusType={isFetching ? "loading" : "finished"}
-							loadingText="Loading services"
-							invalid={!!fieldState.error}
-							onChange={({ detail }) =>
-								field.onChange(detail.selectedOption.value)
-							}
-						/>
+						{manual ? (
+							<Input
+								value={String(field.value ?? "")}
+								placeholder="service-name"
+								invalid={!!fieldState.error}
+								onChange={({ detail }) => field.onChange(detail.value)}
+							/>
+						) : (
+							<Select
+								selectedOption={
+									field.value
+										? { label: field.value, value: field.value }
+										: null
+								}
+								options={services.map((s) => ({ label: s, value: s }))}
+								placeholder="Choose a service"
+								empty="No services found"
+								statusType={isFetching ? "loading" : "finished"}
+								loadingText="Loading services"
+								invalid={!!fieldState.error}
+								onChange={({ detail }) =>
+									field.onChange(detail.selectedOption.value)
+								}
+							/>
+						)}
 					</FormField>
 				)}
 			/>
