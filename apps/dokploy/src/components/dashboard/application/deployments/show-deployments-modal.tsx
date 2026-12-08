@@ -58,6 +58,7 @@ export const ShowDeploymentsModal = ({
 						type={type}
 						serverId={serverId}
 						refreshToken={refreshToken}
+						embedded
 					/>
 				)}
 			</Modal>

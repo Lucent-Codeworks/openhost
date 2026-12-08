@@ -29,7 +29,9 @@ export const RefreshToken = ({ id, type }: Props) => {
 						notify("success", { header: "Regenerated the webhook token" });
 					})
 					.catch(() => {
-						notify("error", { header: "Couldn't regenerate the webhook token" });
+						notify("error", {
+							header: "Couldn't regenerate the webhook token",
+						});
 					});
 			}}
 		>

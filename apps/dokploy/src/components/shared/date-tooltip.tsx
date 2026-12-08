@@ -1,10 +1,6 @@
+import Tooltip from "@cloudscape-design/components/tooltip";
 import { format, formatDistanceToNow } from "date-fns";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
+import { useRef, useState } from "react";
 import { cn } from "~/lib/utils";
 
 interface Props {
@@ -13,25 +9,30 @@ interface Props {
 	className?: string;
 }
 
+/** A relative date ("3 hours ago") that shows the exact time on hover. */
 export const DateTooltip = ({ date, children, className }: Props) => {
+	const ref = useRef<HTMLTimeElement>(null);
+	const [show, setShow] = useState(false);
+	const value = new Date(date);
+
 	return (
-		<TooltipProvider delayDuration={0}>
-			<Tooltip>
-				<TooltipTrigger>
-					<span
-						className={cn(
-							"flex items-center text-muted-foreground text-left",
-							className,
-						)}
-					>
-						{children}{" "}
-						{formatDistanceToNow(new Date(date), {
-							addSuffix: true,
-						})}
-					</span>
-				</TooltipTrigger>
-				<TooltipContent>{format(new Date(date), "PPpp")}</TooltipContent>
-			</Tooltip>
-		</TooltipProvider>
+		<>
+			<time
+				ref={ref}
+				dateTime={value.toISOString()}
+				onMouseEnter={() => setShow(true)}
+				onMouseLeave={() => setShow(false)}
+				className={cn("inline-flex items-center", className)}
+			>
+				{children} {formatDistanceToNow(value, { addSuffix: true })}
+			</time>
+			{show && (
+				<Tooltip
+					content={format(value, "PPpp")}
+					getTrack={() => ref.current}
+					onEscape={() => setShow(false)}
+				/>
+			)}
+		</>
 	);
 };
