@@ -2,7 +2,7 @@ import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Badge } from "~/components/ui/badge";
+import { StateBadge } from "~/components/shared/state-badge";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -101,9 +101,9 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 						High Availability
 						{data &&
 							(data.enabled ? (
-								<Badge>Enabled</Badge>
+								<StateBadge tone="success">Enabled</StateBadge>
 							) : (
-								<Badge variant="secondary">Disabled</Badge>
+								<StateBadge tone="stopped">Disabled</StateBadge>
 							))}
 					</CardTitle>
 					<CardDescription>
@@ -176,9 +176,9 @@ export const ShowHighAvailability = ({ applicationId }: Props) => {
 										{health.running}/{data.replicas} replicas running
 									</span>
 									{health.degraded ? (
-										<Badge variant="destructive">Degraded</Badge>
+										<StateBadge tone="error">Degraded</StateBadge>
 									) : (
-										<Badge>Healthy</Badge>
+										<StateBadge tone="success">Healthy</StateBadge>
 									)}
 								</div>
 								<ul className="flex flex-col gap-1 text-sm text-muted-foreground">

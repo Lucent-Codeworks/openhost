@@ -32,6 +32,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { useSurface } from "~/lib/surface";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -114,11 +115,12 @@ export const ShowBuildServer = ({ applicationId }: Props) => {
 			});
 	};
 
+	const isConsole = useSurface() === "console";
 	return (
 		<Card className="bg-background">
 			<CardHeader>
 				<div className="flex flex-row items-center gap-2">
-					<Server className="size-6 text-muted-foreground" />
+					{!isConsole && <Server className="size-6 text-muted-foreground" />}
 					<div>
 						<CardTitle className="text-xl">Build Server</CardTitle>
 						<CardDescription>
