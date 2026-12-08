@@ -114,7 +114,7 @@ export const getContainersByAppNameMatch = async (
 		}
 		let result: string[] = [];
 		const cmd =
-			"docker ps -a --format 'CONTAINER ID : {{.ID}} | Name: {{.Names}} | State: {{.State}} | Status: {{.Status}}'";
+			"docker ps -a --format 'CONTAINER ID : {{.ID}} | Name: {{.Names}} | State: {{.State}} | Status: {{.Status}} | Service: {{.Label \"com.docker.compose.service\"}} | Image: {{.Image}}'";
 
 		const command =
 			appType === "docker-compose"
@@ -155,12 +155,16 @@ export const getContainersByAppNameMatch = async (
 				: "No state";
 
 			const status = parts[3] ? parts[3].replace("Status: ", "").trim() : "";
+			const service = parts[4]?.replace("Service:", "").trim() ?? "";
+			const image = parts[5]?.replace("Image:", "").trim() ?? "";
 
 			return {
 				containerId,
 				name,
 				state,
 				status,
+				service,
+				image,
 			};
 		});
 
@@ -173,7 +177,7 @@ export const getContainersByAppNameMatch = async (
 const getStackTaskContainers = async (appName: string, serverId?: string) => {
 	try {
 		const divider = "__DOKPLOY_DIVIDER__";
-		const tasksCommand = `docker stack ps ${appName} --no-trunc --filter "desired-state=running" --format 'TASK : {{.ID}} | Name: {{.Name}} | Node: {{.Node}} | CurrentState: {{.CurrentState}} | Error: {{.Error}}'`;
+		const tasksCommand = `docker stack ps ${appName} --no-trunc --filter "desired-state=running" --format 'TASK : {{.ID}} | Name: {{.Name}} | Node: {{.Node}} | CurrentState: {{.CurrentState}} | Error: {{.Error}} | Image: {{.Image}}'`;
 		const inspectCommand = `docker stack ps ${appName} -q --no-trunc --filter "desired-state=running" | xargs -r docker inspect --format '{{if .Status.ContainerStatus}}TASK : {{.ID}} | ContainerId: {{.Status.ContainerStatus.ContainerID}}{{end}}' 2>/dev/null`;
 		const command = `${tasksCommand} && echo "${divider}" && (${inspectCommand} || true)`;
 
@@ -212,7 +216,9 @@ const getStackTaskContainers = async (appName: string, serverId?: string) => {
 			const currentState = parts[3]
 				? parts[3].replace("CurrentState: ", "").trim()
 				: "";
-			const error = parts[4] ? parts[4].replace("Error: ", "").trim() : "";
+			const error = parts[4] ? parts[4].replace("Error:", "").trim() : "";
+			// Stack images carry a pinned digest ("nginx:1.27@sha256:…").
+			const image = parts[5]?.replace("Image:", "").trim().split("@")[0] ?? "";
 			const containerId = containerIdByTask.get(taskId) ?? "";
 
 			containers.push({
@@ -221,6 +227,9 @@ const getStackTaskContainers = async (appName: string, serverId?: string) => {
 				node,
 				state: currentState.split(" ")[0]?.toLowerCase() ?? "No state",
 				status: error ? `${currentState} (${error})` : currentState,
+				// Task names are "<stack>_<service>.<slot>".
+				service: name.replace(`${appName}_`, "").replace(/\.\d+$/, ""),
+				image,
 			});
 		}
 
@@ -468,8 +477,8 @@ export const getContainerLogs = async (
 
 	const sinceFlag = since === "all" ? "" : `--since ${since}`;
 	const logsCommand = isService
-		? `docker service logs --timestamps --raw`
-		: `docker container logs --timestamps`;
+		? "docker service logs --timestamps --raw"
+		: "docker container logs --timestamps";
 
 	// exec rejects with the output read so far when it exceeds maxBuffer;
 	// return that output instead of failing.
