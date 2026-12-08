@@ -41,7 +41,7 @@ import { projectExportImportRouter } from "./routers/project-export-import";
 import { cloudServerRouter } from "./routers/proprietary/cloud-server";
 import { forwardAuthRouter } from "./routers/proprietary/forward-auth";
 import { licenseKeyRouter } from "./routers/proprietary/license-key";
-import { scimRouter } from "./routers/proprietary/scim";
+import { scimRouter } from "./routers/scim";
 import { redirectsRouter } from "./routers/redirects";
 import { redisRouter } from "./routers/redis";
 import { registryRouter } from "./routers/registry";

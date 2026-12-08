@@ -72,6 +72,7 @@ export * from "./services/server-security";
 export * from "./services/service-credentials";
 export * from "./services/settings";
 export * from "./services/ssh-key";
+export * from "./services/scim";
 export * from "./services/sso";
 export * from "./services/transfer";
 export * from "./services/user";

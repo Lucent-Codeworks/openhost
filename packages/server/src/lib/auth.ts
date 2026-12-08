@@ -29,6 +29,7 @@ import {
 import { createAuditLog } from "../services/audit-log";
 import { getDefaultMemberRole } from "../services/custom-role";
 import { transferGitProvidersToOrganizationOwner } from "../services/git-provider";
+import { isEmailAllowedForScim } from "../services/scim";
 import {
 	isSensitiveActionAllowed,
 	SENSITIVE_VERIFICATION_REQUIRED,
@@ -220,6 +221,22 @@ const auditAuthRequest = async (ctx: AuthHookContext, outcome: unknown) => {
 		input: redactAuditValue({ body: ctx.body, query: ctx.query }),
 		...requestNetworkFields(ctx.request?.headers),
 	});
+};
+
+const assertScimEmailAllowed = async (
+	context: { context?: unknown } | null | undefined,
+	email: string,
+) => {
+	// The SCIM plugin's token middleware puts the authenticated connection on the endpoint context.
+	const organizationId = (
+		context?.context as { scimProvider?: { organizationId?: string | null } }
+	)?.scimProvider?.organizationId;
+	if (!(await isEmailAllowedForScim(organizationId, email))) {
+		throw new APIError("FORBIDDEN", {
+			message:
+				"SCIM can only provision emails on the organization's verified SSO domains",
+		});
+	}
 };
 
 // A before-hook rejection skips the after hook, so it is audited on the way out.
@@ -456,6 +473,16 @@ const createBetterAuth = () =>
 		},
 		databaseHooks: {
 			user: {
+				update: {
+					before: async (data, context) => {
+						if (
+							context?.path.includes("/scim") &&
+							typeof data.email === "string"
+						) {
+							await assertScimEmailAllowed(context, data.email);
+						}
+					},
+				},
 				create: {
 					before: async (_user, context) => {
 						if (context?.path.includes("/sso")) {
@@ -471,6 +498,7 @@ const createBetterAuth = () =>
 							}
 						}
 						if (context?.path.includes("/scim")) {
+							await assertScimEmailAllowed(context, _user.email);
 							return { data: { emailVerified: true } };
 						}
 						if (IS_CLOUD && (await isDisposableEmail(_user.email))) {
@@ -790,20 +818,7 @@ const createBetterAuth = () =>
 			// email and take over that account. Accounts are only linked for
 			// emails on the provider's DNS-verified domains.
 			sso({ domainVerification: { enabled: true } }),
-			scim({
-				beforeSCIMTokenGenerated: async ({ user }) => {
-					const dbUser = await db.query.user.findFirst({
-						where: eq(schema.user.id, user.id),
-						columns: { enableEnterpriseFeatures: true },
-					});
-
-					if (!dbUser?.enableEnterpriseFeatures) {
-						throw new APIError("FORBIDDEN", {
-							message: "SCIM provisioning requires an enterprise license",
-						});
-					}
-				},
-			}),
+			scim({ storeSCIMToken: "hashed" }),
 			twoFactor(),
 			passkey(),
 			organization({
