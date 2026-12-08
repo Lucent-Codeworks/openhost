@@ -1,19 +1,11 @@
-import Container from "@cloudscape-design/components/container";
-import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
-import Header from "@cloudscape-design/components/header";
-import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
-import SpaceBetween from "@cloudscape-design/components/space-between";
-import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import type { ReactNode } from "react";
 import {
 	ServiceActionsMenu,
+	ServiceDetails,
 	ServicePage,
 	ServicePageLoading,
 } from "~/components/console/service-page";
-import {
-	DEPLOY_STATUS,
-	type DeployStatus,
-} from "~/components/console/service-status";
+import type { DeployStatus } from "~/components/console/service-status";
 import { ShowEnvironment } from "~/components/dashboard/application/environment/show-environment";
 import { ShowDockerLogs } from "~/components/dashboard/application/logs/show";
 import { ShowBackups } from "~/components/dashboard/database/backups/show-backups";
@@ -83,8 +75,6 @@ export const DatabasePage = ({
 	if (!data) return <ServicePageLoading />;
 
 	const Icon = DB_ENGINE_ICONS[type];
-	const status = DEPLOY_STATUS[data.applicationStatus] ?? DEPLOY_STATUS.idle;
-	const ip = data.server?.ipAddress || hostIp;
 	const showMonitoring =
 		!!permissions?.monitoring.read &&
 		((!!data.serverId && !!isCloud) || !data.server);
@@ -110,54 +100,20 @@ export const DatabasePage = ({
 				data.server?.serverStatus === "inactive" ? data.server.name : null
 			}
 			details={
-				<Container header={<Header variant="h2">Details</Header>}>
-					<KeyValuePairs
-						columns={4}
-						items={[
-							{
-								label: "Status",
-								value: (
-									<StatusIndicator type={status.type}>
-										{status.label}
-									</StatusIndicator>
-								),
-							},
-							{
-								label: "Engine",
-								value: data.dockerImage
-									? `${ENGINE[type]} (${data.dockerImage})`
-									: ENGINE[type],
-							},
-							{
-								label: "App name",
-								value: (
-									<CopyToClipboard
-										variant="inline"
-										textToCopy={data.appName}
-										copySuccessText="App name copied"
-										copyErrorText="Couldn't copy the app name"
-									/>
-								),
-							},
-							{
-								label: "Server",
-								value: ip ? (
-									<SpaceBetween direction="horizontal" size="xxs">
-										<span>{data.server?.name ?? "This server"}</span>
-										<CopyToClipboard
-											variant="inline"
-											textToCopy={ip}
-											copySuccessText="IP address copied"
-											copyErrorText="Couldn't copy the IP address"
-										/>
-									</SpaceBetween>
-								) : (
-									(data.server?.name ?? "This server")
-								),
-							},
-						]}
-					/>
-				</Container>
+				<ServiceDetails
+					status={data.applicationStatus}
+					appName={data.appName}
+					serverName={data.server?.name}
+					serverIp={data.server?.ipAddress || hostIp}
+					items={[
+						{
+							label: "Engine",
+							value: data.dockerImage
+								? `${ENGINE[type]} (${data.dockerImage})`
+								: ENGINE[type],
+						},
+					]}
+				/>
 			}
 			activeTabId={tab}
 			onTabChange={onTabChange}

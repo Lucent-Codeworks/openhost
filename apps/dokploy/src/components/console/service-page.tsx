@@ -3,10 +3,16 @@ import Box from "@cloudscape-design/components/box";
 import ButtonDropdown, {
 	type ButtonDropdownProps,
 } from "@cloudscape-design/components/button-dropdown";
+import Container from "@cloudscape-design/components/container";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
 import Header from "@cloudscape-design/components/header";
+import KeyValuePairs, {
+	type KeyValuePairsProps,
+} from "@cloudscape-design/components/key-value-pairs";
 import Link from "@cloudscape-design/components/link";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import Spinner from "@cloudscape-design/components/spinner";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import Tabs from "@cloudscape-design/components/tabs";
 import type { ServiceType } from "@dokploy/server/db/schema";
 import { type ReactNode, useState } from "react";
@@ -14,6 +20,7 @@ import { DeleteService } from "~/components/dashboard/compose/delete-service";
 import type { EditServiceModalProps } from "~/components/dashboard/shared/edit-service-modal";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { api } from "~/utils/api";
+import { DEPLOY_STATUS, type DeployStatus } from "./service-status";
 import { useFollow } from "./use-follow";
 
 export type ServiceTab = {
@@ -155,5 +162,64 @@ export const ServiceActionsMenu = ({
 				<DeleteService id={id} type={type} {...dialogProps("delete")} />
 			)}
 		</>
+	);
+};
+
+/** The Details summary of a service: status, app name and server. */
+export const ServiceDetails = ({
+	status,
+	appName,
+	serverName,
+	serverIp,
+	items = [],
+}: {
+	status: DeployStatus | null | undefined;
+	appName: string;
+	serverName?: string | null;
+	serverIp?: string | null;
+	items?: KeyValuePairsProps.Pair[];
+}) => {
+	const { type, label } = DEPLOY_STATUS[status ?? "idle"] ?? DEPLOY_STATUS.idle;
+	const server = serverName ?? "This server";
+	return (
+		<Container header={<Header variant="h2">Details</Header>}>
+			<KeyValuePairs
+				columns={4}
+				items={[
+					{
+						label: "Status",
+						value: <StatusIndicator type={type}>{label}</StatusIndicator>,
+					},
+					...items,
+					{
+						label: "App name",
+						value: (
+							<CopyToClipboard
+								variant="inline"
+								textToCopy={appName}
+								copySuccessText="App name copied"
+								copyErrorText="Couldn't copy the app name"
+							/>
+						),
+					},
+					{
+						label: "Server",
+						value: serverIp ? (
+							<SpaceBetween direction="horizontal" size="xxs">
+								<span>{server}</span>
+								<CopyToClipboard
+									variant="inline"
+									textToCopy={serverIp}
+									copySuccessText="IP address copied"
+									copyErrorText="Couldn't copy the IP address"
+								/>
+							</SpaceBetween>
+						) : (
+							server
+						),
+					},
+				]}
+			/>
+		</Container>
 	);
 };
