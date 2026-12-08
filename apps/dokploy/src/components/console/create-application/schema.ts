@@ -56,6 +56,8 @@ export const makeApplicationSchema = ({
 				pathNamespace: text,
 				branch: text,
 				buildPath: text,
+				// GitHub only; other hosts always deploy on push.
+				triggerType: z.enum(["push", "tag"]),
 			}),
 			git: z.object({
 				url: text,
@@ -139,7 +141,7 @@ export const makeApplicationSchema = ({
 					"buildPath",
 				], "Start the path with /.");
 			}
-			if (buildsFromSource(values.source)) {
+			if (buildsFromSource(values.source) && !deploysOnTag(values)) {
 				const leading = parseWatchPaths(values.advanced.watchPaths).find((p) =>
 					p.startsWith("/"),
 				);
@@ -191,6 +193,7 @@ export const applicationDefaults = (slug: string): ApplicationForm => ({
 		pathNamespace: "",
 		branch: "",
 		buildPath: "/",
+		triggerType: "push",
 	},
 	git: { url: "", branch: "main", buildPath: "/", sshKeyId: "" },
 	advanced: { watchPaths: "", enableSubmodules: false },
@@ -237,3 +240,9 @@ export const parseWatchPaths = (value: string) =>
 		.split("\n")
 		.map((line) => line.trim())
 		.filter(Boolean);
+
+/** Tag deploys ignore watch paths, so they are neither checked nor saved. */
+export const deploysOnTag = (values: {
+	source: Source;
+	hosted: { triggerType: "push" | "tag" };
+}) => values.source === "github" && values.hosted.triggerType === "tag";

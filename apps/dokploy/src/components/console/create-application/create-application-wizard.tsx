@@ -14,6 +14,7 @@ import {
 	type ApplicationForm,
 	applicationDefaults,
 	buildsFromSource,
+	deploysOnTag,
 	type HostedSource,
 	isHostedSource,
 	makeApplicationSchema,
@@ -98,7 +99,9 @@ export const CreateApplicationWizard = () => {
 	) => {
 		const shared = {
 			applicationId,
-			watchPaths: parseWatchPaths(advanced.watchPaths),
+			watchPaths: deploysOnTag({ source: provider, hosted })
+				? []
+				: parseWatchPaths(advanced.watchPaths),
 			enableSubmodules: advanced.enableSubmodules,
 		};
 		switch (provider) {
@@ -110,7 +113,7 @@ export const CreateApplicationWizard = () => {
 					repository: hosted.name,
 					branch: hosted.branch,
 					buildPath: hosted.buildPath,
-					triggerType: "push",
+					triggerType: hosted.triggerType,
 				});
 			case "gitlab":
 				return saveGitlab.mutateAsync({

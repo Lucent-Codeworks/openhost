@@ -56,6 +56,7 @@ import { BuildPathField, HOSTED_LABEL, HostedSource } from "./hosted-source";
 import {
 	type ApplicationForm,
 	buildsFromSource,
+	deploysOnTag,
 	isHostedSource,
 	parseWatchPaths,
 	type Source,
@@ -265,12 +266,32 @@ export const SourceStep = () => {
 	);
 };
 
+const TRIGGER_CHOICES: Choice<"push" | "tag">[] = [
+	{
+		value: "push",
+		label: "Push to the branch",
+		description: "Each push to the branch above deploys it.",
+	},
+	{
+		value: "tag",
+		label: "New tag",
+		description:
+			"Pushing a tag starts a deploy. The build still uses the branch's latest commit, not the tagged one.",
+	},
+];
+
 const AdvancedSourceSettings = () => {
 	const form = useFormContext<ApplicationForm>();
 	const advanced = useWatch({ control: form.control, name: "advanced" });
+	const source = useWatch({ control: form.control, name: "source" });
+	const triggerType = useWatch({
+		control: form.control,
+		name: "hosted.triggerType",
+	});
+	const onTag = deploysOnTag({ source, hosted: { triggerType } });
 	const hasError = !!form.formState.errors.advanced;
 	const [open, setOpen] = useState(
-		!!advanced.watchPaths.trim() || advanced.enableSubmodules,
+		!!advanced.watchPaths.trim() || advanced.enableSubmodules || onTag,
 	);
 	return (
 		<Collapsible open={open || hasError} onOpenChange={setOpen}>
@@ -289,36 +310,52 @@ const AdvancedSourceSettings = () => {
 						/>
 						Advanced settings
 						<span className="font-normal text-muted-foreground">
-							- watch paths and submodules
+							- {source === "github" ? "deploy trigger, " : ""}watch paths and
+							submodules
 						</span>
 					</button>
 				</CollapsibleTrigger>
 				<CollapsibleContent>
 					<div className="grid max-w-xl gap-4 border-t p-4">
-						<FormField
-							control={form.control}
-							name="advanced.watchPaths"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Watch paths</FormLabel>
-									<FormControl>
-										<Textarea
-											rows={3}
-											spellCheck={false}
-											className="font-mono text-xs"
-											placeholder={"apps/web/**\npackages/ui/**"}
-											{...field}
-										/>
-									</FormControl>
-									<FormDescription>
-										Only deploy automatically when a push changes a file
-										matching one of these patterns, one per line, relative to
-										the repository root. Leave empty to deploy on every push.
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
+						{source === "github" && (
+							<FormItem>
+								<FormLabel>Deploy automatically on</FormLabel>
+								<ChoiceTiles
+									ariaLabel="Deploy trigger"
+									value={triggerType}
+									onChange={(value) =>
+										form.setValue("hosted.triggerType", value)
+									}
+									choices={TRIGGER_CHOICES}
+								/>
+							</FormItem>
+						)}
+						{!onTag && (
+							<FormField
+								control={form.control}
+								name="advanced.watchPaths"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>Watch paths</FormLabel>
+										<FormControl>
+											<Textarea
+												rows={3}
+												spellCheck={false}
+												className="font-mono text-xs"
+												placeholder={"apps/web/**\npackages/ui/**"}
+												{...field}
+											/>
+										</FormControl>
+										<FormDescription>
+											Only deploy automatically when a push changes a file
+											matching one of these patterns, one per line, relative to
+											the repository root. Leave empty to deploy on every push.
+										</FormDescription>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+						)}
 						<FormField
 							control={form.control}
 							name="advanced.enableSubmodules"
@@ -830,17 +867,19 @@ const SOURCE_LABEL: Record<Source, string> = {
 	later: "Not set up yet",
 };
 
-const advancedReview = (advanced: ApplicationForm["advanced"]) => {
+const advancedReview = (values: ApplicationForm) => {
+	const { advanced } = values;
 	const paths = parseWatchPaths(advanced.watchPaths);
 	return [
 		{
 			label: "Auto-deploy on",
-			value:
-				paths.length === 0 ? (
-					"Every push"
-				) : (
-					<span className="font-mono text-xs">{paths.join(", ")}</span>
-				),
+			value: deploysOnTag(values) ? (
+				"New tags"
+			) : paths.length === 0 ? (
+				"Every push"
+			) : (
+				<span className="font-mono text-xs">{paths.join(", ")}</span>
+			),
 		},
 		{
 			label: "Submodules",
@@ -895,7 +934,7 @@ export const ReviewStep = ({
 									{ label: "Repository", value: values.hosted.repository },
 									{ label: "Branch", value: values.hosted.branch },
 									{ label: "Build path", value: values.hosted.buildPath },
-									...advancedReview(values.advanced),
+									...advancedReview(values),
 								]
 							: []),
 						...(values.source === "git"
@@ -903,7 +942,7 @@ export const ReviewStep = ({
 									{ label: "Repository URL", value: values.git.url },
 									{ label: "Branch", value: values.git.branch },
 									{ label: "Build path", value: values.git.buildPath },
-									...advancedReview(values.advanced),
+									...advancedReview(values),
 								]
 							: []),
 						...(values.source === "docker"
