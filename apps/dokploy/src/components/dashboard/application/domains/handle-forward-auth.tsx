@@ -134,9 +134,15 @@ const SsoAllowlistForm = ({
 interface Props {
 	domainId: string;
 	applicationId: string;
+	/** Replaces the default icon button, e.g. with a menu item. */
+	children?: React.ReactNode;
 }
 
-export const HandleForwardAuth = ({ domainId, applicationId }: Props) => {
+export const HandleForwardAuth = ({
+	domainId,
+	applicationId,
+	children,
+}: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 
 	const utils = api.useUtils();
@@ -187,20 +193,22 @@ export const HandleForwardAuth = ({ domainId, applicationId }: Props) => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-emerald-500/10"
-					title="SSO authentication"
-				>
-					<ShieldCheck
-						className={`size-4 ${
-							isEnabled
-								? "text-emerald-500"
-								: "text-primary group-hover:text-emerald-500"
-						}`}
-					/>
-				</Button>
+				{children ?? (
+					<Button
+						variant="ghost"
+						size="icon"
+						className="group hover:bg-emerald-500/10"
+						title="SSO authentication"
+					>
+						<ShieldCheck
+							className={`size-4 ${
+								isEnabled
+									? "text-emerald-500"
+									: "text-primary group-hover:text-emerald-500"
+							}`}
+						/>
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent>
 				<DialogHeader>
