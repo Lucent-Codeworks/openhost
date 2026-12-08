@@ -13,7 +13,6 @@ import { SearchCommand } from "~/components/dashboard/search-command";
 import { Analytics } from "~/components/shared/analytics";
 import { ErrorPage } from "~/components/shared/error-page";
 import { SensitiveActionDialog } from "~/components/shared/sensitive-action-dialog";
-import { Toaster } from "~/components/ui/sonner";
 import { fetchDocumentProps } from "~/lib/api-fetch";
 import type { DocumentProps } from "~/lib/endpoints";
 import type { RouterContext } from "~/router";
@@ -46,7 +45,6 @@ const Providers = ({ children }: { children: ReactNode }) => {
 			<CloudscapeSetup />
 			<NavigationProgress />
 			<Analytics />
-			<Toaster richColors />
 			<SearchCommand />
 			<SensitiveActionDialog />
 			{children}
