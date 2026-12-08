@@ -146,7 +146,7 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 }
 @utility custom-logs-scrollbar {
 	scrollbar-width: thin;
-	scrollbar-color: hsl(var(--muted-foreground)) transparent;
+	scrollbar-color: var(--muted-foreground) transparent;
 
 	&::-webkit-scrollbar {
 		width: 8px;
@@ -158,12 +158,20 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	}
 
 	&::-webkit-scrollbar-thumb {
-		background-color: hsl(var(--muted-foreground) / 0.3);
+		background-color: color-mix(
+			in oklab,
+			var(--muted-foreground) 30%,
+			transparent
+		);
 		border-radius: 20px;
 	}
 
 	&::-webkit-scrollbar-thumb:hover {
-		background-color: hsl(var(--muted-foreground) / 0.5);
+		background-color: color-mix(
+			in oklab,
+			var(--muted-foreground) 50%,
+			transparent
+		);
 	}
 }
 
@@ -289,13 +297,13 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	}
 
 	::-webkit-scrollbar-thumb {
-		background: hsl(var(--border));
+		background: var(--border);
 		border-radius: 0.3125rem;
 	}
 
 	* {
 		scrollbar-width: thin;
-		scrollbar-color: hsl(var(--border)) transparent;
+		scrollbar-color: var(--border) transparent;
 	}
 }
 
@@ -376,7 +384,7 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 
 	.custom-logs-scrollbar {
 		scrollbar-width: thin;
-		scrollbar-color: hsl(var(--muted-foreground)) transparent;
+		scrollbar-color: var(--muted-foreground) transparent;
 	}
 
 	.custom-logs-scrollbar::-webkit-scrollbar {
@@ -389,12 +397,20 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	}
 
 	.custom-logs-scrollbar::-webkit-scrollbar-thumb {
-		background-color: hsl(var(--muted-foreground) / 0.3);
+		background-color: color-mix(
+			in oklab,
+			var(--muted-foreground) 30%,
+			transparent
+		);
 		border-radius: 20px;
 	}
 
 	.custom-logs-scrollbar::-webkit-scrollbar-thumb:hover {
-		background-color: hsl(var(--muted-foreground) / 0.5);
+		background-color: color-mix(
+			in oklab,
+			var(--muted-foreground) 50%,
+			transparent
+		);
 	}
 
 	/* Docker Logs Scrollbar */
@@ -512,7 +528,12 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 
 /* Console tokens are written as plain colours because every consumer goes
    through the @theme inline mapping below, which accepts any colour format. */
+:root {
+	--topbar-offset: 0px;
+}
+
 :root[data-ui="console"] {
+	--topbar-offset: calc(var(--spacing) * 10);
 	--spacing: 0.225rem;
 	--radius: 0.375rem;
 
