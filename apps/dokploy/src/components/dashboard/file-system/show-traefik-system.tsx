@@ -1,134 +1,137 @@
-import {
-	FileIcon,
-	Folder,
-	FolderOpen,
-	Loader2,
-	MousePointerClick,
-	Workflow,
-} from "lucide-react";
-import React from "react";
-import { AlertBlock } from "~/components/shared/alert-block";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Tree } from "~/components/ui/file-tree";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Grid from "@cloudscape-design/components/grid";
+import Header from "@cloudscape-design/components/header";
+import Icon from "@cloudscape-design/components/icon";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import TreeView from "@cloudscape-design/components/tree-view";
+import { useState } from "react";
 import { api } from "~/utils/api";
 import { ShowTraefikFile } from "./show-traefik-file";
+
+interface Entry {
+	id: string;
+	name: string;
+	type: "file" | "directory";
+	children?: Entry[];
+}
+
+const ROOT = "/etc/dokploy/traefik";
 
 interface Props {
 	serverId?: string;
 }
-export const ShowTraefikSystem = ({ serverId }: Props) => {
-	const [file, setFile] = React.useState<null | string>(null);
 
+export const ShowTraefikSystem = ({ serverId }: Props) => {
+	const [file, setFile] = useState<string | null>(null);
+	const [expanded, setExpanded] = useState<string[]>([]);
 	const {
 		data: directories,
 		isLoading,
 		error,
-		isError,
-	} = api.settings.readDirectories.useQuery(
-		{
-			serverId,
-		},
-		{
-			retry: 2,
-		},
+	} = api.settings.readDirectories.useQuery({ serverId }, { retry: 2 });
+
+	const tree = (
+		<TreeView<Entry>
+			items={(directories ?? []) as Entry[]}
+			ariaLabel="Traefik files"
+			getItemId={(item) => item.id}
+			getItemChildren={(item) =>
+				item.type === "directory" ? item.children : undefined
+			}
+			expandedItems={expanded}
+			onItemToggle={({ detail }) =>
+				setExpanded((prev) =>
+					detail.expanded
+						? [...prev, detail.id]
+						: prev.filter((id) => id !== detail.id),
+				)
+			}
+			renderItem={(item) => ({
+				icon: (
+					<Icon
+						name={
+							item.type === "directory"
+								? expanded.includes(item.id)
+									? "folder-open"
+									: "folder"
+								: "file"
+						}
+					/>
+				),
+				content:
+					item.type === "file" ? (
+						<Button
+							variant="inline-link"
+							onClick={() => setFile(item.id)}
+							ariaLabel={`Edit ${item.name}`}
+						>
+							{item.id === file ? <strong>{item.name}</strong> : item.name}
+						</Button>
+					) : (
+						item.name
+					),
+			})}
+		/>
 	);
 
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl">
-				<div className="rounded-xl bg-background shadow-md ">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<FileIcon className="size-6 text-muted-foreground self-center" />
-							Traefik File System
-						</CardTitle>
-						<CardDescription>
-							Manage all the files and directories in {"'/etc/dokploy/traefik'"}
-							.
-						</CardDescription>
-
-						<AlertBlock type="warning">
-							Adding invalid configuration to existing files, can break your
-							Traefik instance, preventing access to your applications.
-						</AlertBlock>
-					</CardHeader>
-					<CardContent className="space-y-2 py-8 border-t px-3 sm:px-6">
-						<div>
-							<div className="flex flex-col lg:flex-row gap-4 md:gap-10 w-full">
-								{isError && (
-									<AlertBlock type="error" className="w-full">
-										{error?.message}
-									</AlertBlock>
-								)}
-								{isLoading && (
-									<div className="w-full flex-col gap-2 flex items-center justify-center h-[55vh]">
-										<span className="text-muted-foreground text-lg font-medium">
-											Loading...
-										</span>
-										<Loader2 className="animate-spin size-8 text-muted-foreground" />
-									</div>
-								)}
-								{directories?.length === 0 && (
-									<div className="w-full flex-col gap-4 flex items-center justify-center h-[55vh] border border-dashed rounded-lg">
-										<div className="flex items-center justify-center size-14 rounded-full bg-muted">
-											<FolderOpen className="size-7 text-muted-foreground" />
-										</div>
-										<div className="flex flex-col items-center gap-1 text-center px-4">
-											<span className="text-base font-medium">
-												No configuration files found
-											</span>
-											<span className="text-sm text-muted-foreground">
-												There are no directories or files in{" "}
-												<code className="bg-muted px-1.5 py-0.5 rounded text-xs">
-													/etc/dokploy/traefik
-												</code>{" "}
-												on this server yet.
-											</span>
-										</div>
-									</div>
-								)}
-								{directories && directories?.length > 0 && (
-									<>
-										<Tree
-											data={directories}
-											className="lg:max-w-76 w-full lg:h-[660px] border rounded-lg"
-											onSelectChange={(item) => setFile(item?.id || null)}
-											folderIcon={Folder}
-											itemIcon={Workflow}
-										/>
-										<div className="w-full">
-											{file ? (
-												<ShowTraefikFile path={file} serverId={serverId} />
-											) : (
-												<div className="h-full min-h-[300px] w-full flex-col gap-4 flex items-center justify-center border border-dashed rounded-lg">
-													<div className="flex items-center justify-center size-14 rounded-full bg-muted">
-														<MousePointerClick className="size-7 text-muted-foreground" />
-													</div>
-													<div className="flex flex-col items-center gap-1 text-center px-4">
-														<span className="text-base font-medium">
-															Select a file to edit
-														</span>
-														<span className="text-sm text-muted-foreground">
-															Choose a file from the tree on the left to view
-															and edit its contents.
-														</span>
-													</div>
-												</div>
-											)}
-										</div>
-									</>
-								)}
-							</div>
-						</div>
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+		<SpaceBetween size="l">
+			<Header
+				variant="h1"
+				description={
+					<>
+						Edit the files and directories in <Box variant="code">{ROOT}</Box>.
+					</>
+				}
+			>
+				Traefik file system
+			</Header>
+			<Alert type="warning">
+				Invalid configuration in these files can break Traefik and make your
+				applications unreachable.
+			</Alert>
+			{error ? (
+				<Alert type="error">{error.message}</Alert>
+			) : isLoading ? (
+				<StatusIndicator type="loading">Loading files</StatusIndicator>
+			) : !directories?.length ? (
+				<Container>
+					<Box textAlign="center" color="inherit" padding="l">
+						<b>No configuration files</b>
+						<Box variant="p" color="inherit">
+							There's nothing in <Box variant="code">{ROOT}</Box> on this server
+							yet.
+						</Box>
+					</Box>
+				</Container>
+			) : (
+				<Grid
+					gridDefinition={[
+						{ colspan: { default: 12, m: 4 } },
+						{ colspan: { default: 12, m: 8 } },
+					]}
+				>
+					<Container header={<Header variant="h2">Files</Header>}>
+						{tree}
+					</Container>
+					{file ? (
+						<ShowTraefikFile path={file} serverId={serverId} />
+					) : (
+						<Container>
+							<Box textAlign="center" color="inherit" padding="xxl">
+								<b>Select a file to edit</b>
+								<Box variant="p" color="inherit">
+									Pick a file from the tree to view and edit it.
+								</Box>
+							</Box>
+						</Container>
+					)}
+				</Grid>
+			)}
+		</SpaceBetween>
 	);
 };
