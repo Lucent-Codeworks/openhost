@@ -110,7 +110,7 @@ export const TransferOwnership = () => {
 				header={
 					<Header
 						variant="h2"
-						description="Transfer ownership of this Dokploy instance and every organization you own to another user. You will stay in those organizations as a member."
+						description="Transfer ownership of this openhost instance and every organization you own to another user. You will stay in those organizations as a member."
 					>
 						Instance ownership
 					</Header>
@@ -186,7 +186,7 @@ export const TransferOwnership = () => {
 							<Box variant="code">
 								pnpm run transfer-ownership &lt;email&gt;
 							</Box>{" "}
-							inside the Dokploy container instead.
+							inside the openhost container instead.
 						</Alert>
 					) : (
 						<form onSubmit={form.handleSubmit(onSubmit)}>

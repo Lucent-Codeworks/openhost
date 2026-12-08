@@ -28,12 +28,9 @@ export const GPUSupportModal = ({ children, open, onOpenChange }: Props) => {
 				visible={visible}
 				onDismiss={() => setVisible(false)}
 				size="large"
-				header="Dokploy server GPU setup"
+				header="Server GPU setup"
 				footer={
-					<ModalFooter
-						onCancel={() => setVisible(false)}
-						cancelLabel="Close"
-					/>
+					<ModalFooter onCancel={() => setVisible(false)} cancelLabel="Close" />
 				}
 			>
 				{visible && <GPUSupport serverId="" />}

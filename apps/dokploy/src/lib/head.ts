@@ -3,5 +3,5 @@ interface MatchWithData {
 }
 
 export const pageTitle = (_matches: MatchWithData[], title: string) => ({
-	meta: [{ title: `${title} | Dokploy` }],
+	meta: [{ title: `${title} | openhost` }],
 });

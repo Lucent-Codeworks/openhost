@@ -104,7 +104,7 @@ export const AddGiteaProvider = ({ open, onOpenChange }: Props) => {
 				organizationName: data.organizationName,
 			})) as unknown as GiteaProviderResponse;
 
-			if (!result || !result.giteaId) {
+			if (!result?.giteaId) {
 				notify("error", {
 					header: "Couldn't read the Gitea provider ID from the response",
 				});
@@ -169,7 +169,7 @@ export const AddGiteaProvider = ({ open, onOpenChange }: Props) => {
 								<li>
 									Create an application with these details:
 									<ul>
-										<li>Name: Dokploy</li>
+										<li>Name: openhost</li>
 										<li>
 											Redirect URI:{" "}
 											<CopyToClipboard
@@ -205,7 +205,7 @@ export const AddGiteaProvider = ({ open, onOpenChange }: Props) => {
 							label="Internal URL"
 							optional
 							placeholder="http://gitea:3000"
-							description="Use when Gitea runs on the same instance as Dokploy. The OAuth token exchange then reaches Gitea over the internal network (for example a Docker service name)."
+							description="Use when Gitea runs on the same instance as openhost. The OAuth token exchange then reaches Gitea over the internal network (for example a Docker service name)."
 						/>
 						<RhfInput
 							control={form.control}

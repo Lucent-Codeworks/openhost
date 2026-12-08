@@ -157,7 +157,7 @@ export const AddGitlabProvider = ({ open, onOpenChange }: Props) => {
 								<li>
 									Create an application with these details:
 									<ul>
-										<li>Name: Dokploy</li>
+										<li>Name: openhost</li>
 										<li>
 											Redirect URI:{" "}
 											<CopyToClipboard
@@ -194,7 +194,7 @@ export const AddGitlabProvider = ({ open, onOpenChange }: Props) => {
 							label="Internal URL"
 							optional
 							placeholder="http://gitlab:80"
-							description="Use when GitLab runs on the same instance as Dokploy. The OAuth token exchange then reaches GitLab over the internal network (for example a Docker service name)."
+							description="Use when GitLab runs on the same instance as openhost. The OAuth token exchange then reaches GitLab over the internal network (for example a Docker service name)."
 						/>
 						<RhfInput
 							control={form.control}

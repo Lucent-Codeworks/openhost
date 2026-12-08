@@ -61,7 +61,7 @@ export const ErrorState = ({
 				</StatusIndicator>
 				<Box variant="p" color="text-body-secondary">
 					{isConnectionError
-						? "Dokploy couldn't reach this server over SSH. Check that it's online and reachable, then try again."
+						? "openhost couldn't reach this server over SSH. Check that it's online and reachable, then try again."
 						: "The server returned an error while reading this information."}
 				</Box>
 				<Box variant="code">{message}</Box>

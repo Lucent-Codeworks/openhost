@@ -1,7 +1,3 @@
-import {
-	STRONG_PASSWORD_MESSAGE,
-	STRONG_PASSWORD_REGEX,
-} from "@dokploy/server/utils/password-validation";
 import Box from "@cloudscape-design/components/box";
 import Button from "@cloudscape-design/components/button";
 import ColumnLayout from "@cloudscape-design/components/column-layout";
@@ -16,15 +12,13 @@ import {
 	colorBorderDividerDefault,
 	colorBorderItemSelected,
 } from "@cloudscape-design/design-tokens";
+import {
+	STRONG_PASSWORD_MESSAGE,
+	STRONG_PASSWORD_REGEX,
+} from "@dokploy/server/utils/password-validation";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { Palette } from "lucide-react";
-import {
-	type ReactNode,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { notify } from "~/components/console/notify";
@@ -378,9 +372,7 @@ export const ProfileForm = () => {
 											form.clearErrors("image");
 											onChange(next);
 										}}
-										onError={(message) =>
-											form.setError("image", { message })
-										}
+										onError={(message) => form.setError("image", { message })}
 										initials={getFallbackAvatarInitials(
 											`${data?.user?.firstName} ${data?.user?.lastName}`.trim(),
 										)}
@@ -393,7 +385,7 @@ export const ProfileForm = () => {
 									control={form.control}
 									name="allowImpersonation"
 									label="Allow impersonation"
-									description="Let Dokploy Cloud administrators temporarily access your account to troubleshoot and resolve issues you report."
+									description="Let openhost administrators temporarily access your account to troubleshoot and resolve issues you report."
 								/>
 							)}
 						</SpaceBetween>

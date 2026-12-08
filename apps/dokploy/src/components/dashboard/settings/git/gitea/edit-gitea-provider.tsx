@@ -151,7 +151,11 @@ export const EditGiteaProvider = ({ giteaId, open, onOpenChange }: Props) => {
 								<Button loading={isTesting} onClick={handleTestConnection}>
 									Test connection
 								</Button>
-								<Button iconName="external" iconAlign="right" onClick={authorize}>
+								<Button
+									iconName="external"
+									iconAlign="right"
+									onClick={authorize}
+								>
 									Connect to Gitea
 								</Button>
 							</>
@@ -208,7 +212,7 @@ export const EditGiteaProvider = ({ giteaId, open, onOpenChange }: Props) => {
 							label="Internal URL"
 							optional
 							placeholder="http://gitea:3000"
-							description="Use when Gitea runs on the same instance as Dokploy. The OAuth token exchange then reaches Gitea over the internal network (for example a Docker service name)."
+							description="Use when Gitea runs on the same instance as openhost. The OAuth token exchange then reaches Gitea over the internal network (for example a Docker service name)."
 						/>
 						<RhfInput
 							control={form.control}

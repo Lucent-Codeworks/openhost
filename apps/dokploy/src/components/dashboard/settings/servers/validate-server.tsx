@@ -74,7 +74,7 @@ export const ValidateServer = ({ serverId }: Props) => {
 							: "Not initialized",
 					}),
 					statusItem({
-						label: "Dokploy network",
+						label: "openhost network",
 						isEnabled: data?.isDokployNetworkInstalled,
 						description: data?.isDokployNetworkInstalled
 							? "Created"

@@ -13,7 +13,7 @@ const MAX_CONCURRENCY = 100;
 interface Props {
 	/**
 	 * When provided, configures concurrency for that remote server. When
-	 * omitted, configures the local Dokploy web server.
+	 * omitted, configures the local web server.
 	 */
 	serverId?: string;
 	/** Optional title override (e.g. the server name in a list). */
@@ -82,7 +82,7 @@ export const BuildsConcurrency = ({ serverId, label }: Props) => {
 			<div className="flex flex-wrap items-center justify-between gap-4">
 				<SpaceBetween direction="horizontal" size="xs" alignItems="center">
 					<Box fontWeight="bold">
-						{label ?? serverQuery.data?.name ?? "Dokploy server"}
+						{label ?? serverQuery.data?.name ?? "This server"}
 					</Box>
 					<Badge color="grey">
 						{serverId

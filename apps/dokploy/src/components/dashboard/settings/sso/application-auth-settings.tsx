@@ -336,7 +336,8 @@ export const ApplicationAuthSettings = () => {
 					{
 						id: "protected",
 						header: "Protected domains",
-						cell: (target) => (target.gate ? target.gate.protectedDomains : "-"),
+						cell: (target) =>
+							target.gate ? target.gate.protectedDomains : "-",
 					},
 				]}
 				empty={
@@ -345,7 +346,7 @@ export const ApplicationAuthSettings = () => {
 							<b>No servers</b>
 							<Box variant="p" color="inherit">
 								No servers you can manage. Remote servers appear here, and the
-								Dokploy server is managed by the instance owner.
+								openhost server is managed by the instance owner.
 							</Box>
 						</SpaceBetween>
 					</Box>
