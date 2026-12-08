@@ -30,7 +30,7 @@ import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { api } from "~/utils/api";
 
-const AddProjectSchema = z.object({
+export const AddProjectSchema = z.object({
 	name: z
 		.string()
 		.min(1, "Project name is required")

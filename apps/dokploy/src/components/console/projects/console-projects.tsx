@@ -1,30 +1,40 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronDown, RotateCw, TriangleAlert } from "lucide-react";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import CollectionPreferences from "@cloudscape-design/components/collection-preferences";
+import Header from "@cloudscape-design/components/header";
+import Icon from "@cloudscape-design/components/icon";
+import Link from "@cloudscape-design/components/link";
+import Multiselect from "@cloudscape-design/components/multiselect";
+import Pagination from "@cloudscape-design/components/pagination";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { ImportProject } from "~/components/dashboard/project/export-import/import-project";
-import { HandleProject } from "~/components/dashboard/projects/handle-project";
 import {
 	countProjectServices,
-	ProjectActionItems,
 	type ProjectListItem,
 } from "~/components/dashboard/projects/project-actions";
-import { BreadcrumbSidebar } from "~/components/shared/breadcrumb-sidebar";
-import { DateTooltip } from "~/components/shared/date-tooltip";
-import { TagBadge } from "~/components/shared/tag-badge";
-import { Button } from "~/components/ui/button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
 import { api } from "~/utils/api";
 import { useDebounce } from "~/utils/hooks/use-debounce";
-import { Container } from "../container";
-import { FilterBar, type FilterProperty } from "../filter-bar";
-import { PageHeader } from "../page-header";
-import { type ResourceColumn, ResourceTable } from "../resource-table";
-import { StatusIndicator, type StatusType } from "../status-indicator";
+import { RelativeTime } from "../shared/relative-time";
+import { TagLabel } from "../shared/tag-label";
+import {
+	PAGE_SIZE_OPTIONS,
+	useCollectionPreferences,
+} from "../shared/use-collection-preferences";
+import { useFollow } from "../use-follow";
+import { DeleteProjectModal } from "./delete-project-modal";
+import { ExportProjectModal } from "./export-project-modal";
+import { ImportProjectModal } from "./import-project-modal";
+import { ProjectEnvModal } from "./project-env-modal";
+import { ProjectFormModal } from "./project-form-modal";
 
 // Services without a remote server run on the openhost host itself.
 const HOST_SERVER = "local";
@@ -56,7 +66,7 @@ const servicesOf = (project: ProjectListItem) =>
 
 const projectStatus = (
 	project: ProjectListItem,
-): { type: StatusType; label: string; rank: number } => {
+): { type: StatusIndicatorProps.Type; label: string; rank: number } => {
 	const statuses = servicesOf(project).map((s) => s.status);
 	const failed = statuses.filter((s) => s === "error").length;
 	if (statuses.length === 0)
@@ -72,37 +82,52 @@ const projectStatus = (
 const defaultEnvironment = (project: ProjectListItem) =>
 	project.environments.find((env) => env.isDefault) ?? project.environments[0];
 
-const COLUMNS: ResourceColumn<ProjectListItem>[] = [
+const by =
+	<T,>(value: (p: ProjectListItem) => T) =>
+	(a: ProjectListItem, b: ProjectListItem) => {
+		const x = value(a);
+		const y = value(b);
+		return x < y ? -1 : x > y ? 1 : 0;
+	};
+
+const NameCell = ({ project }: { project: ProjectListItem }) => {
+	const follow = useFollow();
+	const env = defaultEnvironment(project);
+	if (!env) {
+		return (
+			<SpaceBetween direction="horizontal" size="xxs" alignItems="center">
+				<Box fontWeight="bold">{project.name}</Box>
+				<Icon
+					name="status-warning"
+					variant="warning"
+					ariaLabel="No environments are available to you in this project"
+				/>
+			</SpaceBetween>
+		);
+	}
+	return (
+		<Link
+			href={`/dashboard/project/${project.projectId}/environment/${env.environmentId}`}
+			onFollow={follow}
+			fontSize="body-m"
+		>
+			<b>{project.name}</b>
+		</Link>
+	);
+};
+
+const COLUMNS: TableProps.ColumnDefinition<ProjectListItem>[] = [
 	{
 		id: "name",
 		header: "Name",
 		isRowHeader: true,
-		sortValue: (p) => p.name.toLowerCase(),
-		cell: (p) => {
-			const env = defaultEnvironment(p);
-			return env ? (
-				<Link
-					to="/dashboard/project/$projectId/environment/$environmentId"
-					params={{ projectId: p.projectId, environmentId: env.environmentId }}
-					className="font-semibold text-primary hover:underline"
-				>
-					{p.name}
-				</Link>
-			) : (
-				<span className="inline-flex items-center gap-1.5 font-semibold">
-					{p.name}
-					<TriangleAlert
-						className="size-4 text-warning"
-						aria-label="No environments are available to you in this project"
-					/>
-				</span>
-			);
-		},
+		sortingComparator: by((p) => p.name.toLowerCase()),
+		cell: (p) => <NameCell project={p} />,
 	},
 	{
 		id: "status",
 		header: "Status",
-		sortValue: (p) => projectStatus(p).rank,
+		sortingComparator: by((p) => projectStatus(p).rank),
 		cell: (p) => {
 			const status = projectStatus(p);
 			return (
@@ -113,26 +138,19 @@ const COLUMNS: ResourceColumn<ProjectListItem>[] = [
 	{
 		id: "description",
 		header: "Description",
-		className: "max-w-xs",
-		cell: (p) => (
-			<span
-				className="line-clamp-1 text-muted-foreground"
-				title={p.description ?? ""}
-			>
-				{p.description || "-"}
-			</span>
-		),
+		maxWidth: 360,
+		cell: (p) => p.description || "-",
 	},
 	{
 		id: "environments",
 		header: "Environments",
-		sortValue: (p) => p.environments.length,
+		sortingComparator: by((p) => p.environments.length),
 		cell: (p) => p.environments.length,
 	},
 	{
 		id: "services",
 		header: "Services",
-		sortValue: countProjectServices,
+		sortingComparator: by(countProjectServices),
 		cell: countProjectServices,
 	},
 	{
@@ -140,34 +158,42 @@ const COLUMNS: ResourceColumn<ProjectListItem>[] = [
 		header: "Tags",
 		cell: (p) =>
 			p.projectTags.length > 0 ? (
-				<div className="flex flex-wrap gap-1">
+				<SpaceBetween direction="horizontal" size="xs">
 					{p.projectTags.map((pt) => (
-						<TagBadge
+						<TagLabel
 							key={pt.tag.tagId}
 							name={pt.tag.name}
 							color={pt.tag.color}
 						/>
 					))}
-				</div>
+				</SpaceBetween>
 			) : (
-				<span className="text-muted-foreground">-</span>
+				"-"
 			),
 	},
 	{
 		id: "created",
 		header: "Created",
-		sortValue: (p) => new Date(p.createdAt).getTime(),
-		cell: (p) => (
-			<DateTooltip date={p.createdAt} className="whitespace-nowrap" />
-		),
+		sortingComparator: by((p) => new Date(p.createdAt).getTime()),
+		cell: (p) => <RelativeTime date={p.createdAt} />,
 	},
 ];
+
+const DEFAULT_PREFERENCES = {
+	pageSize: 25,
+	contentDisplay: COLUMNS.map((c) => ({ id: c.id as string, visible: true })),
+};
+
+type Dialog =
+	| { kind: "create" }
+	| { kind: "import" }
+	| { kind: "edit" | "env" | "export" | "delete"; project: ProjectListItem }
+	| null;
 
 export const ConsoleProjects = () => {
 	const navigate = useNavigate({ from: "/dashboard/projects" });
 	const search = useSearch({ from: "/dashboard/projects" });
 	const urlQuery = search.q ?? "";
-	const serverFilter = search.serverId ? [search.serverId] : [];
 
 	const {
 		data: projects,
@@ -181,6 +207,7 @@ export const ConsoleProjects = () => {
 	const { data: tags } = api.tag.all.useQuery();
 	const { data: servers } = api.server.withSSHKey.useQuery();
 	const canTransfer = auth?.role === "owner" || auth?.role === "admin";
+	const canCreate = !!permissions?.project.create;
 	// Links can outlive the tags they name, so unknown tag ids are ignored.
 	const tagFilter = (search.tags ?? []).filter(
 		(id) => !tags || tags.some((tag) => tag.tagId === id),
@@ -188,7 +215,11 @@ export const ConsoleProjects = () => {
 
 	const [query, setQuery] = useState(urlQuery);
 	const debouncedQuery = useDebounce(query, 300);
-	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [dialog, setDialog] = useState<Dialog>(null);
+	const [preferences, setPreferences] = useCollectionPreferences(
+		"projects",
+		DEFAULT_PREFERENCES,
+	);
 
 	useEffect(() => {
 		setQuery(urlQuery);
@@ -205,6 +236,13 @@ export const ConsoleProjects = () => {
 	const setFilters = (patch: { serverId?: string; tags?: string[] }) =>
 		navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
+	const clearFilters = () => {
+		setQuery("");
+		navigate({ search: {}, replace: true });
+	};
+
+	// Filters live in the URL so a filtered list can be shared; the collection
+	// hook only sorts, paginates and tracks selection.
 	const filtered = useMemo(() => {
 		const needle = debouncedQuery.toLowerCase();
 		return (projects ?? []).filter((project) => {
@@ -233,141 +271,234 @@ export const ConsoleProjects = () => {
 		});
 	}, [projects, debouncedQuery, tagFilter, search.serverId]);
 
-	const selected = filtered.find((p) => p.projectId === selectedId) ?? null;
-
-	const properties: FilterProperty[] = [
-		{
-			key: "server",
-			label: "Server",
-			value: serverFilter,
-			onChange: ([serverId]) => setFilters({ serverId }),
-			options: [
-				...(isCloud ? [] : [{ value: HOST_SERVER, label: "openhost host" }]),
-				...(servers ?? []).map((s) => ({ value: s.serverId, label: s.name })),
-			],
-		},
-		{
-			key: "tags",
-			label: "Tags",
-			multiple: true,
-			value: tagFilter,
-			onChange: (ids) => setFilters({ tags: ids.length ? ids : undefined }),
-			options: (tags ?? []).map((tag) => ({
-				value: tag.tagId,
-				label: <TagBadge name={tag.name} color={tag.color} />,
-			})),
-		},
-	];
-
-	const clearFilters = () => {
-		setQuery("");
-		navigate({ search: {}, replace: true });
-	};
-
-	const canCreate = !!permissions?.project.create;
 	const total = projects?.length ?? 0;
+	const hasFilters = !!(debouncedQuery || search.serverId || tagFilter.length);
+
+	const { items, collectionProps, paginationProps } = useCollection(filtered, {
+		sorting: {
+			defaultState: {
+				sortingColumn: COLUMNS[COLUMNS.length - 1]!,
+				isDescending: true,
+			},
+		},
+		pagination: { pageSize: preferences.pageSize },
+		selection: { trackBy: "projectId", keepSelection: false },
+	});
+	const selected = collectionProps.selectedItems?.[0] ?? null;
+
+	const serverOptions = [
+		{ value: "", label: "Any server" },
+		...(isCloud ? [] : [{ value: HOST_SERVER, label: "openhost host" }]),
+		...(servers ?? []).map((s) => ({ value: s.serverId, label: s.name })),
+	];
+	const tagOptions = (tags ?? []).map((tag) => ({
+		value: tag.tagId,
+		label: tag.name,
+	}));
+
+	const actionItems = [
+		{ id: "edit", text: "Edit" },
+		...(permissions?.projectEnvVars.read
+			? [{ id: "env", text: "Environment variables" }]
+			: []),
+		...(canTransfer ? [{ id: "export", text: "Export" }] : []),
+		...(permissions?.project.delete ? [{ id: "delete", text: "Delete" }] : []),
+	];
 
 	return (
 		<>
-			<BreadcrumbSidebar
-				list={[{ name: "Projects", href: "/dashboard/projects" }]}
-			/>
-			<div className="w-full">
-				<PageHeader
-					title="Projects"
-					counter={isPending ? undefined : total}
-					description="Group the applications, databases and compose stacks you deploy, with an environment for each stage."
-					actions={
-						<>
-							<Button
-								variant="outline"
-								size="icon-sm"
-								onClick={() => refetch()}
-								disabled={isFetching}
-								aria-label="Refresh projects"
-							>
-								<RotateCw className={isFetching ? "animate-spin" : undefined} />
-							</Button>
-							<DropdownMenu>
-								<DropdownMenuTrigger asChild>
-									<Button variant="outline" size="sm" disabled={!selected}>
-										Actions
-										<ChevronDown className="opacity-70" />
+			<Table
+				{...collectionProps}
+				variant="full-page"
+				stickyHeader
+				resizableColumns
+				trackBy="projectId"
+				selectionType="single"
+				ariaLabels={{
+					selectionGroupLabel: "Project selection",
+					itemSelectionLabel: (_, p) => `Select ${p.name}`,
+				}}
+				items={items}
+				loading={isPending}
+				loadingText="Loading projects"
+				columnDefinitions={COLUMNS}
+				columnDisplay={preferences.contentDisplay}
+				header={
+					<Header
+						variant="awsui-h1-sticky"
+						counter={
+							isPending
+								? undefined
+								: hasFilters
+									? `(${filtered.length}/${total})`
+									: `(${total})`
+						}
+						description="Group the applications, databases and compose stacks you deploy, with an environment for each stage."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									iconName="refresh"
+									ariaLabel="Refresh projects"
+									loading={isFetching && !isPending}
+									onClick={() => void refetch()}
+								/>
+								<ButtonDropdown
+									disabled={!selected}
+									items={actionItems}
+									onItemClick={({ detail }) => {
+										if (!selected) return;
+										setDialog({
+											kind: detail.id as "edit" | "env" | "export" | "delete",
+											project: selected,
+										});
+									}}
+								>
+									Actions
+								</ButtonDropdown>
+								{canCreate && canTransfer && (
+									<Button onClick={() => setDialog({ kind: "import" })}>
+										Import project
 									</Button>
-								</DropdownMenuTrigger>
-								{selected && (
-									<DropdownMenuContent align="end" className="w-52">
-										<DropdownMenuLabel className="truncate font-normal text-muted-foreground">
-											{selected.name}
-										</DropdownMenuLabel>
-										<ProjectActionItems project={selected} />
-									</DropdownMenuContent>
 								)}
-							</DropdownMenu>
-							{canCreate && canTransfer && <ImportProject />}
-							{canCreate && <HandleProject />}
-						</>
-					}
-				/>
-				<Container disableContentPadding>
-					<ResourceTable
-						tableId="projects"
-						ariaLabel="Projects"
-						items={filtered}
-						columns={COLUMNS}
-						getRowId={(p) => p.projectId}
-						loading={isPending}
-						selection={{
-							mode: "single",
-							selectedId: selected?.projectId ?? null,
-							onChange: setSelectedId,
-						}}
-						defaultSort={{ columnId: "created", desc: true }}
-						filter={
-							<FilterBar
-								query={query}
-								onQueryChange={setQuery}
-								placeholder="Find projects"
-								properties={properties}
-								matchCount={filtered.length}
-								totalCount={total}
-								onClear={clearFilters}
-							/>
-						}
-						empty={
-							total === 0 ? (
-								<div className="flex flex-col items-center gap-2">
-									<p className="font-bold">No projects</p>
-									<p className="text-sm text-muted-foreground">
-										Projects hold the services you deploy. Create one to get
-										started.
-									</p>
-									{canCreate && (
-										<div className="mt-2">
-											<HandleProject />
-										</div>
-									)}
-								</div>
-							) : (
-								<div className="flex flex-col items-center gap-2">
-									<p className="font-bold">No matching projects</p>
-									<p className="text-sm text-muted-foreground">
-										No projects match the current filters.
-									</p>
+								{canCreate && (
 									<Button
-										variant="outline"
-										size="sm"
-										className="mt-2"
-										onClick={clearFilters}
+										variant="primary"
+										onClick={() => setDialog({ kind: "create" })}
 									>
-										Clear filters
+										Create project
 									</Button>
-								</div>
-							)
+								)}
+							</SpaceBetween>
 						}
+					>
+						Projects
+					</Header>
+				}
+				filter={
+					<div className="flex flex-wrap items-start gap-2">
+						<div className="min-w-60 flex-1">
+							<TextFilter
+								filteringText={query}
+								onChange={({ detail }) => setQuery(detail.filteringText)}
+								filteringPlaceholder="Find projects by name or description"
+								filteringAriaLabel="Find projects"
+								countText={
+									hasFilters
+										? `${filtered.length} ${filtered.length === 1 ? "match" : "matches"}`
+										: undefined
+								}
+							/>
+						</div>
+						<div className="w-52">
+							<Select
+								selectedOption={
+									serverOptions.find(
+										(o) => o.value === (search.serverId ?? ""),
+									) ?? null
+								}
+								onChange={({ detail }) =>
+									setFilters({
+										serverId: detail.selectedOption.value || undefined,
+									})
+								}
+								options={serverOptions}
+								ariaLabel="Filter by server"
+							/>
+						</div>
+						<div className="w-60">
+							<Multiselect
+								selectedOptions={tagOptions.filter((o) =>
+									tagFilter.includes(o.value),
+								)}
+								onChange={({ detail }) => {
+									const ids = detail.selectedOptions.flatMap((o) =>
+										o.value ? [o.value] : [],
+									);
+									setFilters({ tags: ids.length ? ids : undefined });
+								}}
+								options={tagOptions}
+								placeholder="Any tag"
+								ariaLabel="Filter by tag"
+								hideTokens
+								empty="No tags"
+							/>
+						</div>
+					</div>
+				}
+				pagination={<Pagination {...paginationProps} />}
+				preferences={
+					<CollectionPreferences
+						title="Preferences"
+						confirmLabel="Confirm"
+						cancelLabel="Cancel"
+						preferences={preferences}
+						onConfirm={({ detail }) => setPreferences(detail)}
+						pageSizePreference={{
+							title: "Page size",
+							options: PAGE_SIZE_OPTIONS,
+						}}
+						contentDisplayPreference={{
+							title: "Column preferences",
+							options: COLUMNS.map((c) => ({
+								id: c.id as string,
+								label: c.header as string,
+								alwaysVisible: c.id === "name",
+							})),
+						}}
 					/>
-				</Container>
-			</div>
+				}
+				empty={
+					total === 0 ? (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No projects</b>
+								<Box variant="p" color="inherit">
+									Projects hold the services you deploy. Create one to get
+									started.
+								</Box>
+								{canCreate && (
+									<Button onClick={() => setDialog({ kind: "create" })}>
+										Create project
+									</Button>
+								)}
+							</SpaceBetween>
+						</Box>
+					) : (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No matches</b>
+								<Box variant="p" color="inherit">
+									No projects match the current filters.
+								</Box>
+								<Button onClick={clearFilters}>Clear filters</Button>
+							</SpaceBetween>
+						</Box>
+					)
+				}
+			/>
+			<ProjectFormModal
+				visible={dialog?.kind === "create" || dialog?.kind === "edit"}
+				projectId={
+					dialog?.kind === "edit" ? dialog.project.projectId : undefined
+				}
+				onDismiss={() => setDialog(null)}
+			/>
+			<ImportProjectModal
+				visible={dialog?.kind === "import"}
+				onDismiss={() => setDialog(null)}
+			/>
+			<ProjectEnvModal
+				projectId={dialog?.kind === "env" ? dialog.project.projectId : null}
+				onDismiss={() => setDialog(null)}
+			/>
+			<ExportProjectModal
+				project={dialog?.kind === "export" ? dialog.project : null}
+				onDismiss={() => setDialog(null)}
+			/>
+			<DeleteProjectModal
+				project={dialog?.kind === "delete" ? dialog.project : null}
+				onDismiss={() => setDialog(null)}
+			/>
 		</>
 	);
 };
