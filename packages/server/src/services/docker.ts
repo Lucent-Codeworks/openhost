@@ -174,6 +174,84 @@ export const getContainersByAppNameMatch = async (
 	return [];
 };
 
+export type ComposeHealth = {
+	running: number;
+	/** Containers expected to be up; one-off jobs that exited cleanly are left out. */
+	total: number;
+	failed: number;
+	completed: number;
+};
+
+const HEALTH_DIVIDER = "__OPENHOST_HEALTH__";
+
+const isFailedContainer = (state: string, status: string) => {
+	if (state === "dead" || state === "restarting") return true;
+	const code = /Exited \((\d+)\)/.exec(status)?.[1];
+	return state === "exited" && !!code && code !== "0";
+};
+
+/**
+ * Counts running containers (or Swarm replicas) for many composes on one
+ * server with a single round trip, so a list page can show each one's health
+ * without a query per row.
+ */
+export const getComposeHealth = async (
+	projects: { appName: string; composeType: "docker-compose" | "stack" }[],
+	serverId?: string,
+): Promise<Record<string, ComposeHealth>> => {
+	const health: Record<string, ComposeHealth> = {};
+	for (const project of projects) {
+		health[project.appName] = { running: 0, total: 0, failed: 0, completed: 0 };
+	}
+	const composeNames = new Set(
+		projects
+			.filter((p) => p.composeType === "docker-compose")
+			.map((p) => p.appName),
+	);
+	const stackNames = projects
+		.filter((p) => p.composeType === "stack")
+		.map((p) => p.appName);
+	if (projects.length === 0) return health;
+
+	const composeCommand = `docker ps -a --filter label=com.docker.compose.project --format '{{.Label "com.docker.compose.project"}}|{{.State}}|{{.Status}}'`;
+	// Fails on hosts that aren't Swarm managers, which just means no stacks.
+	const stackCommand = `docker service ls --format '{{.Name}}|{{.Replicas}}' 2>/dev/null || true`;
+	const command = `${composeNames.size > 0 ? composeCommand : "true"}; echo "${HEALTH_DIVIDER}"; ${stackNames.length > 0 ? stackCommand : "true"}`;
+
+	try {
+		const { stdout } = serverId
+			? await execAsyncRemote(serverId, command)
+			: await execAsync(command);
+		const [composeSection = "", stackSection = ""] =
+			stdout.split(HEALTH_DIVIDER);
+
+		for (const line of composeSection.trim().split("\n")) {
+			const [project = "", state = "", status = ""] = line.split("|");
+			const entry = composeNames.has(project) ? health[project] : undefined;
+			if (!entry) continue;
+			if (state === "exited" && /Exited \(0\)/.test(status)) {
+				entry.completed++;
+				continue;
+			}
+			entry.total++;
+			if (state === "running") entry.running++;
+			if (isFailedContainer(state, status)) entry.failed++;
+		}
+
+		for (const line of stackSection.trim().split("\n")) {
+			const [name = "", replicas = ""] = line.split("|");
+			const stack = stackNames.find((s) => name.startsWith(`${s}_`));
+			const match = /^(\d+)\/(\d+)/.exec(replicas);
+			const entry = stack ? health[stack] : undefined;
+			if (!entry || !match) continue;
+			entry.running += Number(match[1]);
+			entry.total += Number(match[2]);
+		}
+	} catch {}
+
+	return health;
+};
+
 const getStackTaskContainers = async (appName: string, serverId?: string) => {
 	try {
 		const divider = "__DOKPLOY_DIVIDER__";
