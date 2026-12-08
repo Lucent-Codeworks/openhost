@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
 import { AddAiAssistant } from "~/components/dashboard/project/add-ai-assistant";
 import { AddApplication } from "~/components/dashboard/project/add-application";
 import { AddCompose } from "~/components/dashboard/project/add-compose";
@@ -228,6 +229,37 @@ export const extractServicesFromEnvironment = (
 	return allServices;
 };
 
+type BulkAction = "start" | "stop" | "deploy" | "move" | "delete";
+
+const BULK_WORDS: Record<BulkAction, { progress: string; done: string }> = {
+	start: { progress: "Starting", done: "started" },
+	stop: { progress: "Stopping", done: "stopped" },
+	deploy: { progress: "Queueing", done: "queued for deployment" },
+	move: { progress: "Moving", done: "moved" },
+	delete: { progress: "Deleting", done: "deleted" },
+};
+
+const pluralServices = (count: number) =>
+	`${count} service${count === 1 ? "" : "s"}`;
+
+type Failure = { id: string; name: string; reason: string };
+
+const MAX_LISTED_FAILURES = 5;
+
+const FailureList = ({ failures }: { failures: Failure[] }) => (
+	<ul className="list-disc pl-4">
+		{failures.slice(0, MAX_LISTED_FAILURES).map((failure) => (
+			<li key={failure.id}>
+				<span className="font-medium text-foreground">{failure.name}</span>:{" "}
+				{failure.reason}
+			</li>
+		))}
+		{failures.length > MAX_LISTED_FAILURES && (
+			<li>and {failures.length - MAX_LISTED_FAILURES} more</li>
+		)}
+	</ul>
+);
+
 type BulkServiceActionsProps = {
 	environmentId: string;
 	/** The services the selection is resolved against. */
@@ -280,51 +312,67 @@ export const BulkServiceActions = ({
 		[services, selectedIds],
 	);
 
-	const handleBulkStart = async () => {
-		let success = 0;
+	const runBulkAction = async (
+		action: BulkAction,
+		options: { deleteVolumes?: boolean; targetEnvironmentId?: string } = {},
+	) => {
+		const targets = services.filter((s) => selectedIds.includes(s.id));
+		if (targets.length === 0) return;
+		const words = BULK_WORDS[action];
+		const id = notify("in-progress", {
+			header: `${words.progress} ${pluralServices(targets.length)}`,
+		});
 		setIsBulkActionLoading(true);
-		for (const serviceId of selectedIds) {
-			try {
-				const service = services.find((s) => s.id === serviceId);
-				if (!service) continue;
+		setIsDropdownOpen(false);
 
-				await runServiceAction("start", service);
-				success++;
-			} catch {
-				toast.error(`Error starting service ${serviceId}`);
+		const failures: Failure[] = [];
+		for (const service of targets) {
+			try {
+				await runServiceAction(action, service, options);
+			} catch (error) {
+				failures.push({
+					id: service.id,
+					name: service.name,
+					reason: error instanceof Error ? error.message : "Unknown error",
+				});
 			}
 		}
-		if (success > 0) {
-			toast.success(`${success} services started successfully`);
-			onRefetch();
+		const succeeded = targets.length - failures.length;
+
+		if (action === "move" || action === "delete") {
+			await utils.environment.one.invalidate({ environmentId });
 		}
-		setIsBulkActionLoading(false);
+		if (succeeded > 0) onRefetch();
+
+		const content = failures.length > 0 && <FailureList failures={failures} />;
+		if (failures.length === 0) {
+			notify("success", {
+				id,
+				header: `${pluralServices(succeeded)} ${words.done}`,
+			});
+		} else if (succeeded === 0) {
+			notify("error", {
+				id,
+				header: `Couldn't ${action} ${pluralServices(failures.length)}`,
+				content,
+			});
+		} else {
+			notify("warning", {
+				id,
+				header: `${succeeded} of ${pluralServices(targets.length)} ${words.done}`,
+				content,
+			});
+		}
+
 		onClearSelection();
-		setIsDropdownOpen(false);
+		setIsBulkActionLoading(false);
 	};
 
-	const handleBulkStop = async () => {
-		let success = 0;
-		setIsBulkActionLoading(true);
-		for (const serviceId of selectedIds) {
-			try {
-				const service = services.find((s) => s.id === serviceId);
-				if (!service) continue;
-
-				await runServiceAction("stop", service);
-				success++;
-			} catch {
-				toast.error(`Error stopping service ${serviceId}`);
-			}
-		}
-		if (success > 0) {
-			toast.success(`${success} services stopped successfully`);
-			onRefetch();
-		}
-		onClearSelection();
-		setIsDropdownOpen(false);
-		setIsBulkActionLoading(false);
-	};
+	const handleBulkStart = () => runBulkAction("start");
+	const handleBulkStop = () => runBulkAction("stop");
+	const handleBulkDeploy = () => runBulkAction("deploy");
+	const handleBulkDelete = (deleteVolumes = false) =>
+		runBulkAction("delete", { deleteVolumes });
 
 	const handleBulkMove = async () => {
 		if (!selectedTargetProject) {
@@ -335,102 +383,12 @@ export const BulkServiceActions = ({
 			toast.error("Please select a target environment");
 			return;
 		}
-
-		let success = 0;
-		setIsBulkActionLoading(true);
-		for (const serviceId of selectedIds) {
-			try {
-				const service = services.find((s) => s.id === serviceId);
-				if (!service) continue;
-
-				// TODO: Update move APIs to use targetEnvironmentId instead of targetProjectId
-				await runServiceAction("move", service, {
-					targetEnvironmentId: selectedTargetEnvironment,
-				});
-				await utils.environment.one.invalidate({
-					environmentId,
-				});
-				success++;
-			} catch (error) {
-				toast.error(
-					`Error moving service ${serviceId}: ${error instanceof Error ? error.message : "Unknown error"}`,
-				);
-			}
-		}
-		if (success > 0) {
-			toast.success(`${success} services moved successfully`);
-			onRefetch();
-		}
-		onClearSelection();
-		setIsDropdownOpen(false);
 		setIsMoveDialogOpen(false);
-		setIsBulkActionLoading(false);
-		// Reset move dialog state
+		await runBulkAction("move", {
+			targetEnvironmentId: selectedTargetEnvironment,
+		});
 		setSelectedTargetProject("");
 		setSelectedTargetEnvironment("");
-	};
-
-	const handleBulkDelete = async (deleteVolumes = false) => {
-		let success = 0;
-		setIsBulkActionLoading(true);
-		for (const serviceId of selectedIds) {
-			try {
-				const service = services.find((s) => s.id === serviceId);
-				if (!service) continue;
-
-				await runServiceAction("delete", service, { deleteVolumes });
-				await utils.environment.one.invalidate({
-					environmentId,
-				});
-				success++;
-			} catch (error) {
-				toast.error(
-					`Error deleting service ${serviceId}: ${error instanceof Error ? error.message : "Unknown error"}`,
-				);
-			}
-		}
-		if (success > 0) {
-			toast.success(`${success} services deleted successfully`);
-			onRefetch();
-		}
-		onClearSelection();
-		setIsDropdownOpen(false);
-		setIsBulkActionLoading(false);
-	};
-
-	const handleBulkDeploy = async () => {
-		let success = 0;
-		let failed = 0;
-		setIsBulkActionLoading(true);
-
-		for (const serviceId of selectedIds) {
-			try {
-				const service = services.find((s) => s.id === serviceId);
-				if (!service) continue;
-
-				await runServiceAction("deploy", service);
-				success++;
-			} catch (error) {
-				failed++;
-				toast.error(
-					`Error deploying service ${serviceId}: ${error instanceof Error ? error.message : "Unknown error"}`,
-				);
-			}
-		}
-		if (success > 0) {
-			toast.success(
-				`${success} service${success !== 1 ? "s" : ""} queued for deployment`,
-			);
-		}
-		if (failed > 0) {
-			toast.error(
-				`${failed} service${failed !== 1 ? "s" : ""} failed to deploy`,
-			);
-		}
-
-		onClearSelection();
-		setIsDropdownOpen(false);
-		setIsBulkActionLoading(false);
 	};
 
 	return (
