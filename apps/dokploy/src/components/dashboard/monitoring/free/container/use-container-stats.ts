@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
 import { api } from "~/utils/api";
 import type {
 	DockerStats,
@@ -111,7 +111,7 @@ export const useContainerStats = ({
 		};
 		ws.onclose = (e) => {
 			setConnection("closed");
-			if (e.reason) toast.error(e.reason);
+			if (e.reason) notify("error", { header: e.reason });
 		};
 
 		return () => {

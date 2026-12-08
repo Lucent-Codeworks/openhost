@@ -1,36 +1,19 @@
-import { Cpu, HardDrive, Loader2, MemoryStick, Network } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Card } from "~/components/ui/card";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import Box from "@cloudscape-design/components/box";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import ProgressBar from "@cloudscape-design/components/progress-bar";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Spinner from "@cloudscape-design/components/spinner";
+import { type ReactNode, useMemo } from "react";
 import { api } from "~/utils/api";
-import { ContainerBlockChart } from "./container-block-chart";
-import { ContainerCPUChart } from "./container-cpu-chart";
-import { ContainerMemoryChart } from "./container-memory-chart";
-import { ContainerNetworkChart } from "./container-network-chart";
-
-const REFRESH_INTERVALS = {
-	"5000": "5 Seconds",
-	"10000": "10 Seconds",
-	"20000": "20 Seconds",
-	"30000": "30 Seconds",
-} as const;
-
-const DATA_POINTS_OPTIONS = {
-	"50": "50 points",
-	"200": "200 points",
-	"500": "500 points",
-	"800": "800 points",
-	"1200": "1200 points",
-	"1600": "1600 points",
-	"2000": "2000 points",
-	all: "All points",
-} as const;
+import { MetricChart } from "../../metric-chart";
+import {
+	MetricControls,
+	MetricsError,
+	useMetricControls,
+} from "../../metric-controls";
 
 interface ContainerMetric {
 	timestamp: string;
@@ -64,195 +47,154 @@ interface Props {
 	appName: string;
 	baseUrl: string;
 	token: string;
+	/** Rendered beside the heading, e.g. a container picker. */
+	actions?: ReactNode;
 }
 
-export const ContainerPaidMonitoring = ({ appName, baseUrl, token }: Props) => {
-	const [historicalData, setHistoricalData] = useState<ContainerMetric[]>([]);
-	const [metrics, setMetrics] = useState<ContainerMetric>(
-		{} as ContainerMetric,
+const formatPercent = (value: number) => `${value.toFixed(1)}%`;
+
+export const ContainerPaidMonitoring = ({
+	appName,
+	baseUrl,
+	token,
+	actions,
+}: Props) => {
+	const controls = useMetricControls();
+	const { data, isLoading, error } = api.user.getContainerMetrics.useQuery(
+		{ url: baseUrl, token, dataPoints: controls.dataPoints, appName },
+		{ refetchInterval: controls.refetchInterval, enabled: !!appName },
 	);
-	const [dataPoints, setDataPoints] =
-		useState<keyof typeof DATA_POINTS_OPTIONS>("50");
-	const [refreshInterval, setRefreshInterval] = useState<string>("5000");
-
-	const {
-		data,
-		isLoading,
-		error: queryError,
-	} = api.user.getContainerMetrics.useQuery(
-		{
-			url: baseUrl,
-			token,
-			dataPoints,
-			appName,
-		},
-		{
-			refetchInterval:
-				dataPoints === "all" ? undefined : Number.parseInt(refreshInterval),
-			enabled: !!appName,
-		},
+	// The procedure's inferred output doesn't describe the metrics service's
+	// response, which is passed through untyped.
+	const history = useMemo(
+		() => (data ?? []) as unknown as ContainerMetric[],
+		[data],
 	);
+	const latest = history[history.length - 1];
+	const networkUnit = latest?.Network?.inputUnit ?? "";
+	const blockUnit = latest?.BlockIO?.readUnit ?? "";
 
-	useEffect(() => {
-		if (!data) return;
-
-		// @ts-expect-error
-		setHistoricalData(data);
-		// @ts-expect-error
-		setMetrics(data[data.length - 1]);
-	}, [data]);
+	const header = (
+		<Header
+			variant="h2"
+			description="Resource usage reported by the monitoring agent."
+			actions={
+				<SpaceBetween direction="horizontal" size="xs">
+					{actions}
+					<MetricControls controls={controls} />
+				</SpaceBetween>
+			}
+		>
+			Monitoring
+		</Header>
+	);
 
 	if (isLoading) {
 		return (
-			<div className="flex h-[400px] w-full items-center justify-center">
-				<Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-			</div>
+			<SpaceBetween size="l">
+				{header}
+				<Box textAlign="center" padding="xxl">
+					<Spinner size="large" />
+				</Box>
+			</SpaceBetween>
 		);
 	}
 
-	if (queryError) {
+	if (error) {
 		return (
-			<div className="mt-5 flex min-h-[55vh] w-full items-center justify-center p-4">
-				<div className="max-w-xl text-center">
-					<p className="mb-2 text-base font-medium leading-none text-muted-foreground">
-						Error fetching metrics for{" "}
-						<strong className="text-primary">{appName}</strong>
-					</p>
-					<p className="whitespace-pre-line text-sm text-destructive">
-						{queryError instanceof Error
-							? queryError.message
-							: "Failed to fetch metrics, Please check your monitoring Instance is Configured correctly."}
-					</p>
-					<p className="text-sm text-muted-foreground">URL: {baseUrl}</p>
-				</div>
-			</div>
+			<SpaceBetween size="l">
+				{header}
+				<MetricsError error={error} url={baseUrl} subject={appName} />
+			</SpaceBetween>
 		);
 	}
 
 	return (
-		<>
-			<div className="flex items-center justify-between flex-wrap	 gap-2">
-				<h2 className="text-2xl font-bold tracking-tight">
-					Container Monitoring
-				</h2>
-				<div className="flex items-center gap-4 flex-wrap">
-					<div>
-						<span className="text-sm text-muted-foreground">Data points:</span>
-						<Select
-							value={dataPoints}
-							onValueChange={(value: keyof typeof DATA_POINTS_OPTIONS) =>
-								setDataPoints(value)
+		<SpaceBetween size="l">
+			{header}
+			<Container header={<Header variant="h3">Container</Header>}>
+				<KeyValuePairs
+					columns={4}
+					items={[
+						{ label: "Name", value: latest?.Name || "-" },
+						{ label: "Container ID", value: latest?.ID || "-" },
+						{
+							label: "Network I/O",
+							value: latest
+								? `${latest.Network.input} ${latest.Network.inputUnit} / ${latest.Network.output} ${latest.Network.outputUnit}`
+								: "-",
+						},
+						{
+							label: "Block I/O",
+							value: latest
+								? `${latest.BlockIO.read} ${latest.BlockIO.readUnit} / ${latest.BlockIO.write} ${latest.BlockIO.writeUnit}`
+								: "-",
+						},
+					]}
+				/>
+			</Container>
+			<ColumnLayout columns={2}>
+				<Container header={<Header variant="h3">CPU</Header>} fitHeight>
+					<SpaceBetween size="s">
+						<ProgressBar
+							value={Math.min(latest?.CPU ?? 0, 100)}
+							additionalInfo={`Used: ${formatPercent(latest?.CPU ?? 0)}`}
+						/>
+						<MetricChart
+							ariaLabel="CPU usage"
+							points={history}
+							time={(p) => p.timestamp}
+							series={[{ title: "CPU", value: (p) => p.CPU }]}
+							formatValue={formatPercent}
+							yDomain={[0, 100]}
+						/>
+					</SpaceBetween>
+				</Container>
+				<Container header={<Header variant="h3">Memory</Header>} fitHeight>
+					<SpaceBetween size="s">
+						<ProgressBar
+							value={latest?.Memory?.percentage ?? 0}
+							additionalInfo={
+								latest
+									? `Used: ${latest.Memory.used} ${latest.Memory.usedUnit} / ${latest.Memory.total} ${latest.Memory.totalUnit}`
+									: undefined
 							}
-						>
-							<SelectTrigger className="w-[180px]">
-								<SelectValue placeholder="Select points" />
-							</SelectTrigger>
-							<SelectContent>
-								{Object.entries(DATA_POINTS_OPTIONS).map(([value, label]) => (
-									<SelectItem key={value} value={value}>
-										{label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-
-					<div>
-						<span className="text-sm text-muted-foreground">
-							Refresh interval:
-						</span>
-						<Select
-							value={refreshInterval}
-							onValueChange={(value: keyof typeof REFRESH_INTERVALS) =>
-								setRefreshInterval(value)
-							}
-						>
-							<SelectTrigger className="w-[180px]">
-								<SelectValue placeholder="Select interval" />
-							</SelectTrigger>
-							<SelectContent>
-								{Object.entries(REFRESH_INTERVALS).map(([value, label]) => (
-									<SelectItem key={value} value={value}>
-										{label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-				</div>
-			</div>
-
-			{/* Stats Cards */}
-			<div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-				<Card className="p-6 bg-transparent">
-					<div className="flex items-center gap-2">
-						<Cpu className="h-4 w-4 text-muted-foreground" />
-						<h3 className="text-sm font-medium">CPU Usage</h3>
-					</div>
-					<p className="mt-2 text-2xl font-bold">{metrics.CPU}%</p>
-				</Card>
-
-				<Card className="p-6 bg-transparent">
-					<div className="flex items-center gap-2">
-						<MemoryStick className="h-4 w-4 text-muted-foreground" />
-						<h3 className="text-sm font-medium">Memory Usage</h3>
-					</div>
-					<p className="mt-2 text-2xl font-bold">
-						{metrics?.Memory?.percentage}%
-					</p>
-					<p className="mt-1 text-sm text-muted-foreground">
-						{metrics?.Memory?.used} {metrics?.Memory?.unit} /{" "}
-						{metrics?.Memory?.total} {metrics?.Memory?.unit}
-					</p>
-				</Card>
-
-				<Card className="p-6 bg-transparent">
-					<div className="flex items-center gap-2">
-						<Network className="h-4 w-4 text-muted-foreground" />
-						<h3 className="text-sm font-medium">Network I/O</h3>
-					</div>
-					<p className="mt-2 text-2xl font-bold">
-						{metrics?.Network?.input} {metrics?.Network?.inputUnit} /{" "}
-						{metrics?.Network?.output} {metrics?.Network?.outputUnit}
-					</p>
-				</Card>
-
-				<Card className="p-6 bg-transparent">
-					<div className="flex items-center gap-2">
-						<HardDrive className="h-4 w-4 text-muted-foreground" />
-						<h3 className="text-sm font-medium">Block I/O</h3>
-					</div>
-					<p className="mt-2 text-2xl font-bold">
-						{metrics?.BlockIO?.read} {metrics?.BlockIO?.readUnit} /{" "}
-						{metrics?.BlockIO?.write} {metrics?.BlockIO?.writeUnit}
-					</p>
-				</Card>
-			</div>
-
-			{/* Container Information */}
-			<Card className="p-6 bg-transparent">
-				<h3 className="text-lg font-medium mb-4">Container Information</h3>
-				<div className="grid gap-4 md:grid-cols-2">
-					<div>
-						<h4 className="text-sm font-medium text-muted-foreground">
-							Container ID
-						</h4>
-						<p className="mt-1">{metrics.ID}</p>
-					</div>
-					<div>
-						<h4 className="text-sm font-medium text-muted-foreground">Name</h4>
-						<p className="mt-1 truncate">{metrics.Name}</p>
-					</div>
-				</div>
-			</Card>
-
-			{/* Charts Grid */}
-			<div className="grid gap-4 grid-cols-1 md:grid-cols-1 xl:grid-cols-2">
-				<ContainerCPUChart data={historicalData} />
-				<ContainerMemoryChart data={historicalData} />
-				<ContainerBlockChart data={historicalData} />
-				<ContainerNetworkChart data={historicalData} />
-			</div>
-		</>
+						/>
+						<MetricChart
+							ariaLabel="Memory usage"
+							points={history}
+							time={(p) => p.timestamp}
+							series={[{ title: "Memory", value: (p) => p.Memory.percentage }]}
+							formatValue={formatPercent}
+							yDomain={[0, 100]}
+						/>
+					</SpaceBetween>
+				</Container>
+				<Container header={<Header variant="h3">Block I/O</Header>} fitHeight>
+					<MetricChart
+						ariaLabel="Block I/O"
+						points={history}
+						time={(p) => p.timestamp}
+						series={[
+							{ title: "Read", value: (p) => p.BlockIO.read },
+							{ title: "Write", value: (p) => p.BlockIO.write },
+						]}
+						formatValue={(v) => `${v} ${blockUnit}`}
+					/>
+				</Container>
+				<Container header={<Header variant="h3">Network I/O</Header>} fitHeight>
+					<MetricChart
+						ariaLabel="Network I/O"
+						points={history}
+						time={(p) => p.timestamp}
+						series={[
+							{ title: "In", value: (p) => p.Network.input },
+							{ title: "Out", value: (p) => p.Network.output },
+						]}
+						formatValue={(v) => `${v} ${networkUnit}`}
+					/>
+				</Container>
+			</ColumnLayout>
+		</SpaceBetween>
 	);
 };

@@ -1,18 +1,21 @@
-import { formatMb } from "@dokploy/server/monitoring/units";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Progress } from "~/components/ui/progress";
-import { DockerBlockChart } from "./docker-block-chart";
-import { DockerCpuChart } from "./docker-cpu-chart";
-import { DockerDiskChart } from "./docker-disk-chart";
+import Box from "@cloudscape-design/components/box";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import ProgressBar from "@cloudscape-design/components/progress-bar";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { formatMb, toMb } from "@dokploy/server/monitoring/units";
+import type { ReactNode } from "react";
+import { MetricChart } from "../../metric-chart";
 import { DockerDiskUsageChart } from "./docker-disk-usage-chart";
-import { DockerMemoryChart } from "./docker-memory-chart";
-import { DockerNetworkChart } from "./docker-network-chart";
 import { useContainerStats } from "./use-container-stats";
 
 interface Props {
 	appName: string;
 	appType?: "application" | "stack" | "docker-compose";
 	serviceId?: string;
+	/** Rendered beside the heading, e.g. a container picker. */
+	actions?: ReactNode;
 }
 export interface DockerStats {
 	cpu: {
@@ -84,141 +87,168 @@ export const convertMemoryToBytes = (
 	}
 };
 
+const percent = (value: unknown) =>
+	Number.parseFloat(String(value ?? "0").replace("%", "")) || 0;
+
+const gb = (value: unknown) =>
+	convertMemoryToBytes(String(value ?? "")) / 1024 ** 3;
+
+const formatGb = (value: number) => `${value.toFixed(2)} GB`;
+const formatPercent = (value: number) => `${value.toFixed(1)}%`;
+
+const MetricPanel = ({
+	title,
+	summary,
+	children,
+}: {
+	title: string;
+	summary?: ReactNode;
+	children: ReactNode;
+}) => (
+	<Container header={<Header variant="h3">{title}</Header>} fitHeight>
+		<SpaceBetween size="s">
+			{summary}
+			{children}
+		</SpaceBetween>
+	</Container>
+);
+
 export const ContainerFreeMonitoring = ({
 	appName,
 	appType = "application",
 	serviceId,
+	actions,
 }: Props) => {
-	const { current: currentData, series: accumulativeData } = useContainerStats({
+	const { current, series } = useContainerStats({
 		appName,
 		appType,
 		serviceId,
 	});
+	const isServer = appName === "dokploy";
+	const memoryUsed = gb(current.memory.value.used);
+	const memoryLimit = gb(current.memory.value.total);
+	const cpu = percent(current.cpu.value);
 
 	return (
-		<div className="rounded-xl bg-background flex flex-col gap-4">
-			<header className="flex items-center justify-between">
-				<div className="space-y-1">
-					<h1 className="text-2xl font-semibold tracking-tight">Monitoring</h1>
-					<p className="text-sm text-muted-foreground">
-						Watch the usage of your server in the current app
-					</p>
-				</div>
-			</header>
-
-			<div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-				<Card className="bg-background">
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">CPU Usage</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 w-full">
-							<span className="text-sm text-muted-foreground">
-								Used: {String(currentData.cpu.value ?? "0%")}
-							</span>
-							<Progress
-								value={Number.parseInt(
-									String(currentData.cpu.value ?? "0%").replace("%", ""),
-									10,
-								)}
-								className="w-full"
+		<SpaceBetween size="l">
+			<Header
+				variant="h2"
+				actions={actions}
+				description={
+					isServer
+						? "Live resource usage of this server."
+						: "Live resource usage of this service's containers."
+				}
+			>
+				Monitoring
+			</Header>
+			<ColumnLayout columns={2}>
+				<MetricPanel
+					title="CPU"
+					summary={
+						<ProgressBar
+							value={Math.min(cpu, 100)}
+							additionalInfo={`Used: ${formatPercent(cpu)}`}
+						/>
+					}
+				>
+					<MetricChart
+						ariaLabel="CPU usage"
+						points={series.cpu}
+						time={(p) => p.time}
+						series={[{ title: "CPU", value: (p) => percent(p.value) }]}
+						formatValue={formatPercent}
+						yDomain={[0, 100]}
+					/>
+				</MetricPanel>
+				<MetricPanel
+					title="Memory"
+					summary={
+						<ProgressBar
+							value={memoryLimit ? (memoryUsed / memoryLimit) * 100 : 0}
+							additionalInfo={`Used: ${current.memory.value.used} / Limit: ${current.memory.value.total}`}
+						/>
+					}
+				>
+					<MetricChart
+						ariaLabel="Memory usage"
+						points={series.memory}
+						time={(p) => p.time}
+						series={[{ title: "Memory", value: (p) => gb(p.value.used) }]}
+						formatValue={formatGb}
+						yDomain={memoryLimit ? [0, memoryLimit] : undefined}
+					/>
+				</MetricPanel>
+				{isServer && (
+					<MetricPanel
+						title="Disk space"
+						summary={
+							<ProgressBar
+								value={current.disk.value.diskUsedPercentage}
+								additionalInfo={`Used: ${current.disk.value.diskUsage} GB / ${current.disk.value.diskTotal} GB`}
 							/>
-							<DockerCpuChart accumulativeData={accumulativeData.cpu} />
-						</div>
-					</CardContent>
-				</Card>
-				<Card className="bg-background">
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Memory Usage</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 w-full">
-							<span className="text-sm text-muted-foreground">
-								{`Used:  ${currentData.memory.value.used} / Limit: ${currentData.memory.value.total} `}
-							</span>
-							<Progress
-								value={
-									// @ts-expect-error
-									(convertMemoryToBytes(currentData.memory.value.used) /
-										// @ts-expect-error
-										convertMemoryToBytes(currentData.memory.value.total)) *
-									100
-								}
-								className="w-full"
-							/>
-							<DockerMemoryChart
-								accumulativeData={accumulativeData.memory}
-								memoryLimitGB={
-									// @ts-expect-error
-									convertMemoryToBytes(currentData.memory.value.total) /
-									1024 ** 3
-								}
-							/>
-						</div>
-					</CardContent>
-				</Card>
-				{appName === "dokploy" && (
-					<Card className="bg-background">
-						<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-							<CardTitle className="text-sm font-medium">Disk Space</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<div className="flex flex-col gap-2 w-full">
-								<span className="text-sm text-muted-foreground">
-									{`Used:  ${currentData.disk.value.diskUsage} GB / Limit: ${currentData.disk.value.diskTotal} GB`}
-								</span>
-								<Progress
-									value={currentData.disk.value.diskUsedPercentage}
-									className="w-full"
-								/>
-								<DockerDiskChart
-									accumulativeData={accumulativeData.disk}
-									diskTotal={currentData.disk.value.diskTotal}
-								/>
-							</div>
-						</CardContent>
-					</Card>
+						}
+					>
+						<MetricChart
+							ariaLabel="Disk space used"
+							points={series.disk}
+							time={(p) => p.time}
+							series={[{ title: "Used", value: (p) => +p.value.diskUsage }]}
+							formatValue={formatGb}
+							yDomain={
+								current.disk.value.diskTotal
+									? [0, +current.disk.value.diskTotal]
+									: undefined
+							}
+						/>
+					</MetricPanel>
 				)}
-				{appName === "dokploy" && (
-					<Card className="bg-background">
-						<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-							<CardTitle className="text-sm font-medium">
-								Docker Disk Usage
-							</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<DockerDiskUsageChart />
-						</CardContent>
-					</Card>
+				{isServer && (
+					<MetricPanel title="Docker disk usage">
+						<DockerDiskUsageChart />
+					</MetricPanel>
 				)}
-
-				<Card className="bg-background">
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Block I/O</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 w-full">
-							<span className="text-sm text-muted-foreground">
-								{`Read: ${formatMb(currentData.block.value.readMb)} / Write: ${formatMb(currentData.block.value.writeMb)}`}
-							</span>
-							<DockerBlockChart accumulativeData={accumulativeData.block} />
-						</div>
-					</CardContent>
-				</Card>
-				<Card className="bg-background">
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Network I/O</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 w-full">
-							<span className="text-sm text-muted-foreground">
-								{`In: ${formatMb(currentData.network.value.inputMb)} / Out: ${formatMb(currentData.network.value.outputMb)}`}
-							</span>
-							<DockerNetworkChart accumulativeData={accumulativeData.network} />
-						</div>
-					</CardContent>
-				</Card>
-			</div>
-		</div>
+				<MetricPanel
+					title="Block I/O"
+					summary={
+						<Box color="text-body-secondary">
+							Read: {formatMb(current.block.value.readMb)} / Write:{" "}
+							{formatMb(current.block.value.writeMb)}
+						</Box>
+					}
+				>
+					<MetricChart
+						ariaLabel="Block I/O"
+						points={series.block}
+						time={(p) => p.time}
+						series={[
+							{ title: "Read", value: (p) => toMb(p.value.readMb) },
+							{ title: "Write", value: (p) => toMb(p.value.writeMb) },
+						]}
+						formatValue={formatMb}
+					/>
+				</MetricPanel>
+				<MetricPanel
+					title="Network I/O"
+					summary={
+						<Box color="text-body-secondary">
+							In: {formatMb(current.network.value.inputMb)} / Out:{" "}
+							{formatMb(current.network.value.outputMb)}
+						</Box>
+					}
+				>
+					<MetricChart
+						ariaLabel="Network I/O"
+						points={series.network}
+						time={(p) => p.time}
+						series={[
+							{ title: "In", value: (p) => toMb(p.value.inputMb) },
+							{ title: "Out", value: (p) => toMb(p.value.outputMb) },
+						]}
+						formatValue={formatMb}
+					/>
+				</MetricPanel>
+			</ColumnLayout>
+		</SpaceBetween>
 	);
 };
