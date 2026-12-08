@@ -82,7 +82,7 @@ export const sendDokployBackupNotifications = async ({
 				if (email) {
 					await sendEmailNotification(
 						email,
-						"Dokploy instance backup",
+						"openhost instance backup",
 						template,
 					);
 				}
@@ -90,7 +90,7 @@ export const sendDokployBackupNotifications = async ({
 				if (resend) {
 					await sendResendNotification(
 						resend,
-						"Dokploy instance backup",
+						"openhost instance backup",
 						template,
 					);
 				}
@@ -103,13 +103,13 @@ export const sendDokployBackupNotifications = async ({
 				await sendDiscordNotification(discord, {
 					title:
 						type === "success"
-							? decorate(">", "`✅` Dokploy Backup Successful")
-							: decorate(">", "`❌` Dokploy Backup Failed"),
+							? decorate(">", "`✅` openhost Backup Successful")
+							: decorate(">", "`❌` openhost Backup Failed"),
 					color: type === "success" ? 0x57f287 : 0xed4245,
 					fields: [
 						{
 							name: decorate("`📦`", "Backup Type"),
-							value: "Complete Dokploy Instance",
+							value: "Complete openhost Instance",
 							inline: true,
 						},
 						...(backupSize
@@ -149,7 +149,7 @@ export const sendDokployBackupNotifications = async ({
 					],
 					timestamp: date.toISOString(),
 					footer: {
-						text: "Dokploy Instance Backup Notification",
+						text: "openhost Instance Backup Notification",
 					},
 				});
 			}
@@ -162,9 +162,9 @@ export const sendDokployBackupNotifications = async ({
 					gotify,
 					decorate(
 						type === "success" ? "✅" : "❌",
-						`Dokploy Backup ${type === "success" ? "Successful" : "Failed"}`,
+						`openhost Backup ${type === "success" ? "Successful" : "Failed"}`,
 					),
-					`${decorate("📦", "Backup Type: Complete Dokploy Instance")}` +
+					`${decorate("📦", "Backup Type: Complete openhost Instance")}` +
 						`${backupSize ? decorate("💾", `Backup Size: ${backupSize}`) : ""}` +
 						`${decorate("🕒", `Date: ${date.toLocaleString()}`)}` +
 						`${type === "error" && errorMessage ? decorate("❌", `Error:\n${errorMessage}`) : ""}`,
@@ -174,10 +174,10 @@ export const sendDokployBackupNotifications = async ({
 			if (ntfy) {
 				await sendNtfyNotification(
 					ntfy,
-					`Dokploy Backup ${type === "success" ? "Successful" : "Failed"}`,
+					`openhost Backup ${type === "success" ? "Successful" : "Failed"}`,
 					`${type === "success" ? "white_check_mark" : "x"}`,
 					"",
-					"📦Backup Type: Complete Dokploy Instance\n" +
+					"📦Backup Type: Complete openhost Instance\n" +
 						`${backupSize ? `💾Backup Size: ${backupSize}\n` : ""}` +
 						`🕒Date: ${date.toLocaleString()}\n` +
 						`${type === "error" && errorMessage ? `❌Error:\n${errorMessage}` : ""}`,
@@ -196,7 +196,7 @@ export const sendDokployBackupNotifications = async ({
 					? `\n<b>Backup Size:</b> ${escapeHtml(backupSize)}`
 					: "";
 
-				const messageText = `<b>${statusEmoji} Dokploy Backup ${typeStatus}</b>\n\n<b>Backup Type:</b> Complete Dokploy Instance${sizeInfo}\n<b>Date:</b> ${format(date, "PP")}\n<b>Time:</b> ${format(date, "pp")}${isError ? errorMsg : ""}`;
+				const messageText = `<b>${statusEmoji} openhost Backup ${typeStatus}</b>\n\n<b>Backup Type:</b> Complete openhost Instance${sizeInfo}\n<b>Date:</b> ${format(date, "PP")}\n<b>Time:</b> ${format(date, "pp")}${isError ? errorMsg : ""}`;
 
 				await sendTelegramNotification(telegram, messageText);
 			}
@@ -210,8 +210,8 @@ export const sendDokployBackupNotifications = async ({
 							color: type === "success" ? "#00FF00" : "#FF0000",
 							pretext:
 								type === "success"
-									? ":white_check_mark: *Dokploy Backup Successful*"
-									: ":x: *Dokploy Backup Failed*",
+									? ":white_check_mark: *openhost Backup Successful*"
+									: ":x: *openhost Backup Failed*",
 							fields: [
 								...(type === "error" && errorMessage
 									? [
@@ -224,7 +224,7 @@ export const sendDokployBackupNotifications = async ({
 									: []),
 								{
 									title: "Backup Type",
-									value: "Complete Dokploy Instance",
+									value: "Complete openhost Instance",
 									short: true,
 								},
 								...(backupSize
@@ -280,8 +280,8 @@ export const sendDokployBackupNotifications = async ({
 								tag: "plain_text",
 								content:
 									type === "success"
-										? "✅ Dokploy Backup Successful"
-										: "❌ Dokploy Backup Failed",
+										? "✅ openhost Backup Successful"
+										: "❌ openhost Backup Failed",
 							},
 							subtitle: {
 								tag: "plain_text",
@@ -304,7 +304,7 @@ export const sendDokployBackupNotifications = async ({
 												{
 													tag: "markdown",
 													content:
-														"**Backup Type:**\nComplete Dokploy Instance",
+														"**Backup Type:**\nComplete openhost Instance",
 													text_align: "left",
 													text_size: "normal_v2",
 												},
@@ -364,21 +364,21 @@ export const sendDokployBackupNotifications = async ({
 				const statusEmoji = type === "success" ? ":white_check_mark:" : ":x:";
 				const typeStatus = type === "success" ? "Successful" : "Failed";
 				await sendMattermostNotification(mattermost, {
-					text: `${statusEmoji} **Dokploy Backup ${typeStatus}**
+					text: `${statusEmoji} **openhost Backup ${typeStatus}**
 
-**Backup Type:** Complete Dokploy Instance${backupSize ? `\n**Backup Size:** ${backupSize}` : ""}
+**Backup Type:** Complete openhost Instance${backupSize ? `\n**Backup Size:** ${backupSize}` : ""}
 **Date:** ${date.toLocaleString()}
 **Status:** ${typeStatus}${type === "error" && errorMessage ? `\n\n**Error:**\n\`\`\`\n${errorMessage}\n\`\`\`` : ""}`,
 					channel: mattermost.channel,
-					username: mattermost.username || "Dokploy Bot",
+					username: mattermost.username || "openhost Bot",
 				});
 			}
 
 			if (custom) {
 				await sendCustomNotification(custom, {
-					title: `Dokploy Backup ${type === "success" ? "Successful" : "Failed"}`,
-					message: `Dokploy instance backup ${type === "success" ? "completed successfully" : "failed"}`,
-					backupType: "Complete Dokploy Instance",
+					title: `openhost Backup ${type === "success" ? "Successful" : "Failed"}`,
+					message: `openhost instance backup ${type === "success" ? "completed successfully" : "failed"}`,
+					backupType: "Complete openhost Instance",
 					...(backupSize ? { backupSize } : {}),
 					...(type === "error" && errorMessage ? { errorMessage } : {}),
 					timestamp: date.toISOString(),
@@ -391,16 +391,16 @@ export const sendDokployBackupNotifications = async ({
 			if (pushover) {
 				await sendPushoverNotification(
 					pushover,
-					`Dokploy Backup ${type === "success" ? "Successful" : "Failed"}`,
-					`Backup Type: Complete Dokploy Instance${backupSize ? `\nBackup Size: ${backupSize}` : ""}\nDate: ${date.toLocaleString()}${type === "error" && errorMessage ? `\nError: ${errorMessage}` : ""}`,
+					`openhost Backup ${type === "success" ? "Successful" : "Failed"}`,
+					`Backup Type: Complete openhost Instance${backupSize ? `\nBackup Size: ${backupSize}` : ""}\nDate: ${date.toLocaleString()}${type === "error" && errorMessage ? `\nError: ${errorMessage}` : ""}`,
 				);
 			}
 
 			if (teams) {
 				await sendTeamsNotification(teams, {
-					title: `${type === "success" ? "✅" : "❌"} Dokploy Backup ${type === "success" ? "Successful" : "Failed"}`,
+					title: `${type === "success" ? "✅" : "❌"} openhost Backup ${type === "success" ? "Successful" : "Failed"}`,
 					facts: [
-						{ name: "Backup Type", value: "Complete Dokploy Instance" },
+						{ name: "Backup Type", value: "Complete openhost Instance" },
 						...(backupSize ? [{ name: "Backup Size", value: backupSize }] : []),
 						{ name: "Date", value: format(date, "PP pp") },
 						{

@@ -4,12 +4,12 @@ import {
 	Head,
 	Heading,
 	Html,
-	Img,
 	Preview,
 	Section,
 	Tailwind,
 	Text,
 } from "@react-email/components";
+import { BrandMark } from "../brand";
 import { emailTailwindConfig } from "../tailwind-config";
 
 export type TemplateProps = {
@@ -39,15 +39,7 @@ export const ServerThresholdEmail = ({
 				<Body className="bg-white my-auto mx-auto font-sans px-2">
 					<Container className="border border-solid border-[#eaeaea] rounded-lg my-[40px] mx-auto p-[20px] max-w-[465px]">
 						<Section className="mt-[32px]">
-							<Img
-								src={
-									"https://raw.githubusercontent.com/Dokploy/dokploy/refs/heads/canary/apps/dokploy/logo.png"
-								}
-								width="100"
-								height="50"
-								alt="Dokploy"
-								className="my-0 mx-auto"
-							/>
+							<BrandMark />
 						</Section>
 						<Heading className="text-black text-[24px] font-normal text-center p-0 my-[30px] mx-0">
 							⚠️ Server {type} alert for <strong>{serverName}</strong>

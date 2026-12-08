@@ -318,7 +318,7 @@ const createBetterAuth = () =>
 				allowDifferentEmails: true,
 			},
 		},
-		appName: "Dokploy",
+		appName: "openhost",
 		logger: {
 			disabled: process.env.NODE_ENV === "production",
 		},

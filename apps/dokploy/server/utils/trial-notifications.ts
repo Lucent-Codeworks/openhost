@@ -71,8 +71,8 @@ export const sendTrialExpiringEmail = async (
 		email: owner.email,
 		subject:
 			daysRemaining === 1
-				? "Your Dokploy trial ends tomorrow"
-				: `Your Dokploy trial ends in ${daysRemaining} days`,
+				? "Your openhost trial ends tomorrow"
+				: `Your openhost trial ends in ${daysRemaining} days`,
 		text: htmlContent,
 	});
 

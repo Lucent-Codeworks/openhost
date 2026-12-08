@@ -11,6 +11,7 @@ import {
 	Tailwind,
 	Text,
 } from "@react-email/components";
+import { BrandMark } from "../brand";
 import { emailTailwindConfig } from "../tailwind-config";
 
 export type TemplateProps = {
@@ -32,9 +33,7 @@ export const OnboardingReturnEmail = ({
 				<Body className="bg-[#f4f4f5] my-auto mx-auto font-sans">
 					<Container className="my-[40px] mx-auto max-w-[520px]">
 						<Section className="bg-[#09090b] rounded-t-xl px-[40px] py-[32px] text-center">
-							<Text className="text-white text-[24px] font-bold m-0">
-								openhost
-							</Text>
+							<BrandMark dark />
 						</Section>
 
 						<Section className="bg-white px-[40px] py-[32px]">
