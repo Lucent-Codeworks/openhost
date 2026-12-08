@@ -12,9 +12,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
-import { AddProjectSchema } from "~/components/dashboard/projects/handle-project";
 import { api } from "~/utils/api";
 import { notify } from "../notify";
+import { AddProjectSchema } from "./project-schema";
 
 type Values = z.input<typeof AddProjectSchema>;
 
