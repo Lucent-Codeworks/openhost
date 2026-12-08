@@ -3,7 +3,6 @@ import { sendEmail } from "@dokploy/server/verification/send-verification-email"
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { scheduleJob } from "node-schedule";
 import type Stripe from "stripe";
-import { SERVER_PROVIDERS } from "@/lib/onboarding";
 import { user } from "@/server/db/schema";
 import { getStripeClient } from "@/server/utils/billing";
 import { WEBSITE_URL } from "@/server/utils/stripe";
@@ -53,16 +52,11 @@ export const sendOnboardingReturnEmails = async (now = new Date()) => {
 					OnboardingReturnEmail({
 						userName: recipient.firstName || "User",
 						returnUrl: `${WEBSITE_URL}/dashboard/home?onboarding=resume`,
-						providers: SERVER_PROVIDERS.map(({ name, url, offer }) => ({
-							name,
-							url,
-							offer,
-						})),
 					}),
 				);
 				await sendEmail({
 					email: recipient.email,
-					subject: "Your Dokploy setup is one step away",
+					subject: "Your openhost setup is one step away",
 					text: html,
 				});
 				sent += 1;

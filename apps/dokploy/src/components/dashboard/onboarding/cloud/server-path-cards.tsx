@@ -30,7 +30,7 @@ export const ServerPathCards = ({ onHaveServer, onNeedServer }: Props) => (
 			header={
 				<Header
 					variant="h3"
-					description="Get one from Hostinger, Hetzner, Contabo, DigitalOcean or any other provider. About 5 minutes."
+					description="Rent a VPS from any provider, then connect it here. About 5 minutes."
 				>
 					I need a server
 				</Header>

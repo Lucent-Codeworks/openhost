@@ -149,11 +149,7 @@ export const HandleSSHKeys = ({
 				<Trigger onOpen={() => setIsOpen(true)}>
 					{children ??
 						(sshKeyId ? (
-							<Button
-								variant="icon"
-								iconName="edit"
-								ariaLabel="Edit SSH key"
-							/>
+							<Button variant="icon" iconName="edit" ariaLabel="Edit SSH key" />
 						) : (
 							<Button variant="primary">Add SSH key</Button>
 						))}
@@ -233,7 +229,7 @@ export const HandleSSHKeys = ({
 							name="description"
 							label="Description"
 							optional
-							placeholder="Used on my personal Hetzner VPS"
+							placeholder="Used on my personal VPS"
 						/>
 						<RhfTextarea
 							control={form.control}

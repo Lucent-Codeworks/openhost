@@ -20,12 +20,10 @@ const STEP_INDEX: Record<OnboardingScreen, number> = {
 	deploy: 3,
 };
 
+// Older saved steps look like "provider:hetzner"; only the screen matters now.
 const parseStep = (step: string | null | undefined) => {
-	const [screen, provider] = (step ?? "").split(":");
-	return {
-		screen: isOnboardingScreen(screen) ? screen : ("path" as const),
-		provider: provider || "hostinger",
-	};
+	const [screen] = (step ?? "").split(":");
+	return isOnboardingScreen(screen) ? screen : ("path" as const);
 };
 
 interface Props {
@@ -36,8 +34,7 @@ interface Props {
 export const CloudOnboarding = ({ initialStep, onClose }: Props) => {
 	const navigate = useNavigate();
 	const initial = parseStep(initialStep);
-	const [screen, setScreen] = useState<OnboardingScreen>(initial.screen);
-	const [provider, setProvider] = useState(initial.provider);
+	const [screen, setScreen] = useState<OnboardingScreen>(initial);
 	const [isLeaving, setIsLeaving] = useState(false);
 
 	const utils = api.useUtils();
@@ -50,8 +47,8 @@ export const CloudOnboarding = ({ initialStep, onClose }: Props) => {
 	const hasServer = (servers?.length ?? 0) > 0;
 
 	useEffect(() => {
-		saveStep({ step: screen === "provider" ? `provider:${provider}` : screen });
-	}, [screen, provider]);
+		saveStep({ step: screen });
+	}, [screen]);
 
 	const { data: status } = api.project.onboardingStatus.useQuery();
 
@@ -122,8 +119,6 @@ export const CloudOnboarding = ({ initialStep, onClose }: Props) => {
 			{screen === "plan" && <PlanScreen />}
 			{screen === "provider" && (
 				<ProviderScreen
-					provider={provider}
-					onProviderChange={setProvider}
 					onBack={() => setScreen("path")}
 					onContinue={() => setScreen("connect")}
 				/>

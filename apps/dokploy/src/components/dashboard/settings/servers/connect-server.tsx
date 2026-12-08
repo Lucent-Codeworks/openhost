@@ -207,7 +207,7 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 					control={form.control}
 					name="name"
 					label="Name"
-					placeholder="Hostinger server"
+					placeholder="My server"
 				/>
 				<RhfTextarea
 					control={form.control}

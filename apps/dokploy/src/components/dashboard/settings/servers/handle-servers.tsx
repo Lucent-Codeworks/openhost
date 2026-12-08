@@ -1,7 +1,5 @@
-import Box from "@cloudscape-design/components/box";
 import Button from "@cloudscape-design/components/button";
 import ColumnLayout from "@cloudscape-design/components/column-layout";
-import ExpandableSection from "@cloudscape-design/components/expandable-section";
 import Link from "@cloudscape-design/components/link";
 import Modal from "@cloudscape-design/components/modal";
 import SpaceBetween from "@cloudscape-design/components/space-between";
@@ -41,31 +39,6 @@ type Schema = z.infer<typeof Schema>;
 const serverTypeOptions = [
 	{ value: "deploy", label: "Deploy server" },
 	{ value: "build", label: "Build server" },
-];
-
-const PROVIDERS = [
-	{
-		name: "Hostinger",
-		note: "20% discount",
-		href: "https://www.hostinger.com/vps-hosting?REFERRALCODE=1SIUMAURICI97",
-	},
-	{
-		name: "American Cloud",
-		note: "$20 credits",
-		href: "https://app.americancloud.com/register?ref=dokploy",
-	},
-	{
-		name: "DigitalOcean",
-		note: "$200 credits",
-		href: "https://m.do.co/c/db24efd43f35",
-	},
-	{
-		name: "Hetzner",
-		note: "€20 credits",
-		href: "https://hetzner.cloud/?ref=vou4fhxJ1W2D",
-	},
-	{ name: "Vultr", href: "https://www.vultr.com/?ref=9679828" },
-	{ name: "Linode", href: "https://www.linode.com/pricing/#compute-shared" },
 ];
 
 interface Props {
@@ -187,7 +160,7 @@ export const HandleServers = ({
 					control={form.control}
 					name="name"
 					label="Name"
-					placeholder="Hostinger server"
+					placeholder="My server"
 				/>
 				<RhfTextarea
 					control={form.control}
@@ -282,30 +255,6 @@ export const HandleServers = ({
 				}
 			>
 				<SpaceBetween size="l">
-					{!serverId && (
-						<ExpandableSection headerText="Need a server?" variant="footer">
-							<SpaceBetween size="xs">
-								<Box>
-									Any VPS provider works. These are well tested with openhost:
-								</Box>
-								<ColumnLayout columns={2} variant="text-grid">
-									{PROVIDERS.map((p) => (
-										<Box key={p.name}>
-											<Link external href={p.href}>
-												{p.name}
-											</Link>
-											{p.note && (
-												<Box variant="small" display="inline">
-													{" "}
-													{p.note}
-												</Box>
-											)}
-										</Box>
-									))}
-								</ColumnLayout>
-							</SpaceBetween>
-						</ExpandableSection>
-					)}
 					{serverId ? (
 						manualForm
 					) : (

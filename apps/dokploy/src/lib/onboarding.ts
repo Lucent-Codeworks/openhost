@@ -86,33 +86,6 @@ export const SERVER_REQUIREMENTS = [
 	"Ubuntu or Debian",
 ];
 
-export const SERVER_PROVIDERS = [
-	{
-		id: "hostinger",
-		name: "Hostinger",
-		offer: "20% discount",
-		url: "https://www.hostinger.com/vps-hosting?REFERRALCODE=1SIUMAURICI97",
-	},
-	{
-		id: "hetzner",
-		name: "Hetzner",
-		offer: "€20 credits",
-		url: "https://hetzner.cloud/?ref=vou4fhxJ1W2D",
-	},
-	{
-		id: "contabo",
-		name: "Contabo",
-		offer: "",
-		url: "https://contabo.com/en/vps/",
-	},
-	{
-		id: "digitalocean",
-		name: "DigitalOcean",
-		offer: "$200 credits",
-		url: "https://m.do.co/c/db24efd43f35",
-	},
-] as const;
-
 export type OnboardingScreen =
 	| "path"
 	| "plan"

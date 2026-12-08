@@ -178,7 +178,7 @@ export const ServerStep = ({ onNext, plainTitle }: Props) => {
 		? `echo "${cloudSSHKey.publicKey}" >> ~/.ssh/authorized_keys`
 		: "";
 	const description =
-		"openhost deploys to servers you own. Get one from any VPS provider (Hetzner, DigitalOcean, Hostinger…) and paste its IP below.";
+		"openhost deploys to servers you own. Get one from any VPS provider and paste its IP below.";
 
 	return (
 		<SpaceBetween size="xl">
