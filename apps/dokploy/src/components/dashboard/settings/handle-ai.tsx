@@ -1,58 +1,19 @@
-"use client";
+import Autosuggest from "@cloudscape-design/components/autosuggest";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import {
-	Check,
-	ChevronDown,
-	Loader2,
-	PenBoxIcon,
-	Plug,
-	PlusIcon,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfCustom, RhfInput, RhfToggle } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Command,
-	CommandEmpty,
-	CommandInput,
-	CommandItem,
-	CommandList,
-} from "~/components/ui/command";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "~/components/ui/popover";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
-import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 
 const AI_PROVIDERS = [
@@ -84,20 +45,23 @@ type Schema = z.infer<typeof Schema>;
 
 interface Props {
 	aiId?: string;
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const HandleAi = ({ aiId }: Props) => {
+export const HandleAi = ({ aiId, children, open, onOpenChange }: Props) => {
 	const utils = api.useUtils();
-	const [open, setOpen] = useState(false);
-	const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
-	const [modelSearch, setModelSearch] = useState("");
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+
 	const { data, refetch } = api.ai.one.useQuery(
-		{
-			aiId: aiId || "",
-		},
-		{
-			enabled: !!aiId,
-		},
+		{ aiId: aiId || "" },
+		{ enabled: !!aiId },
 	);
 	const { data: customProviders } = api.ai.getCustomProviders.useQuery();
 	const hasCustomProviders = (customProviders?.length ?? 0) > 0;
@@ -122,19 +86,18 @@ export const HandleAi = ({ aiId }: Props) => {
 	useEffect(() => {
 		if (data) {
 			form.reset({
-				name: data?.name ?? "",
-				apiUrl: data?.apiUrl ?? "https://api.openai.com/v1",
-				apiKey: data?.apiKey ?? "",
-				model: data?.model ?? "",
-				isEnabled: data?.isEnabled ?? true,
+				name: data.name ?? "",
+				apiUrl: data.apiUrl ?? "https://api.openai.com/v1",
+				apiKey: data.apiKey ?? "",
+				model: data.model ?? "",
+				isEnabled: data.isEnabled ?? true,
 			});
 		}
-		setModelSearch("");
-		setModelPopoverOpen(false);
-	}, [aiId, form, data]);
+	}, [form, data]);
 
 	const apiUrl = form.watch("apiUrl");
 	const apiKey = form.watch("apiKey");
+	const model = form.watch("model");
 
 	// Any Ollama instance on the default port 11434 is treated as no-auth
 	// (covers localhost and self-hosted LAN deployments). Ollama Cloud
@@ -142,82 +105,113 @@ export const HandleAi = ({ aiId }: Props) => {
 	const isLocalOllama = apiUrl.includes(":11434");
 	const {
 		data: models,
-		isFetching: isLoadingServerModels,
+		isFetching: isLoadingModels,
 		error: modelsError,
 	} = api.ai.getModels.useQuery(
-		{
-			apiUrl: apiUrl ?? "",
-			apiKey: apiKey ?? "",
-			...(aiId ? { aiId } : {}),
-		},
-		{
-			enabled: !!apiUrl && (isLocalOllama || !!apiKey),
-		},
+		{ apiUrl: apiUrl ?? "", apiKey: apiKey ?? "", ...(aiId ? { aiId } : {}) },
+		{ enabled: isOpen && !!apiUrl && (isLocalOllama || !!apiKey) },
 	);
 
-	const onSubmit = async (data: Schema) => {
-		try {
-			await mutateAsync({
-				...data,
-				aiId: aiId || "",
-			});
+	const test = api.ai.testConnection.useMutation({
+		onSuccess: () => notify("success", { header: "Connection works" }),
+		onError: (error) =>
+			notify("error", { header: "Connection failed", content: error.message }),
+	});
 
+	const onSubmit = form.handleSubmit(async (values) => {
+		try {
+			await mutateAsync({ ...values, aiId: aiId || "" });
 			utils.ai.getAll.invalidate();
-			toast.success("AI settings saved successfully");
+			notify("success", { header: "AI settings saved" });
 			refetch();
 			setOpen(false);
 		} catch (error) {
-			toast.error("Failed to save AI settings", {
-				description: error instanceof Error ? error.message : "Unknown error",
+			notify("error", {
+				header: "Couldn't save AI settings",
+				content: error instanceof Error ? error.message : undefined,
 			});
 		}
+	});
+
+	const presetOptions = providerOptions.map((p) => ({
+		value: p.apiUrl,
+		label: p.name,
+		description: p.apiUrl,
+	}));
+	const clearModel = () => {
+		if (form.getValues("model")) form.setValue("model", "");
 	};
 
+	const c = form.control;
+
 	return (
-		<Dialog
-			open={open}
-			onOpenChange={(isOpen) => {
-				setOpen(isOpen);
-				if (!isOpen) {
-					setModelSearch("");
-					setModelPopoverOpen(false);
+		<>
+			{children ? (
+				<Trigger onOpen={() => setOpen(true)}>{children}</Trigger>
+			) : (
+				!aiId &&
+				open === undefined && (
+					<Button variant="primary" onClick={() => setOpen(true)}>
+						Add AI configuration
+					</Button>
+				)
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setOpen(false)}
+				header={aiId ? "Edit AI configuration" : "Add AI configuration"}
+				footer={
+					<ModalFooter
+						onCancel={() => setOpen(false)}
+						primaryLabel={aiId ? "Save" : "Add"}
+						onPrimary={onSubmit}
+						loading={isPending}
+						extra={
+							<Button
+								iconName="share"
+								disabled={!apiUrl || !model}
+								loading={test.isPending}
+								onClick={() =>
+									test.mutate({
+										apiUrl,
+										apiKey,
+										model,
+										...(aiId ? { aiId } : {}),
+									})
+								}
+							>
+								Test connection
+							</Button>
+						}
+					/>
 				}
-			}}
-		>
-			<DialogTrigger className="" asChild>
-				{aiId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 "
-					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<Button className="cursor-pointer space-x-3">
-						<PlusIcon className="h-4 w-4" />
-						Add AI
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>{aiId ? "Edit AI" : "Add AI"}</DialogTitle>
-					<DialogDescription>
-						Configure your AI provider settings
-					</DialogDescription>
-				</DialogHeader>
-				<Form {...form}>
-					{modelsError && (
-						<AlertBlock type="error">{modelsError.message}</AlertBlock>
-					)}
-					<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-2">
-						<div className="space-y-1">
-							<FormLabel>Provider</FormLabel>
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						onSubmit();
+					}}
+				>
+					<SpaceBetween size="l">
+						{modelsError && (
+							<AlertBlock type="error">{modelsError.message}</AlertBlock>
+						)}
+						<FormField
+							label="Provider"
+							description={
+								hasCustomProviders
+									? "Choose one of your organization's providers."
+									: "Fills in the name and URL, or configure them yourself below."
+							}
+						>
 							<Select
-								onValueChange={(value) => {
+								placeholder="Choose a provider"
+								selectedOption={
+									presetOptions.find((o) => o.value === apiUrl) ?? null
+								}
+								onChange={({ detail }) => {
 									const provider = providerOptions.find(
-										(p) => p.apiUrl === value,
+										(p) => p.apiUrl === detail.selectedOption.value,
 									);
 									if (provider) {
 										form.setValue("name", provider.name);
@@ -225,316 +219,82 @@ export const HandleAi = ({ aiId }: Props) => {
 										form.setValue("model", "");
 									}
 								}}
-							>
-								<SelectTrigger>
-									<SelectValue placeholder="Select a provider preset..." />
-								</SelectTrigger>
-								<SelectContent>
-									{providerOptions.map((provider) => (
-										<SelectItem
-											key={`${provider.name}-${provider.apiUrl}`}
-											value={provider.apiUrl}
-										>
-											{provider.name}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<p className="text-[0.8rem] text-muted-foreground">
-								{hasCustomProviders
-									? "Select one of the providers defined by your organization"
-									: "Quick-fill provider name and URL, or configure manually below"}
-							</p>
-						</div>
-
-						<FormField
-							control={form.control}
+								options={presetOptions}
+							/>
+						</FormField>
+						<RhfInput
+							control={c}
 							name="name"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Name</FormLabel>
-									<FormControl>
-										<Input placeholder="My OpenAI Config" {...field} />
-									</FormControl>
-									<FormDescription>
-										A name to identify this configuration
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Name"
+							description="Identifies this configuration."
+							placeholder="My OpenAI config"
 						/>
-
-						<FormField
-							control={form.control}
+						<RhfCustom
+							control={c}
 							name="apiUrl"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>API URL</FormLabel>
-									<FormControl>
-										<Input
-											placeholder="https://api.openai.com/v1"
-											disabled={hasCustomProviders}
-											{...field}
-											onChange={(e) => {
-												field.onChange(e);
-												// Reset model when user changes API URL
-												if (form.getValues("model")) {
-													form.setValue("model", "");
-												}
-											}}
-										/>
-									</FormControl>
-									<FormDescription>
-										{hasCustomProviders
-											? "The API URL is defined by your organization's providers"
-											: "The base URL for your AI provider's API"}
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
+							label="API URL"
+							description={
+								hasCustomProviders
+									? "Set by your organization's providers."
+									: "The base URL of the provider's API."
+							}
+							render={({ value, onChange, invalid }) => (
+								<Input
+									value={String(value ?? "")}
+									invalid={invalid}
+									disabled={hasCustomProviders}
+									placeholder="https://api.openai.com/v1"
+									onChange={({ detail }) => {
+										onChange(detail.value);
+										clearModel();
+									}}
+								/>
 							)}
 						/>
-
 						{!isLocalOllama && (
-							<FormField
-								control={form.control}
+							<RhfCustom
+								control={c}
 								name="apiKey"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>API Key</FormLabel>
-										<FormControl>
-											<Input
-												type="password"
-												placeholder="sk-..."
-												autoComplete="one-time-code"
-												{...field}
-												onChange={(e) => {
-													field.onChange(e);
-													// Reset model when user changes API Key
-													if (form.getValues("model")) {
-														form.setValue("model", "");
-													}
-												}}
-											/>
-										</FormControl>
-										<FormDescription>
-											Your API key for authentication
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
+								label="API key"
+								render={({ value, onChange }) => (
+									<Input
+										type="password"
+										value={String(value ?? "")}
+										placeholder="sk-..."
+										onChange={({ detail }) => {
+											onChange(detail.value);
+											clearModel();
+										}}
+									/>
 								)}
 							/>
 						)}
-
-						{isLoadingServerModels && (
-							<span className="text-sm text-muted-foreground">
-								Loading models...
-							</span>
-						)}
-
-						<FormField
-							control={form.control}
+						<RhfCustom
+							control={c}
 							name="model"
-							render={({ field }) => {
-								const hasModels =
-									!isLoadingServerModels && models && models.length > 0;
-								const selectedModel = models?.find((m) => m.id === field.value);
-								const filteredModels = (models ?? []).filter((model) =>
-									model.id.toLowerCase().includes(modelSearch.toLowerCase()),
-								);
-
-								const displayModels =
-									field.value &&
-									!filteredModels.find((m) => m.id === field.value) &&
-									selectedModel
-										? [selectedModel, ...filteredModels]
-										: filteredModels;
-
-								return (
-									<FormItem>
-										<FormLabel>Model</FormLabel>
-										<div className="flex gap-2">
-											<div className="flex-1">
-												{hasModels ? (
-													<Popover
-														open={modelPopoverOpen}
-														onOpenChange={setModelPopoverOpen}
-													>
-														<PopoverTrigger asChild>
-															<FormControl>
-																<Button
-																	variant="outline"
-																	className={cn(
-																		"w-full justify-between",
-																		!field.value && "text-muted-foreground",
-																	)}
-																>
-																	{field.value
-																		? (selectedModel?.id ?? field.value)
-																		: "Select a model"}
-																	<ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-																</Button>
-															</FormControl>
-														</PopoverTrigger>
-														<PopoverContent
-															className="w-[calc(100vw-4rem)] sm:w-[400px] p-0"
-															align="start"
-														>
-															<Command>
-																<CommandInput
-																	placeholder="Search or type a custom model..."
-																	value={modelSearch}
-																	onValueChange={setModelSearch}
-																/>
-																<CommandList>
-																	<CommandEmpty>
-																		{modelSearch ? (
-																			<button
-																				type="button"
-																				className="w-full cursor-pointer px-2 py-1.5 text-left text-sm hover:bg-accent"
-																				onClick={() => {
-																					field.onChange(modelSearch);
-																					setModelPopoverOpen(false);
-																					setModelSearch("");
-																				}}
-																			>
-																				Use custom model: "{modelSearch}"
-																			</button>
-																		) : (
-																			"No models found."
-																		)}
-																	</CommandEmpty>
-																	{displayModels.map((model) => {
-																		const isSelected = field.value === model.id;
-																		return (
-																			<CommandItem
-																				key={model.id}
-																				value={model.id}
-																				onSelect={() => {
-																					field.onChange(model.id);
-																					setModelPopoverOpen(false);
-																					setModelSearch("");
-																				}}
-																			>
-																				<Check
-																					className={cn(
-																						"mr-2 h-4 w-4",
-																						isSelected
-																							? "opacity-100"
-																							: "opacity-0",
-																					)}
-																				/>
-																				{model.id}
-																			</CommandItem>
-																		);
-																	})}
-																</CommandList>
-															</Command>
-														</PopoverContent>
-													</Popover>
-												) : (
-													<FormControl>
-														<Input
-															placeholder={
-																isLoadingServerModels
-																	? "Loading models..."
-																	: "Enter model name (e.g. gpt-4o)"
-															}
-															disabled={isLoadingServerModels}
-															{...field}
-														/>
-													</FormControl>
-												)}
-											</div>
-										</div>
-										<FormDescription>
-											Select a model from the list or type a custom model name
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								);
-							}}
-						/>
-
-						<FormField
-							control={form.control}
-							name="isEnabled"
-							render={({ field }) => (
-								<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-									<div className="space-y-0.5">
-										<FormLabel className="text-base">
-											Enable AI Features
-										</FormLabel>
-										<FormDescription>
-											Turn on/off AI functionality
-										</FormDescription>
-									</div>
-									<FormControl>
-										<Switch
-											checked={field.value}
-											onCheckedChange={field.onChange}
-										/>
-									</FormControl>
-								</FormItem>
+							label="Model"
+							description="Pick a model from the provider or type a custom name."
+							render={({ value, onChange }) => (
+								<Autosuggest
+									value={String(value ?? "")}
+									onChange={({ detail }) => onChange(detail.value)}
+									options={(models ?? []).map((m) => ({ value: m.id }))}
+									placeholder="gpt-4o"
+									statusType={isLoadingModels ? "loading" : "finished"}
+									loadingText="Loading models"
+									enteredTextLabel={(v) => `Use "${v}"`}
+									empty="No models found"
+								/>
 							)}
 						/>
-
-						<div className="flex justify-end gap-2 pt-4">
-							<TestConnectionButton
-								apiUrl={apiUrl}
-								apiKey={apiKey}
-								model={form.watch("model")}
-								aiId={aiId}
-							/>
-							<Button type="submit" isLoading={isPending}>
-								{aiId ? "Update" : "Create"}
-							</Button>
-						</div>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+						<RhfToggle
+							control={c}
+							name="isEnabled"
+							label="Enable AI features"
+						/>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };
-
-function TestConnectionButton({
-	apiUrl,
-	apiKey,
-	model,
-	aiId,
-}: {
-	apiUrl: string;
-	apiKey: string;
-	model: string;
-	aiId?: string;
-}) {
-	const { mutate, isPending } = api.ai.testConnection.useMutation({
-		onSuccess: () => {
-			toast.success("Connection successful");
-		},
-		onError: (error) => {
-			toast.error("Connection failed", {
-				description: error.message,
-			});
-		},
-	});
-
-	const isDisabled = !apiUrl || !model;
-
-	return (
-		<Button
-			type="button"
-			variant="outline"
-			disabled={isDisabled || isPending}
-			onClick={() =>
-				mutate({ apiUrl, apiKey, model, ...(aiId ? { aiId } : {}) })
-			}
-		>
-			{isPending ? (
-				<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-			) : (
-				<Plug className="mr-2 h-4 w-4" />
-			)}
-			Test Connection
-		</Button>
-	);
-}
