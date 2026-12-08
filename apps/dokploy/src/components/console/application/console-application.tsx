@@ -14,7 +14,6 @@ import { ShowBuildServer } from "~/components/dashboard/application/advanced/sho
 import { ShowResources } from "~/components/dashboard/application/advanced/show-resources";
 import { ShowTraefikConfig } from "~/components/dashboard/application/advanced/traefik/show-traefik-config";
 import { ShowVolumes } from "~/components/dashboard/application/advanced/volumes/show-volumes";
-import { ShowDeployments } from "~/components/dashboard/application/deployments/show-deployments";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { ShowDockerLogs } from "~/components/dashboard/application/logs/show";
 import { ShowPatches } from "~/components/dashboard/application/patches/show-patches";
@@ -35,6 +34,7 @@ import { StatusIndicator } from "../status-indicator";
 import { ApplicationActions } from "./application-actions";
 import { ApplicationDetails } from "./application-details";
 import { ApplicationConfiguration } from "./configuration";
+import { DeploymentsPanel } from "./deployments-panel";
 import { DomainsPanel } from "./domains-panel";
 import { EnvironmentPanel } from "./environment-panel";
 
@@ -204,12 +204,7 @@ export const ConsoleApplication = () => {
 						{permissions?.deployment.read && (
 							<>
 								<TabsContent value="deployments" className="pt-4">
-									<ShowDeployments
-										id={applicationId}
-										type="application"
-										serverId={application.serverId || ""}
-										refreshToken={application.refreshToken || ""}
-									/>
+									<DeploymentsPanel application={application} />
 								</TabsContent>
 								<TabsContent value="preview-deployments" className="pt-4">
 									<ShowPreviewDeployments applicationId={applicationId} />
