@@ -1,5 +1,11 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -20,6 +26,7 @@ import { TrialBanner } from "../dashboard/billing/trial-banner";
 import { findActiveNavItem } from "../layouts/side";
 import { useConsoleMenu } from "./console-menu";
 import { ConsoleNav } from "./console-nav";
+import { clearFlashesOnNavigate, Flashbar } from "./flashbar";
 import { TopBar } from "./top-bar";
 
 const readSidebarCookie = () => {
@@ -43,6 +50,13 @@ export const ConsoleShell = ({ children }: { children: ReactNode }) => {
 	const activeItem = findActiveNavItem([...home, ...settings], pathname);
 	// Project pages render their own breadcrumb header, as in the classic shell.
 	const showHeader = !pathname.includes("/dashboard/project");
+
+	const previousPathname = useRef(pathname);
+	useEffect(() => {
+		if (previousPathname.current === pathname) return;
+		previousPathname.current = pathname;
+		clearFlashesOnNavigate();
+	}, [pathname]);
 
 	return (
 		<SidebarProvider
@@ -90,6 +104,7 @@ export const ConsoleShell = ({ children }: { children: ReactNode }) => {
 					tabIndex={-1}
 					className="flex w-full flex-col p-2 pt-0 outline-none sm:p-4 sm:pt-0"
 				>
+					<Flashbar />
 					{children}
 				</div>
 			</SidebarInset>
