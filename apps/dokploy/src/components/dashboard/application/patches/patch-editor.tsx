@@ -1,24 +1,15 @@
-import {
-	ArrowLeft,
-	ChevronRight,
-	File,
-	Folder,
-	Loader2,
-	Save,
-	Trash2,
-} from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Icon from "@cloudscape-design/components/icon";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import TreeView from "@cloudscape-design/components/tree-view";
+import { colorBorderDividerDefault } from "@cloudscape-design/design-tokens";
+import { useEffect, useMemo, useState } from "react";
+import { notify } from "~/components/console/notify";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { ScrollArea } from "~/components/ui/scroll-area";
 import { api } from "~/utils/api";
 import { CreateFileDialog } from "./create-file-dialog";
 
@@ -36,333 +27,262 @@ type DirectoryEntry = {
 	children?: DirectoryEntry[];
 };
 
+const sortEntries = (entries: DirectoryEntry[]): DirectoryEntry[] =>
+	[...entries]
+		.sort((a, b) =>
+			a.type !== b.type
+				? a.type === "directory"
+					? -1
+					: 1
+				: a.name.localeCompare(b.name),
+		)
+		.map((e) => (e.children ? { ...e, children: sortEntries(e.children) } : e));
+
 export const PatchEditor = ({ id, type, repoPath, onClose }: Props) => {
 	const [selectedFile, setSelectedFile] = useState<string | null>(null);
-	const [fileContent, setFileContent] = useState<string>("");
-	const [createFolderPath, setCreateFolderPath] = useState<string | null>(null);
-	const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
-		new Set(),
-	);
+	const [fileContent, setFileContent] = useState("");
+	const [expanded, setExpanded] = useState<string[]>([]);
 
 	const utils = api.useUtils();
+	const refresh = () => utils.patch.byEntityId.invalidate({ id, type });
+
 	const { data: directories, isPending: isDirLoading } =
 		api.patch.readRepoDirectories.useQuery(
-			{ id: id, type, repoPath },
+			{ id, type, repoPath },
 			{ enabled: !!repoPath },
 		);
-
 	const { data: patches } = api.patch.byEntityId.useQuery(
 		{ id, type },
 		{ enabled: !!id },
 	);
-
-	const { mutateAsync: saveAsPatch, isPending: isSavingPatch } =
-		api.patch.saveFileAsPatch.useMutation();
-
-	const { mutateAsync: markForDeletion, isPending: isMarkingDeletion } =
-		api.patch.markFileForDeletion.useMutation();
-
+	const saveAsPatch = api.patch.saveFileAsPatch.useMutation();
+	const markForDeletion = api.patch.markFileForDeletion.useMutation();
 	const updatePatch = api.patch.update.useMutation();
 
 	const { data: fileData, isFetching: isFileLoading } =
 		api.patch.readRepoFile.useQuery(
-			{
-				id,
-				type,
-				filePath: selectedFile || "",
-			},
-			{
-				enabled: !!selectedFile,
-			},
+			{ id, type, filePath: selectedFile || "" },
+			{ enabled: !!selectedFile },
 		);
 
 	useEffect(() => {
-		if (fileData !== undefined) {
-			setFileContent(fileData);
-		}
+		if (fileData !== undefined) setFileContent(fileData);
 	}, [fileData]);
 
-	const handleFileSelect = (filePath: string) => {
-		setSelectedFile(filePath);
-	};
+	const tree = useMemo(() => sortEntries(directories ?? []), [directories]);
+	const deleted = new Set(
+		patches?.filter((p) => p.type === "delete").map((p) => p.filePath),
+	);
+	const deletionPatch = patches?.find(
+		(p) => p.filePath === selectedFile && p.type === "delete",
+	);
+	const hasChanges = fileData !== undefined && fileContent !== fileData;
 
-	const toggleFolder = (path: string) => {
-		setExpandedFolders((prev) => {
-			const next = new Set(prev);
-			if (next.has(path)) {
-				next.delete(path);
-			} else {
-				next.add(path);
-			}
-			return next;
-		});
-	};
+	const fail = (header: string) => (err: { message: string }) =>
+		notify("error", { header, content: err.message });
 
 	const handleSave = () => {
 		if (!selectedFile) return;
-		saveAsPatch({
-			id,
-			type,
-			filePath: selectedFile,
-			content: fileContent,
-			patchType: "update",
-		})
-			.then(() => {
-				toast.success("Patch saved");
-				utils.patch.byEntityId.invalidate({ id, type });
+		saveAsPatch
+			.mutateAsync({
+				id,
+				type,
+				filePath: selectedFile,
+				content: fileContent,
+				patchType: "update",
 			})
-			.catch(() => {
-				toast.error("Failed to save patch");
-			});
+			.then(() => {
+				notify("success", { header: "Patch saved" });
+				refresh();
+			})
+			.catch(fail("Failed to save patch"));
 	};
 
 	const handleMarkForDeletion = () => {
 		if (!selectedFile) return;
-		markForDeletion({ id, type, filePath: selectedFile })
+		markForDeletion
+			.mutateAsync({ id, type, filePath: selectedFile })
 			.then(() => {
-				toast.success("File marked for deletion");
-				utils.patch.byEntityId.invalidate({ id, type });
+				notify("success", { header: "File marked for deletion" });
+				refresh();
 			})
-			.catch(() => {
-				toast.error("Failed to mark file for deletion");
-			});
+			.catch(fail("Failed to mark file for deletion"));
 	};
 
-	const handleCreateFile = useCallback(
-		(folderPath: string, filename: string, content: string) => {
-			const filePath = folderPath ? `${folderPath}/${filename}` : filename;
-			saveAsPatch({
-				id,
-				type,
-				filePath,
-				content,
-				patchType: "create",
-			})
-				.then(() => {
-					toast.success("File created");
-					utils.patch.byEntityId.invalidate({ id, type });
-				})
-				.catch(() => {
-					toast.error("Failed to create file");
-				});
-		},
-		[id, type, saveAsPatch, utils],
-	);
-
-	const selectedFilePatch = patches?.find(
-		(p) => p.filePath === selectedFile && p.type === "delete",
-	);
-
 	const handleUnmarkDeletion = () => {
-		if (!selectedFilePatch) return;
+		if (!deletionPatch) return;
 		updatePatch
 			.mutateAsync({
-				patchId: selectedFilePatch.patchId,
+				patchId: deletionPatch.patchId,
 				type: "update",
 				content: fileData || "",
 			})
 			.then(() => {
-				toast.success("Deletion unmarked");
-				utils.patch.byEntityId.invalidate({ id, type });
+				notify("success", { header: "Deletion unmarked" });
+				refresh();
 			})
-			.catch(() => {
-				toast.error("Failed to unmark deletion");
-			});
+			.catch(fail("Failed to unmark deletion"));
 	};
 
-	const hasChanges = fileData !== undefined && fileContent !== fileData;
-
-	const renderTree = useCallback(
-		(entries: DirectoryEntry[], depth = 0) => {
-			return entries
-				.sort((a, b) => {
-					// Directories first, then alphabetically
-					if (a.type !== b.type) {
-						return a.type === "directory" ? -1 : 1;
-					}
-					return a.name.localeCompare(b.name);
-				})
-				.map((entry) => {
-					const isExpanded = expandedFolders.has(entry.path);
-					const isSelected = selectedFile === entry.path;
-
-					if (entry.type === "directory") {
-						return (
-							<div key={entry.path}>
-								<div className="group flex items-center">
-									<button
-										type="button"
-										onClick={() => toggleFolder(entry.path)}
-										className={
-											"flex-1 flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-muted/50 rounded-md transition-colors text-left min-w-0"
-										}
-										style={{ paddingLeft: `${depth * 12 + 8}px` }}
-									>
-										<ChevronRight
-											className={`h-4 w-4 shrink-0 transition-transform ${
-												isExpanded ? "rotate-90" : ""
-											}`}
-										/>
-										<Folder className="h-4 w-4 shrink-0 text-blue-500" />
-										<span className="truncate">{entry.name}</span>
-									</button>
-									<CreateFileDialog
-										folderPath={entry.path}
-										onCreate={(filename, content) =>
-											handleCreateFile(entry.path, filename, content)
-										}
-										onOpenChange={(open) =>
-											setCreateFolderPath(open ? entry.path : null)
-										}
-									/>
-								</div>
-								{isExpanded && entry.children && (
-									<div>{renderTree(entry.children, depth + 1)}</div>
-								)}
-							</div>
-						);
-					}
-
-					const isMarkedForDeletion = patches?.some(
-						(p) => p.filePath === entry.path && p.type === "delete",
-					);
-
-					return (
-						<button
-							type="button"
-							key={entry.path}
-							onClick={() => handleFileSelect(entry.path)}
-							className={`w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-muted/50 rounded-md transition-colors ${
-								isSelected ? "bg-muted" : ""
-							} ${isMarkedForDeletion ? "text-destructive" : ""}`}
-							style={{ paddingLeft: `${depth * 12 + 28}px` }}
-						>
-							<File className="h-4 w-4 shrink-0 text-muted-foreground" />
-							<span className="truncate">{entry.name}</span>
-							{isMarkedForDeletion && (
-								<Trash2 className="h-3 w-3 shrink-0 text-destructive ml-auto" />
-							)}
-						</button>
-					);
-				});
-		},
-		[expandedFolders, selectedFile, patches, handleCreateFile],
-	);
+	const handleCreateFile = (
+		folderPath: string,
+		filename: string,
+		content: string,
+	) => {
+		const filePath = folderPath ? `${folderPath}/${filename}` : filename;
+		saveAsPatch
+			.mutateAsync({ id, type, filePath, content, patchType: "create" })
+			.then(() => {
+				notify("success", { header: "File created" });
+				refresh();
+			})
+			.catch(fail("Failed to create file"));
+	};
 
 	return (
-		<Card className="bg-background overflow-hidden">
-			<CardHeader className="flex flex-row items-center justify-between pb-4">
-				<div className="flex items-center gap-4">
-					<Button variant="ghost" size="icon" onClick={onClose}>
-						<ArrowLeft className="h-4 w-4" />
-					</Button>
-					<div>
-						<CardTitle>Edit File</CardTitle>
-						<CardDescription>
-							{selectedFile
-								? `Editing: ${selectedFile}`
-								: "Select a file from the tree to edit"}
-						</CardDescription>
-					</div>
-				</div>
-				{selectedFile && (
-					<div className="flex items-center gap-2">
-						{selectedFilePatch ? (
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={handleUnmarkDeletion}
-								disabled={updatePatch.isPending}
-							>
-								{updatePatch.isPending && (
-									<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-								)}
-								Unmark deletion
-							</Button>
-						) : (
-							<>
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={handleMarkForDeletion}
-									disabled={isMarkingDeletion}
-								>
-									{isMarkingDeletion && (
-										<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-									)}
-									<Trash2 className="mr-2 h-4 w-4" />
-									Mark for deletion
-								</Button>
-								<Button
-									onClick={handleSave}
-									disabled={isSavingPatch || !hasChanges}
-								>
-									{isSavingPatch && (
-										<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-									)}
-									<Save className="mr-2 h-4 w-4" />
-									Save Patch
-								</Button>
-							</>
-						)}
-					</div>
-				)}
-			</CardHeader>
-			<CardContent className="p-0">
-				<div className="grid grid-cols-[250px_1fr] border-t h-[600px]">
-					<div className="border-r h-full overflow-hidden">
-						<ScrollArea className="h-full">
-							<div className="p-2 space-y-1">
-								<div className="group flex items-center gap-2 px-2 py-1.5 mb-1">
-									<CreateFileDialog
-										folderPath=""
-										alwaysVisible
-										onCreate={(filename, content) =>
-											handleCreateFile("", filename, content)
-										}
-										onOpenChange={(open) =>
-											setCreateFolderPath(open ? "" : null)
-										}
-									/>
-									<span className="text-xs text-muted-foreground">
-										New file in root
-									</span>
-								</div>
-								{isDirLoading ? (
-									<div className="flex items-center justify-center py-8">
-										<Loader2 className="h-6 w-6 animate-spin" />
-									</div>
-								) : directories ? (
-									renderTree(directories)
+		<Container
+			disableContentPaddings
+			header={
+				<Header
+					description={
+						selectedFile
+							? `Editing ${selectedFile}`
+							: "Select a file from the tree to edit"
+					}
+					actions={
+						<SpaceBetween direction="horizontal" size="xs">
+							<Button onClick={onClose}>Back to patches</Button>
+							{selectedFile &&
+								(deletionPatch ? (
+									<Button
+										loading={updatePatch.isPending}
+										onClick={handleUnmarkDeletion}
+									>
+										Unmark deletion
+									</Button>
 								) : (
-									<div className="text-sm text-muted-foreground p-4">
-										No files found
-									</div>
-								)}
-							</div>
-						</ScrollArea>
-					</div>
-					<div className="h-full overflow-hidden relative">
-						{isFileLoading ? (
-							<div className="flex items-center justify-center h-full">
-								<Loader2 className="h-6 w-6 animate-spin" />
-							</div>
-						) : selectedFile ? (
-							<CodeEditor
-								value={fileData || ""}
-								onChange={(value) => setFileContent(value || "")}
-								className="h-full w-full"
-								wrapperClassName="h-full"
-								lineWrapping
+									<>
+										<Button
+											loading={markForDeletion.isPending}
+											onClick={handleMarkForDeletion}
+										>
+											Mark for deletion
+										</Button>
+										<Button
+											variant="primary"
+											loading={saveAsPatch.isPending}
+											disabled={!hasChanges}
+											onClick={handleSave}
+										>
+											Save patch
+										</Button>
+									</>
+								))}
+						</SpaceBetween>
+					}
+				>
+					Edit file
+				</Header>
+			}
+		>
+			<div
+				className="grid h-[600px] grid-cols-[260px_1fr]"
+				style={{ borderTop: `1px solid ${colorBorderDividerDefault}` }}
+			>
+				<div
+					className="h-full overflow-auto p-2"
+					style={{ borderRight: `1px solid ${colorBorderDividerDefault}` }}
+				>
+					<SpaceBetween size="xs">
+						<SpaceBetween direction="horizontal" size="xxs" alignItems="center">
+							<CreateFileDialog
+								folderPath=""
+								alwaysVisible
+								onCreate={(filename, content) =>
+									handleCreateFile("", filename, content)
+								}
 							/>
+							<Box variant="small">New file in root</Box>
+						</SpaceBetween>
+						{isDirLoading ? (
+							<StatusIndicator type="loading">Loading files</StatusIndicator>
+						) : tree.length === 0 ? (
+							<Box color="text-body-secondary">No files found</Box>
 						) : (
-							<div className="flex items-center justify-center h-full text-muted-foreground">
-								Select a file to edit
-							</div>
+							<TreeView
+								ariaLabel="Repository files"
+								ariaRole="list"
+								items={tree}
+								getItemId={(e) => e.path}
+								getItemChildren={(e) =>
+									e.type === "directory" ? (e.children ?? []) : undefined
+								}
+								expandedItems={expanded}
+								onItemToggle={({ detail }) =>
+									setExpanded((prev) =>
+										detail.expanded
+											? [...prev, detail.id]
+											: prev.filter((p) => p !== detail.id),
+									)
+								}
+								renderItem={(e) =>
+									e.type === "directory"
+										? {
+												icon: <Icon name="folder" />,
+												content: e.name,
+												actions: (
+													<span className="group">
+														<CreateFileDialog
+															folderPath={e.path}
+															alwaysVisible
+															onCreate={(filename, content) =>
+																handleCreateFile(e.path, filename, content)
+															}
+														/>
+													</span>
+												),
+											}
+										: {
+												icon: (
+													<Icon
+														name={deleted.has(e.path) ? "remove" : "file"}
+														variant={deleted.has(e.path) ? "error" : "normal"}
+													/>
+												),
+												content: (
+													<Button
+														variant="inline-link"
+														onClick={() => setSelectedFile(e.path)}
+													>
+														{selectedFile === e.path ? <b>{e.name}</b> : e.name}
+													</Button>
+												),
+											}
+								}
+							/>
 						)}
-					</div>
+					</SpaceBetween>
 				</div>
-			</CardContent>
-		</Card>
+				<div className="relative h-full overflow-hidden">
+					{isFileLoading ? (
+						<Box padding="l">
+							<StatusIndicator type="loading">Loading file</StatusIndicator>
+						</Box>
+					) : selectedFile ? (
+						<CodeEditor
+							value={fileContent}
+							onChange={(value) => setFileContent(value || "")}
+							className="h-full w-full"
+							wrapperClassName="h-full"
+							lineWrapping
+						/>
+					) : (
+						<Box textAlign="center" color="text-body-secondary" padding="xxl">
+							Select a file to edit
+						</Box>
+					)}
+				</div>
+			</div>
+		</Container>
 	);
 };

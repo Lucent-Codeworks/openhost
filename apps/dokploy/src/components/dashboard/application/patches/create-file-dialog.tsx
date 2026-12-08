@@ -1,24 +1,16 @@
-import { FilePlus } from "lucide-react";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useState } from "react";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogClose,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
 
 interface Props {
 	folderPath: string;
 	onCreate: (filename: string, content: string) => void;
-	onOpenChange: (open: boolean) => void;
+	onOpenChange?: (open: boolean) => void;
 	alwaysVisible?: boolean;
 }
 
@@ -28,80 +20,82 @@ export const CreateFileDialog = ({
 	onOpenChange,
 	alwaysVisible = false,
 }: Props) => {
+	const [visible, setVisible] = useState(false);
 	const [filename, setFilename] = useState("");
 	const [content, setContent] = useState("");
+
+	const setOpen = (next: boolean) => {
+		setVisible(next);
+		onOpenChange?.(next);
+		if (!next) {
+			setFilename("");
+			setContent("");
+		}
+	};
 
 	const handleCreate = () => {
 		if (!filename.trim()) return;
 		onCreate(filename.trim(), content);
-		setFilename("");
-		setContent("");
-		onOpenChange(false);
+		setOpen(false);
 	};
 
 	return (
-		<Dialog>
-			<DialogTrigger asChild>
+		<>
+			<span
+				className={alwaysVisible ? "" : "opacity-0 group-hover:opacity-100"}
+			>
 				<Button
-					variant="ghost"
-					size="icon"
-					type="button"
-					className={`h-6 w-6 ${alwaysVisible ? "" : "opacity-0 group-hover:opacity-100"}`}
-					title="Create file"
-				>
-					<FilePlus className="h-3 w-3" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
+					variant="inline-icon"
+					iconName="add-plus"
+					ariaLabel="Create file"
+					onClick={() => setOpen(true)}
+				/>
+			</span>
+			<Modal
+				visible={visible}
+				onDismiss={() => setOpen(false)}
+				size="large"
+				header="Create file"
+				footer={
+					<ModalFooter
+						onCancel={() => setOpen(false)}
+						primaryLabel="Create"
+						onPrimary={handleCreate}
+						disabled={!filename.trim()}
+					/>
+				}
+			>
 				<form
 					onSubmit={(e) => {
 						e.preventDefault();
 						handleCreate();
 					}}
 				>
-					<DialogHeader>
-						<DialogTitle>Create file</DialogTitle>
-						<DialogDescription>
-							{folderPath ? `New file in ${folderPath}/` : "New file in root"}
-						</DialogDescription>
-					</DialogHeader>
-					<div className="space-y-4 py-4">
-						<div className="space-y-2">
-							<Label htmlFor="filename">Filename</Label>
+					<SpaceBetween size="m">
+						<FormField
+							label="Filename"
+							description={
+								folderPath ? `New file in ${folderPath}/` : "New file in root"
+							}
+						>
 							<Input
-								id="filename"
-								placeholder="e.g. .env.example"
 								value={filename}
-								onChange={(e) => setFilename(e.target.value)}
+								placeholder="e.g. .env.example"
+								onChange={({ detail }) => setFilename(detail.value)}
 							/>
-						</div>
-						<div className="space-y-2">
-							<Label>Content</Label>
-							<div className="h-[200px] rounded-md border">
-								<CodeEditor
-									value={content}
-									onChange={(v) => setContent(v ?? "")}
-									className="h-full"
-									wrapperClassName="h-[200px]"
-									lineWrapping
-								/>
-							</div>
-						</div>
-					</div>
-					<DialogFooter>
-						<DialogClose asChild>
-							<Button variant="outline" type="button">
-								Cancel
-							</Button>
-						</DialogClose>
-						<DialogClose asChild>
-							<Button type="submit" disabled={!filename.trim()}>
-								Create
-							</Button>
-						</DialogClose>
-					</DialogFooter>
+						</FormField>
+						<FormField label="Content" stretch>
+							<CodeEditor
+								value={content}
+								onChange={(v) => setContent(v ?? "")}
+								className="h-full"
+								wrapperClassName="h-[200px]"
+								lineWrapping
+							/>
+						</FormField>
+					</SpaceBetween>
 				</form>
-			</DialogContent>
-		</Dialog>
+			</Modal>
+		</>
 	);
 };

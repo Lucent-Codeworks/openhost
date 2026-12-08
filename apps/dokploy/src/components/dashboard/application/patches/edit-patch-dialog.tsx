@@ -1,18 +1,11 @@
-import { Loader2, Pencil } from "lucide-react";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import { type ReactNode, useEffect, useState } from "react";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogClose,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -20,8 +13,9 @@ interface Props {
 	entityId: string;
 	type: "application" | "compose";
 	onSuccess?: () => void;
-	/** Replaces the default icon button, e.g. with a menu item. */
-	children?: React.ReactNode;
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 export const EditPatchDialog = ({
@@ -30,17 +24,24 @@ export const EditPatchDialog = ({
 	type,
 	onSuccess,
 	children,
+	open,
+	onOpenChange,
 }: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+
 	const { data: patch, isPending: isPatchLoading } = api.patch.one.useQuery(
 		{ patchId },
-		{ enabled: !!patchId },
+		{ enabled: !!patchId && visible },
 	);
 	const [content, setContent] = useState("");
 
 	useEffect(() => {
-		if (patch) {
-			setContent(patch.content);
-		}
+		if (patch) setContent(patch.content);
 	}, [patch]);
 
 	const utils = api.useUtils();
@@ -50,58 +51,60 @@ export const EditPatchDialog = ({
 		updatePatch
 			.mutateAsync({ patchId, content })
 			.then(() => {
-				toast.success("Patch saved");
+				notify("success", { header: "Patch saved" });
 				utils.patch.byEntityId.invalidate({ id: entityId, type });
 				onSuccess?.();
+				setVisible(false);
 			})
 			.catch((err) => {
-				toast.error(err.message);
+				notify("error", {
+					header: "Error saving the patch",
+					content: err.message,
+				});
 			});
 	};
 
 	return (
-		<Dialog>
-			<DialogTrigger asChild>
-				{children ?? (
-					<Button variant="ghost" size="icon" title="Edit patch">
-						<Pencil className="h-4 w-4" />
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-4xl max-h-[85vh] flex flex-col p-0">
-				<DialogHeader className="px-6 pt-6 pb-4">
-					<DialogTitle>Edit Patch</DialogTitle>
-					<DialogDescription>
-						{patch ? `Editing: ${patch.filePath}` : "Loading patch..."}
-					</DialogDescription>
-				</DialogHeader>
+		<>
+			{children ? (
+				<Trigger onOpen={() => setVisible(true)}>{children}</Trigger>
+			) : (
+				open === undefined && (
+					<Button
+						variant="inline-icon"
+						iconName="edit"
+						ariaLabel="Edit patch"
+						onClick={() => setVisible(true)}
+					/>
+				)
+			)}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="large"
+				header={patch ? `Edit patch: ${patch.filePath}` : "Edit patch"}
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						primaryLabel="Save"
+						onPrimary={handleSave}
+						loading={updatePatch.isPending}
+						disabled={isPatchLoading}
+					/>
+				}
+			>
 				{isPatchLoading ? (
-					<div className="flex flex-1 items-center justify-center px-6 py-12">
-						<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-					</div>
+					<StatusIndicator type="loading">Loading patch</StatusIndicator>
 				) : (
-					<div className="flex-1 min-h-0 px-6 overflow-hidden flex flex-col">
-						<CodeEditor
-							value={content}
-							onChange={(value) => setContent(value ?? "")}
-							className="h-[400px] w-full"
-							wrapperClassName="h-[400px]"
-							lineWrapping
-						/>
-					</div>
+					<CodeEditor
+						value={content}
+						onChange={(value) => setContent(value ?? "")}
+						className="h-[400px] w-full"
+						wrapperClassName="h-[400px]"
+						lineWrapping
+					/>
 				)}
-				<DialogFooter className="px-6 ">
-					<DialogClose asChild>
-						<Button variant="outline">Cancel</Button>
-					</DialogClose>
-					<Button onClick={handleSave} isLoading={updatePatch.isPending}>
-						{updatePatch.isPending && (
-							<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-						)}
-						Save
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+			</Modal>
+		</>
 	);
 };
