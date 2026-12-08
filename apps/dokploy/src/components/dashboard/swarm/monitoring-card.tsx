@@ -1,20 +1,14 @@
-import {
-	Activity,
-	Loader2,
-	Monitor,
-	Server,
-	Settings,
-	WorkflowIcon,
-} from "lucide-react";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Grid from "@cloudscape-design/components/grid";
+import Header from "@cloudscape-design/components/header";
+import Popover from "@cloudscape-design/components/popover";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import { useNavigate } from "@tanstack/react-router";
 import { api } from "~/utils/api";
 import { NodeCard } from "./details/details-card";
 
@@ -22,12 +16,47 @@ interface Props {
 	serverId?: string;
 }
 
-export default function SwarmMonitorCard({ serverId }: Props) {
-	const { data: nodes, isPending } = api.swarm.getNodes.useQuery({
-		serverId,
-	});
+const NodeCount = ({
+	label,
+	nodes,
+	total,
+}: {
+	label: string;
+	nodes: { ID: string; Hostname: string }[];
+	total?: number;
+}) => (
+	<div>
+		<Box variant="awsui-key-label">{label}</Box>
+		<Box variant="awsui-value-large">
+			{total === undefined ? (
+				nodes.length
+			) : (
+				<Popover
+					triggerType="text"
+					size="small"
+					content={
+						nodes.length ? (
+							<ul>
+								{nodes.map((n) => (
+									<li key={n.ID}>{n.Hostname}</li>
+								))}
+							</ul>
+						) : (
+							"None"
+						)
+					}
+				>
+					{nodes.length} / {total}
+				</Popover>
+			)}
+		</Box>
+	</div>
+);
 
-	const totalNodes = nodes?.length ?? 0;
+export default function SwarmMonitorCard({ serverId }: Props) {
+	const navigate = useNavigate();
+	const { data: nodes, isPending } = api.swarm.getNodes.useQuery({ serverId });
+
 	const activeNodes = nodes?.filter((node) => node.Status === "Ready") ?? [];
 	const managerNodes =
 		nodes?.filter(
@@ -36,141 +65,62 @@ export default function SwarmMonitorCard({ serverId }: Props) {
 		) ?? [];
 
 	return (
-		<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl mx-auto w-full">
-			<div className="rounded-xl bg-background shadow-md p-6 flex flex-col gap-4">
-				<header className="flex items-center flex-wrap gap-4 justify-between">
-					<div className="space-y-1">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<WorkflowIcon className="size-6 text-muted-foreground self-center" />
-							Docker Swarm Overview
-						</CardTitle>
-						<p className="text-sm text-muted-foreground">
-							Monitor and manage your Docker Swarm cluster
-						</p>
-					</div>
-					{!serverId && (
-						<Button
-							onClick={() =>
-								window.location.replace(
-									"/dashboard/docker?tab=swarm&subtab=nodes",
-								)
-							}
-						>
-							<Settings className="mr-2 h-4 w-4" />
-							Manage Cluster
-						</Button>
-					)}
-				</header>
-
+		<SpaceBetween size="l">
+			<Container
+				header={
+					<Header
+						variant="h2"
+						description="Nodes in the Docker Swarm cluster."
+						actions={
+							!serverId && (
+								<Button
+									onClick={() =>
+										navigate({
+											to: "/dashboard/docker",
+											search: { tab: "swarm", subtab: "nodes" },
+										})
+									}
+								>
+									Manage cluster
+								</Button>
+							)
+						}
+					>
+						Swarm overview
+					</Header>
+				}
+			>
 				{isPending ? (
-					<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[45vh]">
-						<span>Loading...</span>
-						<Loader2 className="animate-spin size-4" />
-					</div>
+					<StatusIndicator type="loading">Loading nodes</StatusIndicator>
 				) : !nodes ? (
-					<div className="flex items-center justify-center min-h-[45vh] text-destructive">
-						<span>Failed to load data</span>
-					</div>
+					<Alert type="error">Couldn't load the swarm nodes.</Alert>
 				) : (
-					<>
-						<div className="grid gap-6 lg:grid-cols-3">
-							<Card className="bg-background">
-								<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-									<CardTitle className="text-sm font-medium">
-										Total Nodes
-									</CardTitle>
-									<div className="p-2 bg-emerald-600/20 text-emerald-600 rounded-md">
-										<Server className="h-4 w-4 text-muted-foreground dark:text-emerald-600" />
-									</div>
-								</CardHeader>
-								<CardContent>
-									<div className="text-2xl font-bold">{totalNodes}</div>
-								</CardContent>
-							</Card>
-
-							<Card className="bg-background">
-								<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-									<div className="flex items-center gap-2">
-										<CardTitle className="text-sm font-medium">
-											Active Nodes
-										</CardTitle>
-										<Badge variant="green">Online</Badge>
-									</div>
-									<div className="p-2 bg-emerald-600/20 text-emerald-600 rounded-md">
-										<Activity className="h-4 w-4 text-muted-foreground dark:text-emerald-600" />
-									</div>
-								</CardHeader>
-								<CardContent>
-									<TooltipProvider>
-										<Tooltip>
-											<TooltipTrigger>
-												<div className="text-2xl font-bold">
-													{activeNodes.length} / {totalNodes}
-												</div>
-											</TooltipTrigger>
-											<TooltipContent>
-												<div className="max-h-48 overflow-y-auto">
-													{activeNodes.map((node) => (
-														<div
-															key={node.ID}
-															className="flex items-center gap-2"
-														>
-															{node.Hostname}
-														</div>
-													))}
-												</div>
-											</TooltipContent>
-										</Tooltip>
-									</TooltipProvider>
-								</CardContent>
-							</Card>
-
-							<Card className="bg-background">
-								<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-									<div className="flex items-center gap-2">
-										<CardTitle className="text-sm font-medium">
-											Manager Nodes
-										</CardTitle>
-										<Badge variant="green">Online</Badge>
-									</div>
-									<div className="p-2 bg-emerald-600/20 text-emerald-600 rounded-md">
-										<Monitor className="h-4 w-4 text-muted-foreground dark:text-emerald-600" />
-									</div>
-								</CardHeader>
-								<CardContent>
-									<TooltipProvider>
-										<Tooltip>
-											<TooltipTrigger>
-												<div className="text-2xl font-bold">
-													{managerNodes.length} / {totalNodes}
-												</div>
-											</TooltipTrigger>
-											<TooltipContent>
-												<div className="max-h-48 overflow-y-auto">
-													{managerNodes.map((node) => (
-														<div
-															key={node.ID}
-															className="flex items-center gap-2"
-														>
-															{node.Hostname}
-														</div>
-													))}
-												</div>
-											</TooltipContent>
-										</Tooltip>
-									</TooltipProvider>
-								</CardContent>
-							</Card>
-						</div>
-
-						<div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-4">
-							{nodes.map((node) => (
-								<NodeCard key={node.ID} node={node} serverId={serverId} />
-							))}
-						</div>
-					</>
+					<ColumnLayout columns={3} variant="text-grid">
+						<NodeCount label="Total nodes" nodes={nodes} />
+						<NodeCount
+							label="Ready nodes"
+							nodes={activeNodes}
+							total={nodes.length}
+						/>
+						<NodeCount
+							label="Manager nodes"
+							nodes={managerNodes}
+							total={nodes.length}
+						/>
+					</ColumnLayout>
 				)}
-			</div>
-		</Card>
+			</Container>
+			{nodes && nodes.length > 0 && (
+				<Grid
+					gridDefinition={nodes.map(() => ({
+						colspan: { default: 12, l: 6 },
+					}))}
+				>
+					{nodes.map((node) => (
+						<NodeCard key={node.ID} node={node} serverId={serverId} />
+					))}
+				</Grid>
+			)}
+		</SpaceBetween>
 	);
 }
