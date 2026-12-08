@@ -1,17 +1,12 @@
-import copy from "copy-to-clipboard";
-import { Check, Copy, Loader2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import Box from "@cloudscape-design/components/box";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Toggle from "@cloudscape-design/components/toggle";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalyzeLogs } from "~/components/dashboard/docker/logs/analyze-logs";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "~/components/ui/dialog";
 import { type LogLine, parseLogs } from "../../docker/logs/utils";
 import { VirtualLogList } from "../../docker/logs/virtual-log-list";
 
@@ -22,6 +17,10 @@ interface Props {
 	serverId?: string;
 	errorMessage?: string;
 }
+
+const EXTRA_LOGS_MARKER =
+	"===================================EXTRA LOGS============================================";
+
 export const ShowDeployment = ({
 	logPath,
 	open,
@@ -31,149 +30,92 @@ export const ShowDeployment = ({
 }: Props) => {
 	const [data, setData] = useState("");
 	const [showExtraLogs, setShowExtraLogs] = useState(false);
-	const [filteredLogs, setFilteredLogs] = useState<LogLine[]>([]);
 	const wsRef = useRef<WebSocket | null>(null);
-	const [copied, setCopied] = useState(false);
 
 	useEffect(() => {
 		if (!open || !logPath) return;
-
 		setData("");
 		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-
-		const wsUrl = `${protocol}//${window.location.host}/listen-deployment?logPath=${logPath}${serverId ? `&serverId=${serverId}` : ""}`;
-		const ws = new WebSocket(wsUrl);
-		wsRef.current = ws; // Store WebSocket instance in ref
-
-		ws.onmessage = (e) => {
-			setData((currentData) => currentData + e.data);
-		};
-
-		ws.onerror = (error) => {
-			console.error("WebSocket error: ", error);
-		};
-
+		const ws = new WebSocket(
+			`${protocol}//${window.location.host}/listen-deployment?logPath=${logPath}${serverId ? `&serverId=${serverId}` : ""}`,
+		);
+		wsRef.current = ws;
+		ws.onmessage = (e) => setData((current) => current + e.data);
+		ws.onerror = (error) => console.error("WebSocket error: ", error);
 		ws.onclose = () => {
-			wsRef.current = null; // Clear reference on close
+			wsRef.current = null;
 		};
-
 		return () => {
-			if (wsRef.current?.readyState === WebSocket.OPEN) {
-				ws.close();
-				wsRef.current = null;
-			}
+			if (ws.readyState === WebSocket.OPEN) ws.close();
+			wsRef.current = null;
 		};
 	}, [logPath, open]);
 
-	useEffect(() => {
+	const filteredLogs = useMemo(() => {
 		const logs = parseLogs(data);
-		let filteredLogsResult = logs;
-		if (serverId) {
-			let hideSubsequentLogs = false;
-			filteredLogsResult = logs.filter((log) => {
-				if (
-					log.message.includes(
-						"===================================EXTRA LOGS============================================",
-					)
-				) {
-					hideSubsequentLogs = true;
-					return showExtraLogs;
-				}
-				return showExtraLogs ? true : !hideSubsequentLogs;
-			});
-		}
+		if (!serverId || showExtraLogs) return logs;
+		const marker = logs.findIndex((l) => l.message.includes(EXTRA_LOGS_MARKER));
+		return marker === -1 ? logs : logs.slice(0, marker);
+	}, [data, serverId, showExtraLogs]);
 
-		setFilteredLogs(filteredLogsResult);
-	}, [data, showExtraLogs]);
+	const logText = filteredLogs
+		.map(({ timestamp, message }: LogLine) =>
+			`${timestamp?.toISOString() || ""} ${message}`.trim(),
+		)
+		.join("\n");
 
-	const handleCopy = () => {
-		const logContent = filteredLogs
-			.map(({ timestamp, message }: LogLine) =>
-				`${timestamp?.toISOString() || ""} ${message}`.trim(),
-			)
-			.join("\n");
-
-		const success = copy(logContent);
-		if (success) {
-			setCopied(true);
-			setTimeout(() => setCopied(false), 2000);
-		}
+	const close = () => {
+		onClose();
+		setData("");
+		if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.close();
 	};
 
-	const optionalErrors = parseLogs(errorMessage || "");
-
 	return (
-		<Dialog
-			open={open}
-			onOpenChange={(e) => {
-				onClose();
-				if (!e) {
-					setData("");
-				}
-
-				if (wsRef.current) {
-					if (wsRef.current.readyState === WebSocket.OPEN) {
-						wsRef.current.close();
-					}
-				}
-			}}
-		>
-			<DialogContent className={"sm:max-w-5xl"}>
-				<DialogHeader>
-					<DialogTitle>Deployment</DialogTitle>
-					<DialogDescription className="flex items-center gap-2">
-						<span className="flex items-center gap-2">
-							See all the details of this deployment |{" "}
-							<Badge variant="blank" className="text-xs tabular-nums">
-								{filteredLogs.length} lines
-							</Badge>
-						</span>
-
-						<Button
-							variant="outline"
-							size="sm"
-							className="h-7"
-							onClick={handleCopy}
-							disabled={filteredLogs.length === 0}
-						>
-							{copied ? (
-								<Check className="h-3.5 w-3.5" />
-							) : (
-								<Copy className="h-3.5 w-3.5" />
-							)}
-						</Button>
-						<AnalyzeLogs logs={filteredLogs} context="build" />
-
-						{serverId && (
-							<div className="flex items-center space-x-2">
-								<Checkbox
-									id="show-extra-logs"
+		<Modal
+			visible={open}
+			onDismiss={close}
+			size="max"
+			header={
+				<Header
+					variant="h2"
+					counter={`(${filteredLogs.length} lines)`}
+					actions={
+						<SpaceBetween direction="horizontal" size="xs" alignItems="center">
+							{serverId && (
+								<Toggle
 									checked={showExtraLogs}
-									onCheckedChange={(checked) =>
-										setShowExtraLogs(checked as boolean)
-									}
-								/>
-								<label
-									htmlFor="show-extra-logs"
-									className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+									onChange={({ detail }) => setShowExtraLogs(detail.checked)}
 								>
-									Show Extra Logs
-								</label>
-							</div>
-						)}
-					</DialogDescription>
-				</DialogHeader>
-
-				<VirtualLogList
-					logs={filteredLogs.length > 0 ? filteredLogs : optionalErrors}
-					noTimestamp
-					className="h-[720px] bg-background"
+									Show extra logs
+								</Toggle>
+							)}
+							<AnalyzeLogs logs={filteredLogs} context="build" />
+							<CopyToClipboard
+								variant="button"
+								textToCopy={logText}
+								copyButtonText="Copy"
+								copySuccessText="Logs copied"
+								copyErrorText="Couldn't copy the logs"
+								disabled={filteredLogs.length === 0}
+							/>
+						</SpaceBetween>
+					}
 				>
-					<div className="flex justify-center items-center h-full text-muted-foreground">
-						<Loader2 className="h-6 w-6 animate-spin" />
-					</div>
-				</VirtualLogList>
-			</DialogContent>
-		</Dialog>
+					Deployment logs
+				</Header>
+			}
+		>
+			<VirtualLogList
+				logs={
+					filteredLogs.length > 0 ? filteredLogs : parseLogs(errorMessage || "")
+				}
+				noTimestamp
+				className="h-[70vh]"
+			>
+				<Box textAlign="center" padding="xxl">
+					<StatusIndicator type="loading">Waiting for logs</StatusIndicator>
+				</Box>
+			</VirtualLogList>
+		</Modal>
 	);
 };
