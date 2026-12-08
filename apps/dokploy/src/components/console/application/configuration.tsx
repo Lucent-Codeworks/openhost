@@ -1,23 +1,20 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Form from "@cloudscape-design/components/form";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Toggle from "@cloudscape-design/components/toggle";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Pencil, Upload } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useForm } from "react-hook-form";
+import { FormProvider, useForm } from "react-hook-form";
 import { BuildType } from "~/components/dashboard/application/build/show";
 import { SaveDragNDrop } from "~/components/dashboard/application/general/generic/save-drag-n-drop";
 import { UnauthorizedGitProvider } from "~/components/dashboard/application/general/generic/unauthorized-git-provider";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Form } from "~/components/ui/form";
-import { Switch } from "~/components/ui/switch";
 import { api, type RouterOutputs } from "~/utils/api";
-import { Container, ContainerHeader } from "../container";
+import { ContainerHeader } from "../container";
 import { HOSTED_LABEL } from "../create-application/hosted-source";
 import {
 	type ApplicationForm,
@@ -43,7 +40,7 @@ const errorMessage = (error: unknown) =>
 	error instanceof Error ? error.message : "Unknown error";
 
 const mono = (value: string | null | undefined) =>
-	value ? <code className="break-all font-mono text-xs">{value}</code> : null;
+	value ? <Box variant="code">{value}</Box> : null;
 
 const hostedValues = (app: Application): ApplicationForm["hosted"] => {
 	const base = emptyHosted();
@@ -199,55 +196,60 @@ const SectionEditor = ({
 	};
 
 	return (
-		<Form {...form}>
+		<FormProvider {...form}>
 			<form
 				aria-label={`Edit ${title.toLowerCase()} settings`}
-				className="flex flex-col gap-4"
 				onSubmit={(e) => {
 					e.preventDefault();
 					void submit();
 				}}
 			>
-				<ContainerHeader
-					title={`Edit ${title.toLowerCase()}`}
-					description="Changes apply from the next deployment."
-				/>
-				{children}
-				<div className="flex justify-end gap-2">
-					<Button
-						type="button"
-						variant="ghost"
-						onClick={onDone}
-						disabled={saving}
-					>
-						Cancel
-					</Button>
-					<Button type="submit" isLoading={saving}>
-						Save changes
-					</Button>
-				</div>
+				<Form
+					header={
+						<Header
+							variant="h2"
+							description="Changes apply from the next deployment."
+						>
+							Edit {title.toLowerCase()}
+						</Header>
+					}
+					actions={
+						<SpaceBetween direction="horizontal" size="xs">
+							<Button
+								formAction="none"
+								variant="link"
+								onClick={onDone}
+								disabled={saving}
+							>
+								Cancel
+							</Button>
+							<Button variant="primary" loading={saving}>
+								Save changes
+							</Button>
+						</SpaceBetween>
+					}
+				>
+					<Container>{children}</Container>
+				</Form>
 			</form>
-		</Form>
+		</FormProvider>
 	);
 };
 
 const EditButton = ({ onClick }: { onClick: () => void }) => (
-	<Button variant="outline" size="sm" onClick={onClick}>
-		<Pencil aria-hidden />
-		Edit
-	</Button>
+	<Button onClick={onClick}>Edit</Button>
 );
 
 const watchPathsItem = (app: Application): KeyValueItem => ({
 	label: "Watch paths",
 	value: app.watchPaths?.length ? (
-		<ul className="font-mono text-xs">
+		<SpaceBetween size="xxxs">
 			{app.watchPaths.map((path) => (
-				<li key={path} className="break-all">
+				<Box key={path} variant="code">
 					{path}
-				</li>
+				</Box>
 			))}
-		</ul>
+		</SpaceBetween>
 	) : (
 		"Every change"
 	),
@@ -316,26 +318,28 @@ const sourceItems = (app: Application): KeyValueItem[] => {
 	}
 };
 
-const UploadArchive = ({ applicationId }: { applicationId: string }) => (
-	<Dialog>
-		<DialogTrigger asChild>
-			<Button variant="outline" size="sm">
-				<Upload aria-hidden />
+const UploadArchive = ({ applicationId }: { applicationId: string }) => {
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			<Button iconName="upload" onClick={() => setOpen(true)}>
 				Upload archive
 			</Button>
-		</DialogTrigger>
-		<DialogContent className="sm:max-w-2xl">
-			<DialogHeader>
-				<DialogTitle>Upload a source archive</DialogTitle>
-				<DialogDescription>
-					Upload a .zip of the code. It's deployed straight away, and the
-					application's source becomes this upload.
-				</DialogDescription>
-			</DialogHeader>
-			<SaveDragNDrop applicationId={applicationId} />
-		</DialogContent>
-	</Dialog>
-);
+			<Modal
+				visible={open}
+				onDismiss={() => setOpen(false)}
+				size="large"
+				header={
+					<Header description="Upload a .zip of the code. It's deployed straight away, and the application's source becomes this upload.">
+						Upload a source archive
+					</Header>
+				}
+			>
+				<SaveDragNDrop applicationId={applicationId} />
+			</Modal>
+		</>
+	);
+};
 
 const SourceSection = ({
 	application,
@@ -393,17 +397,17 @@ const SourceSection = ({
 					actions={
 						canEdit &&
 						!unauthorized && (
-							<>
+							<SpaceBetween direction="horizontal" size="xs">
 								<UploadArchive applicationId={applicationId} />
 								<EditButton onClick={() => setEditing(true)} />
-							</>
+							</SpaceBetween>
 						)
 					}
 				/>
 			}
 		>
 			{unauthorized ? (
-				<div className="flex flex-col gap-3">
+				<SpaceBetween size="s">
 					<StatusIndicator type="warning">
 						Connected through a git account you don't have access to
 					</StatusIndicator>
@@ -411,7 +415,7 @@ const SourceSection = ({
 						service={application}
 						onDisconnect={onDisconnect}
 					/>
-				</div>
+				</SpaceBetween>
 			) : (
 				<KeyValueGrid columns={4} items={sourceItems(application)} />
 			)}
@@ -554,25 +558,19 @@ const DeploymentOptions = ({
 				/>
 			}
 		>
-			<div className="grid gap-4 sm:grid-cols-2">
+			<ColumnLayout columns={2}>
 				{options.map((option) => (
-					<div key={option.id} className="flex items-start gap-3">
-						<Switch
-							id={option.id}
-							checked={option.checked}
-							onCheckedChange={option.onChange}
-							disabled={!canEdit || update.isPending}
-							className="mt-0.5"
-						/>
-						<label htmlFor={option.id} className="text-sm">
-							<span className="font-semibold">{option.label}</span>
-							<span className="block text-muted-foreground">
-								{option.description}
-							</span>
-						</label>
-					</div>
+					<Toggle
+						key={option.id}
+						checked={option.checked}
+						onChange={({ detail }) => option.onChange(detail.checked)}
+						disabled={!canEdit || update.isPending}
+						description={option.description}
+					>
+						{option.label}
+					</Toggle>
 				))}
-			</div>
+			</ColumnLayout>
 		</Container>
 	);
 };
@@ -584,12 +582,12 @@ export const ApplicationConfiguration = ({
 	application: Application;
 	canEdit: boolean;
 }) => (
-	<div className="flex flex-col gap-4">
+	<SpaceBetween size="l">
 		<SourceSection application={application} canEdit={canEdit} />
 		{/* Images are pulled as they are; there's nothing to build. */}
 		{application.sourceType !== "docker" && (
 			<BuildSection application={application} canEdit={canEdit} />
 		)}
 		<DeploymentOptions application={application} canEdit={canEdit} />
-	</div>
+	</SpaceBetween>
 );

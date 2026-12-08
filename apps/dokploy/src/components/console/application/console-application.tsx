@@ -1,5 +1,6 @@
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ShowDeployments } from "~/components/dashboard/application/deployments/show-deployments";
+import { ShowEnvironment } from "~/components/dashboard/application/environment/show";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { ShowPatches } from "~/components/dashboard/application/patches/show-patches";
 import { ShowSchedules } from "~/components/dashboard/application/schedules/show-schedules";
@@ -13,7 +14,6 @@ import { ApplicationActions } from "./application-actions";
 import { ApplicationDetails } from "./application-details";
 import { ApplicationConfiguration } from "./configuration";
 import { DomainsPanel } from "./domains-panel";
-import { EnvironmentPanel } from "./environment-panel";
 import { LogsPanel } from "./logs-panel";
 import { PreviewDeploymentsPanel } from "./preview-deployments-panel";
 
@@ -99,12 +99,7 @@ export const ConsoleApplication = () => {
 						id: "environment",
 						label: "Environment",
 						show: !!permissions?.envVars.read,
-						content: (
-							<EnvironmentPanel
-								application={application}
-								canEdit={!!permissions?.envVars.write}
-							/>
-						),
+						content: <ShowEnvironment applicationId={applicationId} />,
 					},
 					{
 						id: "domains",

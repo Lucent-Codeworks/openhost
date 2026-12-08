@@ -1,5 +1,10 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Header from "@cloudscape-design/components/header";
+import SegmentedControl from "@cloudscape-design/components/segmented-control";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronDown, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ShowClusterSettings } from "~/components/dashboard/application/advanced/cluster/show-cluster-settings";
 import { ShowHighAvailability } from "~/components/dashboard/application/advanced/cluster/show-high-availability";
@@ -14,17 +19,7 @@ import { AddVolumes } from "~/components/dashboard/application/advanced/volumes/
 import { UpdateVolume } from "~/components/dashboard/application/advanced/volumes/update-volume";
 import { AssignNetworks } from "~/components/dashboard/networks/assign-networks";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Button } from "~/components/ui/button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
-import { Container, ContainerHeader } from "../container";
 import { notify } from "../notify";
 import { type ResourceColumn, ResourceTable } from "../resource-table";
 
@@ -40,11 +35,9 @@ type Mount = Application["mounts"][number];
 const errorMessage = (error: unknown) =>
 	error instanceof Error ? error.message : "Unknown error";
 
-const keepMenuOpen = (event: Event) => event.preventDefault();
+const mono = (value: ReactNode) => <Box variant="code">{value}</Box>;
 
-const mono = (value: ReactNode) => (
-	<code className="break-all font-mono text-xs">{value}</code>
-);
+type ModalProps = { open: boolean; onOpenChange: (open: boolean) => void };
 
 type SettingsTableProps<T> = {
 	tableId: string;
@@ -57,8 +50,8 @@ type SettingsTableProps<T> = {
 	describe: (item: T) => string;
 	canEdit: boolean;
 	canDelete: boolean;
-	renderCreate: (trigger: ReactNode) => ReactNode;
-	renderEdit: (item: T, trigger: ReactNode) => ReactNode;
+	renderCreate: (props: ModalProps) => ReactNode;
+	renderEdit: (item: T, props: ModalProps) => ReactNode;
 	onDelete: (item: T) => Promise<unknown>;
 	/** Set when changes only take effect after a redeploy. */
 	needsRedeploy?: boolean;
@@ -82,105 +75,94 @@ function SettingsTable<T>({
 	needsRedeploy,
 }: SettingsTableProps<T>) {
 	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [dialog, setDialog] = useState<"create" | "edit" | "delete" | null>(
+		null,
+	);
 	const selected = items.find((item) => getRowId(item) === selectedId);
+	const modalProps = (name: NonNullable<typeof dialog>) => ({
+		open: dialog === name,
+		onOpenChange: (open: boolean) => setDialog(open ? name : null),
+	});
 
 	return (
-		<Container
-			disableContentPadding
-			header={
-				<ContainerHeader
-					title={title}
-					counter={items.length}
-					description={
-						<>
-							{description}
-							{needsRedeploy && " Changes apply from the next deployment."}
-						</>
-					}
-					actions={
-						<>
-							{(canEdit || canDelete) && (
-								<DropdownMenu>
-									<DropdownMenuTrigger asChild>
-										<Button variant="outline" size="sm" disabled={!selected}>
-											Actions
-											<ChevronDown className="opacity-70" />
-										</Button>
-									</DropdownMenuTrigger>
-									{selected && (
-										<DropdownMenuContent align="end" className="w-48">
-											{canEdit &&
-												renderEdit(
-													selected,
-													<DropdownMenuItem onSelect={keepMenuOpen}>
-														Edit
-													</DropdownMenuItem>,
-												)}
-											{canDelete && (
-												<>
-													{canEdit && <DropdownMenuSeparator />}
-													<DialogAction
-														title={`Delete ${describe(selected)}?`}
-														description={
-															needsRedeploy
-																? "It stays in effect until the next deployment."
-																: "This takes effect straight away."
-														}
-														type="destructive"
-														onClick={async () => {
-															try {
-																await onDelete(selected);
-																setSelectedId(null);
-																notify("success", {
-																	header: `${describe(selected)} deleted`,
-																});
-															} catch (error) {
-																notify("error", {
-																	header: `Couldn't delete ${describe(selected)}`,
-																	content: errorMessage(error),
-																});
-															}
-														}}
-													>
-														<DropdownMenuItem
-															onSelect={keepMenuOpen}
-															variant="destructive"
-														>
-															Delete
-														</DropdownMenuItem>
-													</DialogAction>
-												</>
-											)}
-										</DropdownMenuContent>
-									)}
-								</DropdownMenu>
-							)}
-							{canEdit &&
-								renderCreate(
-									<Button size="sm">
-										<Plus aria-hidden />
-										Add {noun}
-									</Button>,
-								)}
-						</>
-					}
-				/>
-			}
-		>
+		<>
 			<ResourceTable
 				tableId={tableId}
 				ariaLabel={title}
+				variant="container"
+				header={
+					<Header
+						counter={`(${items.length})`}
+						description={
+							<>
+								{description}
+								{needsRedeploy && " Changes apply from the next deployment."}
+							</>
+						}
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								{(canEdit || canDelete) && (
+									<ButtonDropdown
+										disabled={!selected}
+										items={[
+											{ id: "edit", text: "Edit", disabled: !canEdit },
+											{ id: "delete", text: "Delete", disabled: !canDelete },
+										]}
+										onItemClick={({ detail }) =>
+											setDialog(detail.id as "edit" | "delete")
+										}
+									>
+										Actions
+									</ButtonDropdown>
+								)}
+								{canEdit && (
+									<Button onClick={() => setDialog("create")}>
+										Add {noun}
+									</Button>
+								)}
+							</SpaceBetween>
+						}
+					>
+						{title}
+					</Header>
+				}
 				items={items}
 				columns={columns}
 				getRowId={getRowId}
 				selection={{ mode: "single", selectedId, onChange: setSelectedId }}
 				empty={
-					<div className="py-6 text-center text-sm text-muted-foreground">
+					<Box textAlign="center" color="text-status-inactive">
 						No {noun}s.
-					</div>
+					</Box>
 				}
 			/>
-		</Container>
+			{canEdit && renderCreate(modalProps("create"))}
+			{canEdit && selected && renderEdit(selected, modalProps("edit"))}
+			{canDelete && selected && (
+				<DialogAction
+					{...modalProps("delete")}
+					title={`Delete ${describe(selected)}?`}
+					description={
+						needsRedeploy
+							? "It stays in effect until the next deployment."
+							: "This takes effect straight away."
+					}
+					confirmLabel="Delete"
+					onClick={async () => {
+						try {
+							await onDelete(selected);
+							setSelectedId(null);
+							notify("success", { header: `${describe(selected)} deleted` });
+						} catch (error) {
+							notify("error", {
+								header: `Couldn't delete ${describe(selected)}`,
+								content: errorMessage(error),
+							});
+						}
+					}}
+				/>
+			)}
+		</>
 	);
 }
 
@@ -238,14 +220,14 @@ const PortsTable = ({
 			]}
 			canEdit={canEdit}
 			canDelete={canEdit}
-			renderCreate={(trigger) => (
-				<HandlePorts applicationId={applicationId} trigger={trigger} />
+			renderCreate={(props) => (
+				<HandlePorts applicationId={applicationId} {...props} />
 			)}
-			renderEdit={(p, trigger) => (
+			renderEdit={(p, props) => (
 				<HandlePorts
 					applicationId={applicationId}
 					portId={p.portId}
-					trigger={trigger}
+					{...props}
 				/>
 			)}
 			onDelete={async (p) => {
@@ -292,14 +274,14 @@ const RedirectsTable = ({
 			]}
 			canEdit={canEdit}
 			canDelete={canEdit}
-			renderCreate={(trigger) => (
-				<HandleRedirect applicationId={applicationId} trigger={trigger} />
+			renderCreate={(props) => (
+				<HandleRedirect applicationId={applicationId} {...props} />
 			)}
-			renderEdit={(r, trigger) => (
+			renderEdit={(r, props) => (
 				<HandleRedirect
 					applicationId={applicationId}
 					redirectId={r.redirectId}
-					trigger={trigger}
+					{...props}
 				/>
 			)}
 			onDelete={async (r) => {
@@ -340,23 +322,19 @@ const BasicAuthTable = ({
 				{
 					id: "password",
 					header: "Password",
-					cell: () => (
-						<span aria-label="Hidden" className="text-muted-foreground">
-							••••••••
-						</span>
-					),
+					cell: () => <Box color="text-status-inactive">••••••••</Box>,
 				},
 			]}
 			canEdit={canEdit}
 			canDelete={canEdit}
-			renderCreate={(trigger) => (
-				<HandleSecurity applicationId={applicationId} trigger={trigger} />
+			renderCreate={(props) => (
+				<HandleSecurity applicationId={applicationId} {...props} />
 			)}
-			renderEdit={(s, trigger) => (
+			renderEdit={(s, props) => (
 				<HandleSecurity
 					applicationId={applicationId}
 					securityId={s.securityId}
-					trigger={trigger}
+					{...props}
 				/>
 			)}
 			onDelete={async (s) => {
@@ -415,21 +393,21 @@ const VolumesTable = ({ application }: { application: Application }) => {
 			]}
 			canEdit={!!permissions.volume.create}
 			canDelete={!!permissions.volume.delete}
-			renderCreate={(trigger) => (
+			renderCreate={(props) => (
 				<AddVolumes
 					serviceId={applicationId}
 					serviceType="application"
 					refetch={refresh}
-					trigger={trigger}
+					{...props}
 				/>
 			)}
-			renderEdit={(m, trigger) => (
+			renderEdit={(m, props) => (
 				<UpdateVolume
 					mountId={m.mountId}
 					type={m.type}
 					serviceType="application"
 					refetch={refresh}
-					trigger={trigger}
+					{...props}
 				/>
 			)}
 			onDelete={async (m) => {
@@ -469,62 +447,43 @@ export const AdvancedPanel = ({
 	const canEdit = !!permissions?.service.create;
 
 	return (
-		<div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-			<nav
-				aria-label="Advanced settings"
-				className="flex shrink-0 gap-1 overflow-x-auto lg:sticky lg:top-(--topbar-offset) lg:w-48 lg:flex-col"
-			>
-				{SECTIONS.map((s) => (
-					<button
-						key={s.id}
-						type="button"
-						aria-current={s.id === section ? "page" : undefined}
-						onClick={() =>
-							navigate({
-								search: (prev) => ({ ...prev, section: s.id }),
-								replace: true,
-							})
-						}
-						className={cn(
-							"whitespace-nowrap rounded-md px-3 py-1.5 text-left text-sm hover:bg-muted",
-							s.id === section &&
-								"bg-muted font-semibold text-foreground lg:border-l-2 lg:border-primary lg:rounded-l-none",
-						)}
-					>
-						{s.label}
-					</button>
-				))}
-			</nav>
-
-			<div className="flex min-w-0 flex-1 flex-col gap-4">
-				{section === "runtime" && (
-					<>
-						<AddCommand applicationId={applicationId} />
-						<ShowResources id={applicationId} type="application" />
-					</>
-				)}
-				{section === "scaling" && (
-					<>
-						<ShowHighAvailability applicationId={applicationId} />
-						<ShowClusterSettings id={applicationId} type="application" />
-					</>
-				)}
-				{section === "build" && (
-					<ShowBuildServer applicationId={applicationId} />
-				)}
-				{section === "storage" && <VolumesTable application={application} />}
-				{section === "networking" && (
-					<>
-						<PortsTable application={application} canEdit={canEdit} />
-						<RedirectsTable application={application} canEdit={canEdit} />
-						<AssignNetworks id={applicationId} type="application" />
-						<ShowTraefikConfig applicationId={applicationId} />
-					</>
-				)}
-				{section === "security" && (
-					<BasicAuthTable application={application} canEdit={canEdit} />
-				)}
-			</div>
-		</div>
+		<SpaceBetween size="l">
+			<SegmentedControl
+				label="Advanced settings"
+				selectedId={section}
+				onChange={({ detail }) =>
+					navigate({
+						search: (prev) => ({ ...prev, section: detail.selectedId }),
+						replace: true,
+					})
+				}
+				options={SECTIONS.map((s) => ({ id: s.id, text: s.label }))}
+			/>
+			{section === "runtime" && (
+				<>
+					<AddCommand applicationId={applicationId} />
+					<ShowResources id={applicationId} type="application" />
+				</>
+			)}
+			{section === "scaling" && (
+				<>
+					<ShowHighAvailability applicationId={applicationId} />
+					<ShowClusterSettings id={applicationId} type="application" />
+				</>
+			)}
+			{section === "build" && <ShowBuildServer applicationId={applicationId} />}
+			{section === "storage" && <VolumesTable application={application} />}
+			{section === "networking" && (
+				<>
+					<PortsTable application={application} canEdit={canEdit} />
+					<RedirectsTable application={application} canEdit={canEdit} />
+					<AssignNetworks id={applicationId} type="application" />
+					<ShowTraefikConfig applicationId={applicationId} />
+				</>
+			)}
+			{section === "security" && (
+				<BasicAuthTable application={application} canEdit={canEdit} />
+			)}
+		</SpaceBetween>
 	);
 };

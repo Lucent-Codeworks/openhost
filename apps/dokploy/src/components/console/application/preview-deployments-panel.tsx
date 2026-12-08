@@ -1,4 +1,11 @@
-import { ChevronDown, ExternalLink, Settings2 } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useState } from "react";
 import { ShowDeploymentsModal } from "~/components/dashboard/application/deployments/show-deployments-modal";
 import { AddPreviewDomain } from "~/components/dashboard/application/preview-deployments/add-preview-domain";
@@ -6,16 +13,7 @@ import { ShowPreviewSettings } from "~/components/dashboard/application/preview-
 import { ShowModalLogs } from "~/components/dashboard/settings/web-server/show-modal-logs";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Button } from "~/components/ui/button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
 import { api, type RouterOutputs } from "~/utils/api";
-import { Container, ContainerHeader } from "../container";
 import { KeyValueGrid } from "../key-value-grid";
 import { notify } from "../notify";
 import { type ResourceColumn, ResourceTable } from "../resource-table";
@@ -27,8 +25,6 @@ type Preview = RouterOutputs["previewDeployment"]["all"][number];
 
 const errorMessage = (error: unknown) =>
 	error instanceof Error ? error.message : "Unknown error";
-
-const keepMenuOpen = (event: Event) => event.preventDefault();
 
 const previewUrl = (preview: Preview) =>
 	preview.domain
@@ -46,30 +42,40 @@ const SettingsSummary = ({
 	// Only the GitHub webhook opens previews for pull requests.
 	const supported = application.sourceType === "github";
 
+	const [settingsOpen, setSettingsOpen] = useState(false);
+
 	return (
 		<Container
 			header={
-				<ContainerHeader
-					title="Preview deployments"
+				<Header
+					variant="h2"
 					description="A separate deployment for each open pull request, removed when the pull request closes."
 					actions={
 						canConfigure && (
-							<ShowPreviewSettings applicationId={application.applicationId}>
-								<Button variant="outline" size="sm">
-									<Settings2 aria-hidden />
-									{active ? "Edit settings" : "Set up previews"}
-								</Button>
-							</ShowPreviewSettings>
+							<Button onClick={() => setSettingsOpen(true)}>
+								{active ? "Edit settings" : "Set up previews"}
+							</Button>
 						)
 					}
-				/>
+				>
+					Preview deployments
+				</Header>
 			}
 		>
+			{canConfigure && (
+				<ShowPreviewSettings
+					applicationId={application.applicationId}
+					open={settingsOpen}
+					onOpenChange={setSettingsOpen}
+				/>
+			)}
 			{!supported && (
-				<StatusIndicator type="info" className="mb-3 flex">
-					Previews are created for GitHub pull requests; this application's
-					source isn't GitHub.
-				</StatusIndicator>
+				<Box margin={{ bottom: "m" }}>
+					<Alert type="info">
+						Previews are created for GitHub pull requests; this application's
+						source isn't GitHub.
+					</Alert>
+				</Box>
 			)}
 			<KeyValueGrid
 				columns={4}
@@ -85,9 +91,7 @@ const SettingsSummary = ({
 					{
 						label: "Domain pattern",
 						value: application.previewWildcard ? (
-							<code className="break-all font-mono text-xs">
-								{application.previewWildcard}
-							</code>
+							<Box variant="code">{application.previewWildcard}</Box>
 						) : null,
 						hint: "Each preview gets its own subdomain.",
 					},
@@ -149,6 +153,9 @@ export const PreviewDeploymentsPanel = ({
 
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const selected = previews.find((p) => p.previewDeploymentId === selectedId);
+	const [dialog, setDialog] = useState<
+		"logs" | "deployments" | "rebuild" | "domain" | "delete" | null
+	>(null);
 
 	const run = async (
 		action: () => Promise<unknown>,
@@ -171,19 +178,14 @@ export const PreviewDeploymentsPanel = ({
 			isRowHeader: true,
 			sortValue: (p) => Number(p.pullRequestNumber) || 0,
 			cell: (p) => (
-				<div className="min-w-0 max-w-md">
-					<a
-						href={p.pullRequestURL}
-						target="_blank"
-						rel="noreferrer"
-						className="line-clamp-2 text-primary hover:underline"
-					>
+				<SpaceBetween size="xxxs">
+					<Link href={p.pullRequestURL} external>
 						#{p.pullRequestNumber} {p.pullRequestTitle}
-					</a>
-					<code className="font-mono text-xs text-muted-foreground">
+					</Link>
+					<Box variant="code" color="text-status-inactive">
 						{p.branch}
-					</code>
-				</div>
+					</Box>
+				</SpaceBetween>
 			),
 		},
 		{
@@ -202,15 +204,9 @@ export const PreviewDeploymentsPanel = ({
 			cell: (p) => {
 				const url = previewUrl(p);
 				return url ? (
-					<a
-						href={url}
-						target="_blank"
-						rel="noreferrer"
-						className="inline-flex items-center gap-1 break-all text-primary hover:underline"
-					>
+					<Link href={url} external>
 						{p.domain?.host}
-						<ExternalLink aria-hidden className="size-3 shrink-0" />
-					</a>
+					</Link>
 				) : null;
 			},
 		},
@@ -222,141 +218,115 @@ export const PreviewDeploymentsPanel = ({
 		},
 	];
 
+	const previewId = selected?.previewDeploymentId ?? "";
+	const dialogProps = (name: NonNullable<typeof dialog>) => ({
+		open: dialog === name,
+		onOpenChange: (open: boolean) => setDialog(open ? name : null),
+	});
+
 	return (
-		<div className="flex flex-col gap-4">
+		<SpaceBetween size="l">
 			<SettingsSummary application={application} canConfigure={canConfigure} />
 			{application.isPreviewDeploymentsActive && (
-				<Container
-					disableContentPadding
+				<ResourceTable
+					tableId="application-previews"
+					ariaLabel="Previews"
+					variant="container"
 					header={
-						<ContainerHeader
-							title="Previews"
-							counter={previews.length}
+						<Header
+							counter={`(${previews.length})`}
 							actions={
-								<>
-									{selected && canReadLogs && (
-										<ShowModalLogs
-											appName={selected.appName}
-											serverId={serverId || ""}
-										>
-											<Button variant="outline" size="sm">
-												Logs
-											</Button>
-										</ShowModalLogs>
-									)}
-									{selected && (
-										<ShowDeploymentsModal
-											id={selected.previewDeploymentId}
-											type="previewDeployment"
-											serverId={serverId || ""}
-										>
-											<Button variant="outline" size="sm">
-												Deployments
-											</Button>
-										</ShowDeploymentsModal>
-									)}
-									<DropdownMenu>
-										<DropdownMenuTrigger asChild>
-											<Button variant="outline" size="sm" disabled={!selected}>
-												Actions
-												<ChevronDown className="opacity-70" />
-											</Button>
-										</DropdownMenuTrigger>
-										{selected && (
-											<DropdownMenuContent align="end" className="w-56">
-												{canDeploy && (
-													<DialogAction
-														title="Rebuild this preview?"
-														description="Builds again from the code already downloaded, without fetching new commits."
-														type="default"
-														onClick={() =>
-															run(
-																() =>
-																	redeploy.mutateAsync({
-																		previewDeploymentId:
-																			selected.previewDeploymentId,
-																	}),
-																"Preview rebuild started",
-																"Couldn't rebuild the preview",
-															)
-														}
-													>
-														<DropdownMenuItem onSelect={keepMenuOpen}>
-															Rebuild
-														</DropdownMenuItem>
-													</DialogAction>
-												)}
-												{canConfigure && (
-													<AddPreviewDomain
-														previewDeploymentId={selected.previewDeploymentId}
-														domainId={selected.domain?.domainId}
-													>
-														<DropdownMenuItem onSelect={keepMenuOpen}>
-															Edit domain
-														</DropdownMenuItem>
-													</AddPreviewDomain>
-												)}
-												{canDelete && (
-													<>
-														<DropdownMenuSeparator />
-														<DialogAction
-															title="Delete this preview?"
-															description="Its containers and domain are removed. A new push to the pull request creates it again."
-															type="destructive"
-															onClick={async () => {
-																await run(
-																	() =>
-																		remove.mutateAsync({
-																			previewDeploymentId:
-																				selected.previewDeploymentId,
-																		}),
-																	"Preview deleted",
-																	"Couldn't delete the preview",
-																);
-																setSelectedId(null);
-															}}
-														>
-															<DropdownMenuItem
-																onSelect={keepMenuOpen}
-																variant="destructive"
-															>
-																Delete
-															</DropdownMenuItem>
-														</DialogAction>
-													</>
-												)}
-											</DropdownMenuContent>
-										)}
-									</DropdownMenu>
-								</>
+								<ButtonDropdown
+									disabled={!selected}
+									items={[
+										{ id: "logs", text: "View logs", disabled: !canReadLogs },
+										{ id: "deployments", text: "View deployments" },
+										{ id: "rebuild", text: "Rebuild", disabled: !canDeploy },
+										{
+											id: "domain",
+											text: "Edit domain",
+											disabled: !canConfigure,
+										},
+										{ id: "delete", text: "Delete", disabled: !canDelete },
+									]}
+									onItemClick={({ detail }) =>
+										setDialog(detail.id as NonNullable<typeof dialog>)
+									}
+								>
+									Actions
+								</ButtonDropdown>
 							}
-						/>
+						>
+							Previews
+						</Header>
 					}
-				>
-					<ResourceTable
-						tableId="application-previews"
-						ariaLabel="Previews"
-						items={previews}
-						columns={columns}
-						getRowId={(p) => p.previewDeploymentId}
-						loading={isPending}
-						selection={{
-							mode: "single",
-							selectedId,
-							onChange: setSelectedId,
-						}}
-						defaultSort={{ columnId: "created", desc: true }}
-						empty={
-							<div className="flex flex-col items-center gap-1 py-6 text-sm">
-								<span className="font-bold">No previews</span>
-								<span className="text-muted-foreground">
-									Open a pull request to create one.
-								</span>
-							</div>
+					items={previews}
+					columns={columns}
+					getRowId={(p) => p.previewDeploymentId}
+					loading={isPending}
+					selection={{
+						mode: "single",
+						selectedId,
+						onChange: setSelectedId,
+					}}
+					defaultSort={{ columnId: "created", desc: true }}
+					empty={
+						<Box textAlign="center" color="inherit">
+							<b>No previews</b>
+							<Box variant="p" color="inherit">
+								Open a pull request to create one.
+							</Box>
+						</Box>
+					}
+				/>
+			)}
+			{selected && (
+				<>
+					<ShowModalLogs
+						appName={selected.appName}
+						serverId={serverId || ""}
+						{...dialogProps("logs")}
+					/>
+					<ShowDeploymentsModal
+						id={previewId}
+						type="previewDeployment"
+						serverId={serverId || ""}
+						{...dialogProps("deployments")}
+					/>
+					<AddPreviewDomain
+						previewDeploymentId={previewId}
+						domainId={selected.domain?.domainId}
+						{...dialogProps("domain")}
+					/>
+					<DialogAction
+						{...dialogProps("rebuild")}
+						title="Rebuild this preview?"
+						description="Builds again from the code already downloaded, without fetching new commits."
+						confirmLabel="Rebuild"
+						onClick={() =>
+							run(
+								() => redeploy.mutateAsync({ previewDeploymentId: previewId }),
+								"Preview rebuild started",
+								"Couldn't rebuild the preview",
+							)
 						}
 					/>
-				</Container>
+					<DialogAction
+						{...dialogProps("delete")}
+						title="Delete this preview?"
+						description="Its containers and domain are removed. A new push to the pull request creates it again."
+						confirmLabel="Delete"
+						onClick={async () => {
+							await run(
+								() => remove.mutateAsync({ previewDeploymentId: previewId }),
+								"Preview deleted",
+								"Couldn't delete the preview",
+							);
+							setSelectedId(null);
+						}}
+					/>
+				</>
 			)}
-		</div>
+		</SpaceBetween>
 	);
 };
