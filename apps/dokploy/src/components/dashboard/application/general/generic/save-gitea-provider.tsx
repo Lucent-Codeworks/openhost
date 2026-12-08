@@ -13,6 +13,7 @@ import { z } from "zod";
 import { notify } from "~/components/console/notify";
 import { RhfInput, RhfToggle } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
+import { type SourceTarget, useSourceTarget } from "./source-target";
 import { WatchPathsField } from "./watch-paths-field";
 
 interface GiteaRepository {
@@ -50,19 +51,27 @@ const GiteaProviderSchema = z.object({
 
 type GiteaProvider = z.infer<typeof GiteaProviderSchema>;
 
-interface Props {
-	applicationId: string;
-}
+type Props = SourceTarget;
 
-export const SaveGiteaProvider = ({ applicationId }: Props) => {
+export const SaveGiteaProvider = (props: Props) => {
+	const {
+		applicationId,
+		composeId,
+		application,
+		compose,
+		service,
+		refetch,
+		updateCompose,
+		pathField,
+	} = useSourceTarget(props);
 	const { data: giteaProviders } = api.gitea.giteaProviders.useQuery();
-	const { data, refetch } = api.application.one.useQuery({ applicationId });
 
 	const {
 		mutateAsync,
 		isPending: isSavingGiteaProvider,
-		error: saveError,
+		error: appSaveError,
 	} = api.application.saveGiteaProvider.useMutation();
+	const saveError = appSaveError ?? updateCompose.error;
 
 	const form = useForm({
 		defaultValues: {
@@ -120,6 +129,7 @@ export const SaveGiteaProvider = ({ applicationId }: Props) => {
 	const isLoadingBranches = status === "pending" && fetchStatus === "fetching";
 
 	useEffect(() => {
+		const data = service;
 		if (data) {
 			form.reset({
 				branch: data.giteaBranch || "",
@@ -127,25 +137,40 @@ export const SaveGiteaProvider = ({ applicationId }: Props) => {
 					repo: data.giteaRepository || "",
 					owner: data.giteaOwner || "",
 				},
-				buildPath: data.giteaBuildPath || "/",
+				buildPath: compose
+					? compose.composePath
+					: application?.giteaBuildPath || "/",
 				giteaId: data.giteaId || "",
 				watchPaths: data.watchPaths || [],
 				enableSubmodules: data.enableSubmodules || false,
 			});
 		}
-	}, [form.reset, data?.applicationId, form]);
+	}, [service]);
 
 	const onSubmit = async (data: GiteaProvider) => {
-		await mutateAsync({
-			giteaBranch: data.branch,
-			giteaRepository: data.repository.repo,
-			giteaOwner: data.repository.owner,
-			giteaBuildPath: data.buildPath,
-			giteaId: data.giteaId,
-			applicationId,
-			watchPaths: data.watchPaths,
-			enableSubmodules: data.enableSubmodules || false,
-		})
+		await (composeId
+			? updateCompose.mutateAsync({
+					composeId,
+					sourceType: "gitea",
+					composePath: data.buildPath,
+					giteaBranch: data.branch,
+					giteaRepository: data.repository.repo,
+					giteaOwner: data.repository.owner,
+					giteaId: data.giteaId,
+					watchPaths: data.watchPaths,
+					enableSubmodules: data.enableSubmodules || false,
+				})
+			: mutateAsync({
+					giteaBranch: data.branch,
+					giteaRepository: data.repository.repo,
+					giteaOwner: data.repository.owner,
+					giteaBuildPath: data.buildPath,
+					giteaId: data.giteaId,
+					applicationId,
+					watchPaths: data.watchPaths,
+					enableSubmodules: data.enableSubmodules || false,
+				})
+		)
 			.then(async () => {
 				notify("success", { header: "Saved the Gitea source" });
 				await refetch();
@@ -167,8 +192,10 @@ export const SaveGiteaProvider = ({ applicationId }: Props) => {
 			description: repo.owner.username,
 		})) ?? [];
 	const branchOptions =
-		branches?.map((branch: GiteaBranch) => ({ value: branch.name, label: branch.name })) ??
-		[];
+		branches?.map((branch: GiteaBranch) => ({
+			value: branch.name,
+			label: branch.name,
+		})) ?? [];
 
 	return (
 		<form onSubmit={form.handleSubmit(onSubmit)}>
@@ -215,7 +242,9 @@ export const SaveGiteaProvider = ({ applicationId }: Props) => {
 					render={({ field, fieldState }) => (
 						<FormField
 							label="Repository"
-							errorText={fieldState.error ? "Repository is required" : undefined}
+							errorText={
+								fieldState.error ? "Repository is required" : undefined
+							}
 							info={
 								field.value.owner && field.value.repo ? (
 									<Link
@@ -304,8 +333,8 @@ export const SaveGiteaProvider = ({ applicationId }: Props) => {
 					<RhfInput
 						control={form.control}
 						name="buildPath"
-						label="Build path"
-						placeholder="/"
+						label={pathField.label}
+						placeholder={pathField.placeholder}
 					/>
 				</ColumnLayout>
 				<Controller
@@ -325,7 +354,10 @@ export const SaveGiteaProvider = ({ applicationId }: Props) => {
 					label="Enable submodules"
 				/>
 				<div className="flex justify-end">
-					<Button variant="primary" loading={isSavingGiteaProvider}>
+					<Button
+						variant="primary"
+						loading={isSavingGiteaProvider || updateCompose.isPending}
+					>
 						Save
 					</Button>
 				</div>

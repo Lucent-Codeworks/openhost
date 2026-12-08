@@ -13,6 +13,7 @@ import { z } from "zod";
 import { notify } from "~/components/console/notify";
 import { RhfInput, RhfToggle } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
+import { type SourceTarget, useSourceTarget } from "./source-target";
 import { WatchPathsField } from "./watch-paths-field";
 
 const GitlabProviderSchema = z.object({
@@ -36,19 +37,27 @@ const GitlabProviderSchema = z.object({
 
 type GitlabProvider = z.infer<typeof GitlabProviderSchema>;
 
-interface Props {
-	applicationId: string;
-}
+type Props = SourceTarget;
 
-export const SaveGitlabProvider = ({ applicationId }: Props) => {
+export const SaveGitlabProvider = (props: Props) => {
+	const {
+		applicationId,
+		composeId,
+		application,
+		compose,
+		service,
+		refetch,
+		updateCompose,
+		pathField,
+	} = useSourceTarget(props);
 	const { data: gitlabProviders } = api.gitlab.gitlabProviders.useQuery();
-	const { data, refetch } = api.application.one.useQuery({ applicationId });
 
 	const {
 		mutateAsync,
 		isPending: isSavingGitlabProvider,
-		error: saveError,
+		error: appSaveError,
 	} = api.application.saveGitlabProvider.useMutation();
+	const saveError = appSaveError ?? updateCompose.error;
 
 	const form = useForm({
 		defaultValues: {
@@ -110,6 +119,7 @@ export const SaveGitlabProvider = ({ applicationId }: Props) => {
 	const isLoadingBranches = status === "pending" && fetchStatus === "fetching";
 
 	useEffect(() => {
+		const data = service;
 		if (data) {
 			form.reset({
 				branch: data.gitlabBranch || "",
@@ -119,27 +129,44 @@ export const SaveGitlabProvider = ({ applicationId }: Props) => {
 					gitlabPathNamespace: data.gitlabPathNamespace || "",
 					id: data.gitlabProjectId,
 				},
-				buildPath: data.gitlabBuildPath || "/",
+				buildPath: compose
+					? compose.composePath
+					: application?.gitlabBuildPath || "/",
 				gitlabId: data.gitlabId || "",
 				watchPaths: data.watchPaths || [],
 				enableSubmodules: data.enableSubmodules ?? false,
 			});
 		}
-	}, [form.reset, data?.applicationId, form]);
+	}, [service]);
 
 	const onSubmit = async (data: GitlabProvider) => {
-		await mutateAsync({
-			gitlabBranch: data.branch,
-			gitlabRepository: data.repository.repo,
-			gitlabOwner: data.repository.owner,
-			gitlabBuildPath: data.buildPath,
-			gitlabId: data.gitlabId,
-			applicationId,
-			gitlabProjectId: data.repository.id,
-			gitlabPathNamespace: data.repository.gitlabPathNamespace,
-			watchPaths: data.watchPaths || [],
-			enableSubmodules: data.enableSubmodules,
-		})
+		await (composeId
+			? updateCompose.mutateAsync({
+					composeId,
+					sourceType: "gitlab",
+					composePath: data.buildPath,
+					gitlabBranch: data.branch,
+					gitlabRepository: data.repository.repo,
+					gitlabOwner: data.repository.owner,
+					gitlabId: data.gitlabId,
+					gitlabProjectId: data.repository.id,
+					gitlabPathNamespace: data.repository.gitlabPathNamespace,
+					watchPaths: data.watchPaths || [],
+					enableSubmodules: data.enableSubmodules,
+				})
+			: mutateAsync({
+					gitlabBranch: data.branch,
+					gitlabRepository: data.repository.repo,
+					gitlabOwner: data.repository.owner,
+					gitlabBuildPath: data.buildPath,
+					gitlabId: data.gitlabId,
+					applicationId,
+					gitlabProjectId: data.repository.id,
+					gitlabPathNamespace: data.repository.gitlabPathNamespace,
+					watchPaths: data.watchPaths || [],
+					enableSubmodules: data.enableSubmodules,
+				})
+		)
 			.then(async () => {
 				notify("success", { header: "Saved the GitLab source" });
 				await refetch();
@@ -214,7 +241,9 @@ export const SaveGitlabProvider = ({ applicationId }: Props) => {
 					render={({ field, fieldState }) => (
 						<FormField
 							label="Repository"
-							errorText={fieldState.error ? "Repository is required" : undefined}
+							errorText={
+								fieldState.error ? "Repository is required" : undefined
+							}
 							info={
 								field.value.gitlabPathNamespace ? (
 									<Link
@@ -303,8 +332,8 @@ export const SaveGitlabProvider = ({ applicationId }: Props) => {
 					<RhfInput
 						control={form.control}
 						name="buildPath"
-						label="Build path"
-						placeholder="/"
+						label={pathField.label}
+						placeholder={pathField.placeholder}
 					/>
 				</ColumnLayout>
 				<Controller
@@ -324,7 +353,10 @@ export const SaveGitlabProvider = ({ applicationId }: Props) => {
 					label="Enable submodules"
 				/>
 				<div className="flex justify-end">
-					<Button variant="primary" loading={isSavingGitlabProvider}>
+					<Button
+						variant="primary"
+						loading={isSavingGitlabProvider || updateCompose.isPending}
+					>
 						Save
 					</Button>
 				</div>

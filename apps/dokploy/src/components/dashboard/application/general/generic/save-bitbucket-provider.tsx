@@ -13,6 +13,7 @@ import { z } from "zod";
 import { notify } from "~/components/console/notify";
 import { RhfInput, RhfToggle } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
+import { type SourceTarget, useSourceTarget } from "./source-target";
 import { WatchPathsField } from "./watch-paths-field";
 
 const BitbucketProviderSchema = z.object({
@@ -35,20 +36,28 @@ const BitbucketProviderSchema = z.object({
 
 type BitbucketProvider = z.infer<typeof BitbucketProviderSchema>;
 
-interface Props {
-	applicationId: string;
-}
+type Props = SourceTarget;
 
-export const SaveBitbucketProvider = ({ applicationId }: Props) => {
+export const SaveBitbucketProvider = (props: Props) => {
+	const {
+		applicationId,
+		composeId,
+		application,
+		compose,
+		service,
+		refetch,
+		updateCompose,
+		pathField,
+	} = useSourceTarget(props);
 	const { data: bitbucketProviders } =
 		api.bitbucket.bitbucketProviders.useQuery();
-	const { data, refetch } = api.application.one.useQuery({ applicationId });
 
 	const {
 		mutateAsync,
 		isPending: isSavingBitbucketProvider,
-		error: saveError,
+		error: appSaveError,
 	} = api.application.saveBitbucketProvider.useMutation();
+	const saveError = appSaveError ?? updateCompose.error;
 
 	const form = useForm({
 		defaultValues: {
@@ -103,6 +112,7 @@ export const SaveBitbucketProvider = ({ applicationId }: Props) => {
 	const isLoadingBranches = status === "pending" && fetchStatus === "fetching";
 
 	useEffect(() => {
+		const data = service;
 		if (data) {
 			form.reset({
 				branch: data.bitbucketBranch || "",
@@ -111,26 +121,42 @@ export const SaveBitbucketProvider = ({ applicationId }: Props) => {
 					owner: data.bitbucketOwner || "",
 					slug: data.bitbucketRepositorySlug || "",
 				},
-				buildPath: data.bitbucketBuildPath || "/",
+				buildPath: compose
+					? compose.composePath
+					: application?.bitbucketBuildPath || "/",
 				bitbucketId: data.bitbucketId || "",
 				watchPaths: data.watchPaths || [],
 				enableSubmodules: data.enableSubmodules || false,
 			});
 		}
-	}, [form.reset, data?.applicationId, form]);
+	}, [service]);
 
 	const onSubmit = async (data: BitbucketProvider) => {
-		await mutateAsync({
-			bitbucketBranch: data.branch,
-			bitbucketRepository: data.repository.repo,
-			bitbucketRepositorySlug: data.repository.slug || data.repository.repo,
-			bitbucketOwner: data.repository.owner,
-			bitbucketBuildPath: data.buildPath,
-			bitbucketId: data.bitbucketId,
-			applicationId,
-			watchPaths: data.watchPaths || [],
-			enableSubmodules: data.enableSubmodules || false,
-		})
+		await (composeId
+			? updateCompose.mutateAsync({
+					composeId,
+					sourceType: "bitbucket",
+					composePath: data.buildPath,
+					bitbucketBranch: data.branch,
+					bitbucketRepository: data.repository.repo,
+					bitbucketRepositorySlug: data.repository.slug || data.repository.repo,
+					bitbucketOwner: data.repository.owner,
+					bitbucketId: data.bitbucketId,
+					watchPaths: data.watchPaths || [],
+					enableSubmodules: data.enableSubmodules || false,
+				})
+			: mutateAsync({
+					bitbucketBranch: data.branch,
+					bitbucketRepository: data.repository.repo,
+					bitbucketRepositorySlug: data.repository.slug || data.repository.repo,
+					bitbucketOwner: data.repository.owner,
+					bitbucketBuildPath: data.buildPath,
+					bitbucketId: data.bitbucketId,
+					applicationId,
+					watchPaths: data.watchPaths || [],
+					enableSubmodules: data.enableSubmodules || false,
+				})
+		)
 			.then(async () => {
 				notify("success", { header: "Saved the Bitbucket source" });
 				await refetch();
@@ -204,7 +230,9 @@ export const SaveBitbucketProvider = ({ applicationId }: Props) => {
 					render={({ field, fieldState }) => (
 						<FormField
 							label="Repository"
-							errorText={fieldState.error ? "Repository is required" : undefined}
+							errorText={
+								fieldState.error ? "Repository is required" : undefined
+							}
 							info={
 								field.value.owner && field.value.repo ? (
 									<Link
@@ -294,8 +322,8 @@ export const SaveBitbucketProvider = ({ applicationId }: Props) => {
 					<RhfInput
 						control={form.control}
 						name="buildPath"
-						label="Build path"
-						placeholder="/"
+						label={pathField.label}
+						placeholder={pathField.placeholder}
 					/>
 				</ColumnLayout>
 				<Controller
@@ -315,7 +343,10 @@ export const SaveBitbucketProvider = ({ applicationId }: Props) => {
 					label="Enable submodules"
 				/>
 				<div className="flex justify-end">
-					<Button variant="primary" loading={isSavingBitbucketProvider}>
+					<Button
+						variant="primary"
+						loading={isSavingBitbucketProvider || updateCompose.isPending}
+					>
 						Save
 					</Button>
 				</div>

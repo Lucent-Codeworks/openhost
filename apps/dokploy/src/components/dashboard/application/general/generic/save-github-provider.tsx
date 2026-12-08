@@ -14,6 +14,7 @@ import { notify } from "~/components/console/notify";
 import { RhfInput, RhfSelect, RhfToggle } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
 import { DEFAULT_GITHUB_URL } from "~/utils/github-utils";
+import { type SourceTarget, useSourceTarget } from "./source-target";
 import { WatchPathsField } from "./watch-paths-field";
 
 const GithubProviderSchema = z.object({
@@ -38,22 +39,34 @@ type GithubProvider = z.infer<typeof GithubProviderSchema>;
 
 const TRIGGER_OPTIONS = [
 	{ value: "push", label: "On push", description: "Deploy on every push" },
-	{ value: "tag", label: "On tag", description: "Deploy when a tag is created" },
+	{
+		value: "tag",
+		label: "On tag",
+		description: "Deploy when a tag is created",
+	},
 ];
 
-interface Props {
-	applicationId: string;
-}
+type Props = SourceTarget;
 
-export const SaveGithubProvider = ({ applicationId }: Props) => {
+export const SaveGithubProvider = (props: Props) => {
+	const {
+		applicationId,
+		composeId,
+		application,
+		compose,
+		service,
+		refetch,
+		updateCompose,
+		pathField,
+	} = useSourceTarget(props);
 	const { data: githubProviders } = api.github.githubProviders.useQuery();
-	const { data, refetch } = api.application.one.useQuery({ applicationId });
 
 	const {
 		mutateAsync,
 		isPending: isSavingGithubProvider,
-		error: saveError,
+		error: appSaveError,
 	} = api.application.saveGithubProvider.useMutation();
+	const saveError = appSaveError ?? updateCompose.error;
 
 	const form = useForm({
 		defaultValues: {
@@ -106,6 +119,7 @@ export const SaveGithubProvider = ({ applicationId }: Props) => {
 	const isLoadingBranches = status === "pending" && fetchStatus === "fetching";
 
 	useEffect(() => {
+		const data = service;
 		if (data) {
 			form.reset({
 				branch: data.branch || "",
@@ -113,27 +127,43 @@ export const SaveGithubProvider = ({ applicationId }: Props) => {
 					repo: data.repository || "",
 					owner: data.owner || "",
 				},
-				buildPath: data.buildPath || "/",
+				buildPath: compose
+					? compose.composePath
+					: application?.buildPath || "/",
 				githubId: data.githubId || "",
 				watchPaths: data.watchPaths || [],
 				triggerType: data.triggerType || "push",
 				enableSubmodules: data.enableSubmodules ?? false,
 			});
 		}
-	}, [form.reset, data?.applicationId, form]);
+	}, [service]);
 
 	const onSubmit = async (data: GithubProvider) => {
-		await mutateAsync({
-			branch: data.branch,
-			repository: data.repository.repo,
-			applicationId,
-			owner: data.repository.owner,
-			buildPath: data.buildPath,
-			githubId: data.githubId,
-			watchPaths: data.watchPaths || [],
-			triggerType: data.triggerType,
-			enableSubmodules: data.enableSubmodules,
-		})
+		await (composeId
+			? updateCompose.mutateAsync({
+					composeId,
+					sourceType: "github",
+					composePath: data.buildPath,
+					branch: data.branch,
+					repository: data.repository.repo,
+					owner: data.repository.owner,
+					githubId: data.githubId,
+					watchPaths: data.watchPaths || [],
+					triggerType: data.triggerType,
+					enableSubmodules: data.enableSubmodules,
+				})
+			: mutateAsync({
+					branch: data.branch,
+					repository: data.repository.repo,
+					applicationId,
+					owner: data.repository.owner,
+					buildPath: data.buildPath,
+					githubId: data.githubId,
+					watchPaths: data.watchPaths || [],
+					triggerType: data.triggerType,
+					enableSubmodules: data.enableSubmodules,
+				})
+		)
 			.then(async () => {
 				notify("success", { header: "Saved the GitHub source" });
 				await refetch();
@@ -198,7 +228,9 @@ export const SaveGithubProvider = ({ applicationId }: Props) => {
 					render={({ field, fieldState }) => (
 						<FormField
 							label="Repository"
-							errorText={fieldState.error ? "Repository is required" : undefined}
+							errorText={
+								fieldState.error ? "Repository is required" : undefined
+							}
 							info={
 								field.value.owner && field.value.repo ? (
 									<Link
@@ -289,8 +321,8 @@ export const SaveGithubProvider = ({ applicationId }: Props) => {
 					<RhfInput
 						control={form.control}
 						name="buildPath"
-						label="Build path"
-						placeholder="/"
+						label={pathField.label}
+						placeholder={pathField.placeholder}
 					/>
 				</ColumnLayout>
 				<RhfSelect
@@ -319,7 +351,10 @@ export const SaveGithubProvider = ({ applicationId }: Props) => {
 					label="Enable submodules"
 				/>
 				<div className="flex justify-end">
-					<Button variant="primary" loading={isSavingGithubProvider}>
+					<Button
+						variant="primary"
+						loading={isSavingGithubProvider || updateCompose.isPending}
+					>
 						Save
 					</Button>
 				</div>

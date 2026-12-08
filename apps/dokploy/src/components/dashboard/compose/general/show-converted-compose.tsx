@@ -1,17 +1,13 @@
-import { Loader2, Puzzle, RefreshCw } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -19,95 +15,82 @@ interface Props {
 }
 
 export const ShowConvertedCompose = ({ composeId }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+	const [visible, setVisible] = useState(false);
 	const {
 		data: compose,
 		error,
-		isError,
 		refetch,
 	} = api.compose.getConvertedCompose.useQuery(
 		{ composeId },
-		{
-			retry: false,
-		},
+		{ retry: false, enabled: visible },
 	);
-
 	const { mutateAsync, isPending } = api.compose.fetchSourceType.useMutation();
 
+	const fetchSource = (announce: boolean) =>
+		mutateAsync({ composeId })
+			.then(() => {
+				refetch();
+				if (announce) notify("success", { header: "Fetched the source" });
+			})
+			.catch((err) => {
+				if (announce)
+					notify("error", {
+						header: "Couldn't fetch the source",
+						content: err.message,
+					});
+			});
+
 	useEffect(() => {
-		if (isOpen) {
-			mutateAsync({ composeId })
-				.then(() => {
-					refetch();
-				})
-				.catch(() => {});
-		}
-	}, [isOpen]);
+		if (visible) void fetchSource(false);
+	}, [visible]);
+
+	const isEmpty = compose?.length === 5;
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button className="max-lg:w-full" variant="outline">
-					<Puzzle className="h-4 w-4" />
-					Preview Compose
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-6xl max-h-[85vh] flex flex-col">
-				<DialogHeader>
-					<DialogTitle>Converted Compose</DialogTitle>
-					<DialogDescription>
-						Preview your docker-compose file with added domains. Note: At least
-						one domain must be specified for this conversion to take effect.
-					</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-
-				{isPending ? (
-					<div className="flex flex-row items-center justify-center min-h-100 border p-4 rounded-md">
-						<Loader2 className="h-8 w-8 text-muted-foreground mb-2 animate-spin" />
-					</div>
-				) : compose?.length === 5 ? (
-					<div className="border p-4 rounded-md flex flex-col items-center justify-center min-h-100">
-						<Puzzle className="h-8 w-8 text-muted-foreground mb-2" />
-						<span className="text-muted-foreground">
-							No converted compose data available.
-						</span>
-					</div>
-				) : (
-					<>
-						<div className="flex flex-row gap-2 justify-end">
+		<>
+			<Button iconName="file" onClick={() => setVisible(true)}>
+				Preview compose
+			</Button>
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="max"
+				header={
+					<Header
+						description="The compose file as deployed, with your domains added. Conversion needs at least one domain."
+						actions={
 							<Button
-								variant="secondary"
-								isLoading={isPending}
-								onClick={() => {
-									mutateAsync({ composeId })
-										.then(() => {
-											refetch();
-											toast.success("Fetched source type");
-										})
-										.catch((err) => {
-											toast.error("Error fetching source type", {
-												description: err.message,
-											});
-										});
-								}}
+								iconName="refresh"
+								loading={isPending}
+								onClick={() => void fetchSource(true)}
 							>
-								Refresh <RefreshCw className="ml-2 h-4 w-4" />
+								Refresh
 							</Button>
-						</div>
-
-						<div className="flex-1 min-h-0 overflow-auto rounded-md border">
-							<CodeEditor
-								value={compose || ""}
-								language="yaml"
-								readOnly
-								height="100%"
-								wrapperClassName="h-full"
-							/>
-						</div>
-					</>
+						}
+					>
+						Converted compose
+					</Header>
+				}
+				footer={
+					<ModalFooter onCancel={() => setVisible(false)} cancelLabel="Close" />
+				}
+			>
+				{error && <Alert type="error">{error.message}</Alert>}
+				{isPending ? (
+					<StatusIndicator type="loading">Fetching the source</StatusIndicator>
+				) : isEmpty ? (
+					<Box textAlign="center" color="text-body-secondary" padding="xl">
+						Nothing to preview yet.
+					</Box>
+				) : (
+					<CodeEditor
+						value={compose || ""}
+						language="yaml"
+						readOnly
+						wrapperClassName="h-[60vh] font-mono"
+					/>
 				)}
-			</DialogContent>
-		</Dialog>
+			</Modal>
+		</>
 	);
 };

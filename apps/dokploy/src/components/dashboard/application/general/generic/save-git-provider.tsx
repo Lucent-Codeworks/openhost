@@ -11,6 +11,7 @@ import { z } from "zod";
 import { notify } from "~/components/console/notify";
 import { RhfInput, RhfSelect, RhfToggle } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
+import { type SourceTarget, useSourceTarget } from "./source-target";
 import { WatchPathsField } from "./watch-paths-field";
 
 const schema = z.object({
@@ -27,12 +28,19 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
-interface Props {
-	applicationId: string;
-}
+type Props = SourceTarget;
 
-export const SaveGitProvider = ({ applicationId }: Props) => {
-	const { data, refetch } = api.application.one.useQuery({ applicationId });
+export const SaveGitProvider = (props: Props) => {
+	const {
+		applicationId,
+		composeId,
+		application,
+		compose,
+		service,
+		refetch,
+		updateCompose,
+		pathField,
+	} = useSourceTarget(props);
 	const { data: sshKeys } = api.sshKey.allForApps.useQuery();
 	const navigate = useNavigate();
 	const { mutateAsync, isPending } =
@@ -55,27 +63,42 @@ export const SaveGitProvider = ({ applicationId }: Props) => {
 	});
 
 	useEffect(() => {
+		const data = service;
 		if (data)
 			form.reset({
 				sshKey: data.customGitSSHKeyId || "none",
 				branch: data.customGitBranch || "",
-				buildPath: data.customGitBuildPath || "/",
+				buildPath: compose
+					? compose.composePath
+					: application?.customGitBuildPath || "/",
 				repositoryURL: data.customGitUrl || "",
 				watchPaths: data.watchPaths || [],
 				enableSubmodules: data.enableSubmodules ?? false,
 			});
-	}, [data]);
+	}, [service]);
 
 	const onSubmit = form.handleSubmit(async (values) => {
-		await mutateAsync({
-			applicationId,
-			customGitBranch: values.branch,
-			customGitBuildPath: values.buildPath,
-			customGitUrl: values.repositoryURL,
-			customGitSSHKeyId: values.sshKey === "none" ? null : values.sshKey,
-			watchPaths: values.watchPaths || [],
-			enableSubmodules: values.enableSubmodules,
-		})
+		await (composeId
+			? updateCompose.mutateAsync({
+					composeId,
+					sourceType: "git",
+					composePath: values.buildPath,
+					customGitBranch: values.branch,
+					customGitUrl: values.repositoryURL,
+					customGitSSHKeyId: values.sshKey === "none" ? null : values.sshKey,
+					watchPaths: values.watchPaths || [],
+					enableSubmodules: values.enableSubmodules,
+				})
+			: mutateAsync({
+					applicationId,
+					customGitBranch: values.branch,
+					customGitBuildPath: values.buildPath,
+					customGitUrl: values.repositoryURL,
+					customGitSSHKeyId: values.sshKey === "none" ? null : values.sshKey,
+					watchPaths: values.watchPaths || [],
+					enableSubmodules: values.enableSubmodules,
+				})
+		)
 			.then(async () => {
 				notify("success", { header: "Git repository saved" });
 				await refetch();
@@ -145,8 +168,8 @@ export const SaveGitProvider = ({ applicationId }: Props) => {
 					<RhfInput
 						control={form.control}
 						name="buildPath"
-						label="Build path"
-						placeholder="/"
+						label={pathField.label}
+						placeholder={pathField.placeholder}
 					/>
 				</ColumnLayout>
 				<Controller
@@ -166,7 +189,10 @@ export const SaveGitProvider = ({ applicationId }: Props) => {
 					label="Enable submodules"
 				/>
 				<div className="flex justify-end">
-					<Button variant="primary" loading={isPending}>
+					<Button
+						variant="primary"
+						loading={isPending || updateCompose.isPending}
+					>
 						Save
 					</Button>
 				</div>
