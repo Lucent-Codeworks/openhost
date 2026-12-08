@@ -1,288 +1,143 @@
-import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Link } from "@tanstack/react-router";
-import { Server } from "lucide-react";
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
-import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { useSurface } from "~/lib/surface";
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { useEffect, useState } from "react";
+import { notify } from "~/components/console/notify";
+import { useFollow } from "~/components/console/use-follow";
 import { api } from "~/utils/api";
 
 interface Props {
 	applicationId: string;
 }
 
-const schema = z
-	.object({
-		buildServerId: z.string().optional(),
-		buildRegistryId: z.string().optional(),
-	})
-	.refine(
-		(data) => {
-			// Both empty/none is valid
-			const buildServerIsNone =
-				!data.buildServerId || data.buildServerId === "none";
-			const buildRegistryIsNone =
-				!data.buildRegistryId || data.buildRegistryId === "none";
-
-			// Both should be either filled or empty
-			if (buildServerIsNone && buildRegistryIsNone) return true;
-			if (!buildServerIsNone && !buildRegistryIsNone) return true;
-
-			return false;
-		},
-		{
-			message:
-				"Both Build Server and Build Registry must be selected together, or both set to None",
-			path: ["buildServerId"], // Show error on buildServerId field
-		},
-	);
-
-type Schema = z.infer<typeof schema>;
+const NONE = { label: "None", value: "" };
 
 export const ShowBuildServer = ({ applicationId }: Props) => {
+	const onFollow = useFollow();
 	const { data, refetch } = api.application.one.useQuery(
 		{ applicationId },
 		{ enabled: !!applicationId },
 	);
-	const { data: buildServers } = api.server.buildServers.useQuery();
-	const { data: registries } = api.registry.all.useQuery();
-
+	const { data: buildServers = [] } = api.server.buildServers.useQuery();
+	const { data: registries = [] } = api.registry.all.useQuery();
 	const { mutateAsync, isPending } = api.application.update.useMutation();
-
-	const form = useForm<Schema>({
-		defaultValues: {
-			buildServerId: data?.buildServerId || "",
-			buildRegistryId: data?.buildRegistryId || "",
-		},
-		resolver: zodResolver(schema),
-	});
+	const [serverId, setServerId] = useState("");
+	const [registryId, setRegistryId] = useState("");
+	const [error, setError] = useState<string>();
 
 	useEffect(() => {
 		if (data) {
-			form.reset({
-				buildServerId: data?.buildServerId || "",
-				buildRegistryId: data?.buildRegistryId || "",
-			});
+			setServerId(data.buildServerId || "");
+			setRegistryId(data.buildRegistryId || "");
 		}
-	}, [form, form.reset, data]);
+	}, [data]);
 
-	const onSubmit = async (formData: Schema) => {
+	const serverOptions = [
+		NONE,
+		...buildServers.map((s) => ({
+			label: s.name,
+			value: s.serverId,
+			description: s.ipAddress,
+		})),
+	];
+	const registryOptions = [
+		NONE,
+		...registries.map((r) => ({ label: r.registryName, value: r.registryId })),
+	];
+
+	const onSave = async () => {
+		if (!serverId !== !registryId) {
+			setError("Choose both a build server and a registry, or neither.");
+			return;
+		}
+		setError(undefined);
 		await mutateAsync({
 			applicationId,
-			buildServerId:
-				formData?.buildServerId === "none" || !formData?.buildServerId
-					? null
-					: formData?.buildServerId,
-			buildRegistryId:
-				formData?.buildRegistryId === "none" || !formData?.buildRegistryId
-					? null
-					: formData?.buildRegistryId,
+			buildServerId: serverId || null,
+			buildRegistryId: registryId || null,
 		})
 			.then(async () => {
-				toast.success("Build Server Settings Updated");
+				notify("success", { header: "Build server updated" });
 				await refetch();
 			})
-			.catch(() => {
-				toast.error("Error updating build server settings");
-			});
+			.catch(() =>
+				notify("error", { header: "Error updating the build server" }),
+			);
 	};
 
-	const isConsole = useSurface() === "console";
 	return (
-		<Card className="bg-background">
-			<CardHeader>
-				<div className="flex flex-row items-center gap-2">
-					{!isConsole && <Server className="size-6 text-muted-foreground" />}
-					<div>
-						<CardTitle className="text-xl">Build Server</CardTitle>
-						<CardDescription>
-							Configure a dedicated server for building your application.
-						</CardDescription>
-					</div>
-				</div>
-			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				<AlertBlock type="info">
-					Build servers offload the build process from your deployment servers.
-					Select a build server and registry to use for building your
-					application.
-				</AlertBlock>
-
-				<AlertBlock type="info">
-					📊 <strong>Important:</strong> Once the build finishes, you'll need to
-					wait a few seconds for the deployment server to download the image.
-					These download logs will <strong>NOT</strong> appear in the build
-					deployment logs. Check the <strong>Logs</strong> tab to see when the
-					container starts running.
-				</AlertBlock>
-
-				<AlertBlock type="info">
-					<strong>Note:</strong> Build Server and Build Registry must be
-					configured together. You can either select both or set both to None.
-				</AlertBlock>
-
-				{!registries || registries.length === 0 ? (
-					<AlertBlock type="warning">
-						You need to add at least one registry to use build servers. Please
-						go to{" "}
-						<Link
-							to="/dashboard/settings/registry"
-							className="text-primary underline"
-						>
-							Settings
-						</Link>{" "}
-						to add a registry.
-					</AlertBlock>
-				) : null}
-
-				<Form {...form}>
-					<form
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description="Build on a dedicated server and push the image to a registry, so builds don't load the servers running your apps."
+					actions={
+						<Button variant="primary" loading={isPending} onClick={onSave}>
+							Save
+						</Button>
+					}
+				>
+					Build server
+				</Header>
+			}
+		>
+			<SpaceBetween size="m">
+				{registries.length === 0 && (
+					<Alert type="warning">
+						Build servers need a registry to push images to.{" "}
+						<Link href="/dashboard/settings/registry" onFollow={onFollow}>
+							Add a registry
+						</Link>
+						.
+					</Alert>
+				)}
+				<ColumnLayout columns={2}>
+					<FormField
+						label="Build server"
+						errorText={error}
+						description="Runs the build for this application."
 					>
-						<FormField
-							control={form.control}
-							name="buildServerId"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Build Server</FormLabel>
-									<Select
-										onValueChange={(value) => {
-											field.onChange(value);
-											// If setting to "none", also reset build registry to "none"
-											if (value === "none") {
-												form.setValue("buildRegistryId", "none");
-											}
-										}}
-										value={field.value || "none"}
-									>
-										<FormControl>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a build server" />
-											</SelectTrigger>
-										</FormControl>
-										<SelectContent>
-											<SelectGroup>
-												<SelectItem value="none">
-													<span className="flex items-center gap-2">
-														<span>None</span>
-													</span>
-												</SelectItem>
-												{buildServers?.map((server) => (
-													<SelectItem
-														key={server.serverId}
-														value={server.serverId}
-													>
-														<span className="flex items-center gap-2 justify-between w-full">
-															<span>{server.name}</span>
-															<span className="text-muted-foreground text-xs">
-																{server.ipAddress}
-															</span>
-														</span>
-													</SelectItem>
-												))}
-												<SelectLabel>
-													Build Servers ({buildServers?.length || 0})
-												</SelectLabel>
-											</SelectGroup>
-										</SelectContent>
-									</Select>
-									<FormDescription>
-										Select a build server to handle the build process for this
-										application.
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
-							)}
+						<Select
+							selectedOption={
+								serverOptions.find((o) => o.value === serverId) ?? NONE
+							}
+							options={serverOptions}
+							onChange={({ detail }) => {
+								const next = detail.selectedOption.value ?? "";
+								setServerId(next);
+								if (!next) setRegistryId("");
+							}}
 						/>
-
-						<FormField
-							control={form.control}
-							name="buildRegistryId"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Build Registry</FormLabel>
-									<Select
-										onValueChange={(value) => {
-											field.onChange(value);
-											// If setting to "none", also reset build server to "none"
-											if (value === "none") {
-												form.setValue("buildServerId", "none");
-											}
-										}}
-										value={field.value || "none"}
-									>
-										<FormControl>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a registry" />
-											</SelectTrigger>
-										</FormControl>
-										<SelectContent>
-											<SelectGroup>
-												<SelectItem value="none">
-													<span className="flex items-center gap-2">
-														<span>None</span>
-													</span>
-												</SelectItem>
-												{registries?.map((registry) => (
-													<SelectItem
-														key={registry.registryId}
-														value={registry.registryId}
-													>
-														{registry.registryName}
-													</SelectItem>
-												))}
-												<SelectLabel>
-													Registries ({registries?.length || 0})
-												</SelectLabel>
-											</SelectGroup>
-										</SelectContent>
-									</Select>
-									<FormDescription>
-										Select a registry to store the built images from the build
-										server.
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
-							)}
+					</FormField>
+					<FormField
+						label="Registry"
+						description="Stores the built image for the deployment server to pull."
+					>
+						<Select
+							selectedOption={
+								registryOptions.find((o) => o.value === registryId) ?? NONE
+							}
+							options={registryOptions}
+							onChange={({ detail }) => {
+								const next = detail.selectedOption.value ?? "";
+								setRegistryId(next);
+								if (!next) setServerId("");
+							}}
 						/>
-
-						<div className="flex w-full justify-end">
-							<Button isLoading={isPending} type="submit">
-								Save
-							</Button>
-						</div>
-					</form>
-				</Form>
-			</CardContent>
-		</Card>
+					</FormField>
+				</ColumnLayout>
+				<Alert type="info">
+					After the build finishes, the deployment server takes a few seconds to
+					pull the image. That download isn't in the build logs; check the Logs
+					tab to see the container start.
+				</Alert>
+			</SpaceBetween>
+		</Container>
 	);
 };
