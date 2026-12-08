@@ -28,7 +28,6 @@ import {
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
-import { useWhitelabelingPublic } from "~/utils/hooks/use-whitelabeling";
 
 const loginSchema = z
 	.object({
@@ -79,7 +78,6 @@ function ResetPasswordPage() {
 
 function ResetPassword() {
 	const { token: tokenResetPassword } = Route.useSearch();
-	const { config: whitelabeling } = useWhitelabelingPublic();
 	const [token, setToken] = useState<string | null>(tokenResetPassword ?? null);
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -124,19 +122,7 @@ function ResetPassword() {
 			<div className="flex flex-col items-center gap-4 w-full">
 				<CardTitle className="text-2xl font-bold flex flex-row gap-2 items-center">
 					<Link to="/" className="flex flex-row items-center gap-2">
-						<Logo
-							className="size-12"
-							logoUrl={
-								whitelabeling?.loginLogoUrl ||
-								whitelabeling?.logoUrl ||
-								undefined
-							}
-							logoLightUrl={
-								whitelabeling?.loginLogoLightUrl ||
-								whitelabeling?.logoLightUrl ||
-								undefined
-							}
-						/>
+						<Logo className="size-12" />
 					</Link>
 					Reset Password
 				</CardTitle>

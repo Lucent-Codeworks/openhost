@@ -14,12 +14,10 @@ import { CardDescription, CardTitle } from "@/components/ui/card";
 import { appRouter } from "@/server/api/root";
 import { api } from "@/utils/api";
 import { generateServerSideHelper } from "@/utils/create-server-helpers";
-import { useWhitelabelingPublic } from "@/utils/hooks/use-whitelabeling";
 
 export default function OwnershipTransferPage() {
 	const router = useRouter();
 	const utils = api.useUtils();
-	const { config: whitelabeling } = useWhitelabelingPublic();
 	const { data: transfer, isLoading } =
 		api.ownershipTransfer.incoming.useQuery();
 	const { mutateAsync: acceptTransfer, isPending: isAccepting } =
@@ -32,19 +30,7 @@ export default function OwnershipTransferPage() {
 			<div className="flex flex-col items-center gap-4 w-full max-w-md px-4">
 				<CardTitle className="text-2xl font-bold flex items-center gap-2">
 					<Link href="/" className="flex flex-row items-center gap-2">
-						<Logo
-							className="size-12"
-							logoUrl={
-								whitelabeling?.loginLogoUrl ||
-								whitelabeling?.logoUrl ||
-								undefined
-							}
-							logoLightUrl={
-								whitelabeling?.loginLogoLightUrl ||
-								whitelabeling?.logoLightUrl ||
-								undefined
-							}
-						/>
+						<Logo className="size-12" />
 					</Link>
 					Ownership Transfer
 				</CardTitle>
@@ -157,7 +143,6 @@ export async function getServerSideProps(ctx: GetServerSidePropsContext) {
 	}
 
 	const helpers = generateServerSideHelper(appRouter, ctx);
-	await helpers.whitelabeling.getPublic.prefetch();
 
 	return {
 		props: {

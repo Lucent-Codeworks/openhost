@@ -53,7 +53,6 @@ import { Route as DashboardSettingsSshKeysRouteImport } from './routes/dashboard
 import { Route as DashboardSettingsSsoRouteImport } from './routes/dashboard/settings/sso'
 import { Route as DashboardSettingsTagsRouteImport } from './routes/dashboard/settings/tags'
 import { Route as DashboardSettingsUsersRouteImport } from './routes/dashboard/settings/users'
-import { Route as DashboardSettingsWhitelabelingRouteImport } from './routes/dashboard/settings/whitelabeling'
 import { Route as DashboardSettingsDnsIndexRouteImport } from './routes/dashboard/settings/dns/index'
 import { Route as DashboardSettingsDnsDnsProviderIdIndexRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/index'
 import { Route as DashboardSettingsDnsDnsProviderIdZoneIdRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/$zoneId'
@@ -306,12 +305,6 @@ const DashboardSettingsUsersRoute = DashboardSettingsUsersRouteImport.update({
   path: '/settings/users',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
-const DashboardSettingsWhitelabelingRoute =
-  DashboardSettingsWhitelabelingRouteImport.update({
-    id: '/settings/whitelabeling',
-    path: '/settings/whitelabeling',
-    getParentRoute: () => DashboardRouteRoute,
-  } as any)
 const DashboardSettingsDnsIndexRoute =
   DashboardSettingsDnsIndexRouteImport.update({
     id: '/settings/dns/',
@@ -445,7 +438,6 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/sso': typeof DashboardSettingsSsoRoute
   '/dashboard/settings/tags': typeof DashboardSettingsTagsRoute
   '/dashboard/settings/users': typeof DashboardSettingsUsersRoute
-  '/dashboard/settings/whitelabeling': typeof DashboardSettingsWhitelabelingRoute
   '/dashboard/sandboxes/': typeof DashboardSandboxesIndexRoute
   '/dashboard/settings/dns/': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
@@ -504,7 +496,6 @@ export interface FileRoutesByTo {
   '/dashboard/settings/sso': typeof DashboardSettingsSsoRoute
   '/dashboard/settings/tags': typeof DashboardSettingsTagsRoute
   '/dashboard/settings/users': typeof DashboardSettingsUsersRoute
-  '/dashboard/settings/whitelabeling': typeof DashboardSettingsWhitelabelingRoute
   '/dashboard/sandboxes': typeof DashboardSandboxesIndexRoute
   '/dashboard/settings/dns': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
@@ -564,7 +555,6 @@ export interface FileRoutesById {
   '/dashboard/settings/sso': typeof DashboardSettingsSsoRoute
   '/dashboard/settings/tags': typeof DashboardSettingsTagsRoute
   '/dashboard/settings/users': typeof DashboardSettingsUsersRoute
-  '/dashboard/settings/whitelabeling': typeof DashboardSettingsWhitelabelingRoute
   '/dashboard/sandboxes/': typeof DashboardSandboxesIndexRoute
   '/dashboard/settings/dns/': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
@@ -625,7 +615,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/sso'
     | '/dashboard/settings/tags'
     | '/dashboard/settings/users'
-    | '/dashboard/settings/whitelabeling'
     | '/dashboard/sandboxes/'
     | '/dashboard/settings/dns/'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
@@ -684,7 +673,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/sso'
     | '/dashboard/settings/tags'
     | '/dashboard/settings/users'
-    | '/dashboard/settings/whitelabeling'
     | '/dashboard/sandboxes'
     | '/dashboard/settings/dns'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
@@ -743,7 +731,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/sso'
     | '/dashboard/settings/tags'
     | '/dashboard/settings/users'
-    | '/dashboard/settings/whitelabeling'
     | '/dashboard/sandboxes/'
     | '/dashboard/settings/dns/'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
@@ -1081,13 +1068,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsUsersRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/settings/whitelabeling': {
-      id: '/dashboard/settings/whitelabeling'
-      path: '/settings/whitelabeling'
-      fullPath: '/dashboard/settings/whitelabeling'
-      preLoaderRoute: typeof DashboardSettingsWhitelabelingRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
     '/dashboard/settings/dns/': {
       id: '/dashboard/settings/dns/'
       path: '/settings/dns'
@@ -1210,7 +1190,6 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsSsoRoute: typeof DashboardSettingsSsoRoute
   DashboardSettingsTagsRoute: typeof DashboardSettingsTagsRoute
   DashboardSettingsUsersRoute: typeof DashboardSettingsUsersRoute
-  DashboardSettingsWhitelabelingRoute: typeof DashboardSettingsWhitelabelingRoute
   DashboardSandboxesIndexRoute: typeof DashboardSandboxesIndexRoute
   DashboardSettingsDnsIndexRoute: typeof DashboardSettingsDnsIndexRoute
   DashboardSettingsDnsDnsProviderIdZoneIdRoute: typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
@@ -1261,7 +1240,6 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsSsoRoute: DashboardSettingsSsoRoute,
   DashboardSettingsTagsRoute: DashboardSettingsTagsRoute,
   DashboardSettingsUsersRoute: DashboardSettingsUsersRoute,
-  DashboardSettingsWhitelabelingRoute: DashboardSettingsWhitelabelingRoute,
   DashboardSandboxesIndexRoute: DashboardSandboxesIndexRoute,
   DashboardSettingsDnsIndexRoute: DashboardSettingsDnsIndexRoute,
   DashboardSettingsDnsDnsProviderIdZoneIdRoute:

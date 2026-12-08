@@ -30,7 +30,6 @@ import { Input } from "~/components/ui/input";
 import { pushToDataLayer } from "~/lib/analytics";
 import { authClient } from "~/lib/auth-client";
 import { api } from "~/utils/api";
-import { useWhitelabelingPublic } from "~/utils/hooks/use-whitelabeling";
 
 const registerSchema = z
 	.object({
@@ -81,7 +80,6 @@ export const Route = createFileRoute("/invitation")({
 	}),
 	loaderDeps: ({ search }) => ({ token: search.token }),
 	loader: async ({ context, deps: { token } }) => {
-		await context.trpc.whitelabeling.getPublic.prefetch();
 		if (!token) {
 			throw redirect({ to: "/" });
 		}
@@ -115,7 +113,6 @@ function InvitationPage() {
 const Invitation = () => {
 	const { token, isCloud, userAlreadyExists } = Route.useLoaderData();
 	const navigate = useNavigate();
-	const { config: whitelabeling } = useWhitelabelingPublic();
 	const { data } = api.user.getUserByToken.useQuery(
 		{
 			token,
@@ -185,19 +182,7 @@ const Invitation = () => {
 				<div className="flex flex-col items-center gap-4 w-full">
 					<CardTitle className="text-2xl font-bold flex items-center gap-2">
 						<Link to="/" className="flex flex-row items-center gap-2">
-							<Logo
-								className="size-12"
-								logoUrl={
-									whitelabeling?.loginLogoUrl ||
-									whitelabeling?.logoUrl ||
-									undefined
-								}
-								logoLightUrl={
-									whitelabeling?.loginLogoLightUrl ||
-									whitelabeling?.logoLightUrl ||
-									undefined
-								}
-							/>
+							<Logo className="size-12" />
 						</Link>
 						Invitation
 					</CardTitle>

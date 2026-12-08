@@ -207,8 +207,6 @@ const PATHS_WITHOUT_PLAN = new Set([
 	"organization.one",
 	"organization.active",
 	"organization.setDefault",
-	"whitelabeling.get",
-	"whitelabeling.getPublic",
 	"settings.isCloud",
 	"settings.getDokployVersion",
 	"settings.getPostHogConfig",

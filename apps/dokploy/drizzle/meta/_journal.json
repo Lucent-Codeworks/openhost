@@ -1499,6 +1499,13 @@
       "when": 1796733824052,
       "tag": "0213_audit_log_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 214,
+      "version": "7",
+      "when": 1796734356600,
+      "tag": "0214_remove_whitelabeling",
+      "breakpoints": true
     }
   ]
 }

@@ -853,7 +853,6 @@ export const settingsRouter = createTRPCRouter({
 					"environment",
 					"auditLog",
 					"customRole",
-					"whitelabeling",
 					"sso",
 					"licenseKey",
 					"organization",

@@ -13,7 +13,6 @@ import { ViewAllDialog } from "~/components/shared/view-all-dialog";
 import { Button } from "~/components/ui/button";
 import { CardDescription, CardTitle } from "~/components/ui/card";
 import { api } from "~/utils/api";
-import { useWhitelabelingPublic } from "~/utils/hooks/use-whitelabeling";
 
 export const Route = createFileRoute("/ownership-transfer")({
 	beforeLoad: async ({ context }) => {
@@ -24,9 +23,6 @@ export const Route = createFileRoute("/ownership-transfer")({
 		if (isCloud || !session) {
 			throw redirect({ to: "/" });
 		}
-	},
-	loader: async ({ context }) => {
-		await context.trpc.whitelabeling.getPublic.prefetch();
 	},
 	component: OwnershipTransferPage,
 });
@@ -42,7 +38,6 @@ function OwnershipTransferPage() {
 function OwnershipTransfer() {
 	const navigate = useNavigate();
 	const utils = api.useUtils();
-	const { config: whitelabeling } = useWhitelabelingPublic();
 	const { data: transfer, isLoading } =
 		api.ownershipTransfer.incoming.useQuery();
 	const { mutateAsync: acceptTransfer, isPending: isAccepting } =
@@ -55,19 +50,7 @@ function OwnershipTransfer() {
 			<div className="flex flex-col items-center gap-4 w-full max-w-md px-4">
 				<CardTitle className="text-2xl font-bold flex items-center gap-2">
 					<Link to="/" className="flex flex-row items-center gap-2">
-						<Logo
-							className="size-12"
-							logoUrl={
-								whitelabeling?.loginLogoUrl ||
-								whitelabeling?.logoUrl ||
-								undefined
-							}
-							logoLightUrl={
-								whitelabeling?.loginLogoLightUrl ||
-								whitelabeling?.logoLightUrl ||
-								undefined
-							}
-						/>
+						<Logo className="size-12" />
 					</Link>
 					Ownership Transfer
 				</CardTitle>

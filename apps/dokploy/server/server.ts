@@ -8,7 +8,6 @@ import {
 	createDefaultMiddlewares,
 	createDefaultServerTraefikConfig,
 	createDefaultTraefikConfig,
-	getPublicWhitelabelingConfig,
 	IS_CLOUD,
 	initAuditLogRetentionJob,
 	initCancelDeployments,
@@ -131,11 +130,7 @@ const isLoopback = (req: http.IncomingMessage) => {
 	);
 };
 
-type DocumentData = Omit<DocumentProps, "baseUrl">;
-
 declare global {
-	// Shared with the whitelabeling router, which clears it when branding changes.
-	var __SETTINGS_CACHE: { data: DocumentData; expiresAt: number } | null;
 	// Set by server/dev.mjs, which loads this file through Vite.
 	var __DOKPLOY_DEV: { server: http.Server; vite: ViteDevServer } | undefined;
 }
@@ -149,43 +144,12 @@ const getDevServer = () => {
 	return globalThis.__DOKPLOY_DEV;
 };
 
-// Mirrors _document.getInitialProps, including its 1 minute cache.
 const getDocumentProps = async (
 	req: http.IncomingMessage,
 ): Promise<DocumentProps> => {
 	const host = req.headers.host || "localhost:3000";
 	const protocol = req.headers["x-forwarded-proto"] || "http";
-	const baseUrl = `${protocol}://${host}`;
-
-	const cache = globalThis.__SETTINGS_CACHE;
-	if (cache && cache.expiresAt > Date.now() && cache.data) {
-		return { ...cache.data, baseUrl };
-	}
-
-	const data: DocumentData = {
-		appName: null,
-		appDescription: null,
-		ogImageUrl: null,
-		faviconHref: null,
-		faviconLightHref: null,
-		customCss: null,
-	};
-	try {
-		const config = await getPublicWhitelabelingConfig();
-		if (config) {
-			data.appName = config.appName;
-			data.appDescription = config.appDescription;
-			data.ogImageUrl = config.ogImageUrl;
-			// A raw "<" could close the <style> block; "\3C " is the same character to CSS.
-			data.customCss = config.customCss
-				? config.customCss.replace(/</g, "\\3C ")
-				: null;
-			data.faviconHref = config.faviconUrl || null;
-			data.faviconLightHref = config.faviconLightUrl || null;
-		}
-	} catch {}
-	globalThis.__SETTINGS_CACHE = { data, expiresAt: Date.now() + 60 * 1000 };
-	return { ...data, baseUrl };
+	return { baseUrl: `${protocol}://${host}` };
 };
 
 const handleApi = async (

@@ -40,7 +40,6 @@ export const apiFetch = createIsomorphicFn()
 		fetch(path, { credentials: "same-origin", ...init }),
 	);
 
-/** What Next's _document.getInitialProps computed: the whitelabel branding. */
 export const fetchDocumentProps = async () => {
 	if (globalThis.__DOKPLOY_SSR_API) {
 		return globalThis.__DOKPLOY_SSR_API.documentProps();

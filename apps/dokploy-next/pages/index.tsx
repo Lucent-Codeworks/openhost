@@ -43,7 +43,6 @@ import { cn } from "@/lib/utils";
 import { appRouter } from "@/server/api/root";
 import { api } from "@/utils/api";
 import { generateServerSideHelper } from "@/utils/create-server-helpers";
-import { useWhitelabelingPublic } from "@/utils/hooks/use-whitelabeling";
 
 const LoginSchema = z.object({
 	email: z.string().trim().email(),
@@ -62,7 +61,6 @@ interface Props {
 }
 export default function Home({ IS_CLOUD, enforceSSO }: Props) {
 	const router = useRouter();
-	const { config: whitelabeling } = useWhitelabelingPublic();
 	const { data: showSignInWithSSO } = api.sso.showSignInWithSSO.useQuery();
 	const [isLoginLoading, setIsLoginLoading] = useState(false);
 	const [isPasskeyLoading, setIsPasskeyLoading] = useState(false);
@@ -76,9 +74,7 @@ export default function Home({ IS_CLOUD, enforceSSO }: Props) {
 	const twoFactorCursor = Math.min(twoFactorCaret, twoFactorCode.length);
 	const [isBackupCodeModalOpen, setIsBackupCodeModalOpen] = useState(false);
 	const [backupCode, setBackupCode] = useState("");
-	const [showForgotPassword, setShowForgotPassword] = useState(false);
 
-	const hasCustomPasswordReset = !IS_CLOUD && !!whitelabeling?.supportEmail;
 	const loginForm = useForm<LoginForm>({
 		resolver: zodResolver(LoginSchema),
 		defaultValues: {
@@ -299,36 +295,12 @@ export default function Home({ IS_CLOUD, enforceSSO }: Props) {
 		</>
 	);
 
-	const forgotPasswordContent = (
-		<div className="flex flex-col gap-4">
-			<p className="text-sm text-muted-foreground whitespace-pre-line">
-				{whitelabeling?.passwordResetGuide ||
-					"To reset your password, please contact your administrator. They will help you regain access to your account."}
-			</p>
-			<Button className="w-full" asChild>
-				<a href={`mailto:${whitelabeling?.supportEmail}`}>Get Support</a>
-			</Button>
-		</div>
-	);
-
 	return (
 		<>
 			<div className="flex flex-col space-y-2 text-center">
 				<h1 className="text-2xl font-semibold tracking-tight">
 					<div className="flex flex-row items-center justify-center gap-2">
-						<Logo
-							className="size-12"
-							logoUrl={
-								whitelabeling?.loginLogoUrl ||
-								whitelabeling?.logoUrl ||
-								undefined
-							}
-							logoLightUrl={
-								whitelabeling?.loginLogoLightUrl ||
-								whitelabeling?.logoLightUrl ||
-								undefined
-							}
-						/>
+						<Logo className="size-12" />
 						Sign in
 					</div>
 				</h1>
@@ -343,19 +315,15 @@ export default function Home({ IS_CLOUD, enforceSSO }: Props) {
 			)}
 			<CardContent className="p-0">
 				{!isTwoFactor ? (
-					showForgotPassword ? (
-						forgotPasswordContent
-					) : (
-						<>
-							{enforceSSO ? (
-								<SignInWithSSO enforce />
-							) : showSignInWithSSO ? (
-								<SignInWithSSO>{loginContent}</SignInWithSSO>
-							) : (
-								loginContent
-							)}
-						</>
-					)
+					<>
+						{enforceSSO ? (
+							<SignInWithSSO enforce />
+						) : showSignInWithSSO ? (
+							<SignInWithSSO>{loginContent}</SignInWithSSO>
+						) : (
+							loginContent
+						)}
+					</>
 				) : (
 					<>
 						<form
@@ -516,17 +484,7 @@ export default function Home({ IS_CLOUD, enforceSSO }: Props) {
 							>
 								Lost your password?
 							</Link>
-						) : hasCustomPasswordReset && !isTwoFactor ? (
-							<button
-								type="button"
-								className="hover:underline text-muted-foreground"
-								onClick={() => setShowForgotPassword((prev) => !prev)}
-							>
-								{showForgotPassword
-									? "Go back to login"
-									: "Lost your password?"}
-							</button>
-						) : !hasCustomPasswordReset ? (
+						) : (
 							<Link
 								className="hover:underline text-muted-foreground"
 								href="https://docs.dokploy.com/docs/core/reset-password"
@@ -534,7 +492,7 @@ export default function Home({ IS_CLOUD, enforceSSO }: Props) {
 							>
 								Lost your password?
 							</Link>
-						) : null}
+						)}
 					</div>
 				</div>
 				<div className="p-2" />
@@ -550,7 +508,6 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
 	const helpers = generateServerSideHelper(appRouter, context);
 	// Prefetch the public branding so the login/onboarding logo and app name
 	// render correctly on the server (no flash of default branding).
-	await helpers.whitelabeling.getPublic.prefetch();
 	await helpers.sso.showSignInWithSSO.prefetch();
 
 	if (IS_CLOUD) {

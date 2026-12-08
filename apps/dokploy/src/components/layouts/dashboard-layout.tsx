@@ -1,7 +1,6 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { api } from "~/utils/api";
-import { useWhitelabeling } from "~/utils/hooks/use-whitelabeling";
 import { ImpersonationBar } from "../dashboard/impersonation/impersonation-bar";
 import { useHubSpotChat } from "../shared/analytics";
 import Page from "./side";
@@ -23,8 +22,6 @@ export const DashboardLayout = ({ children, metaName }: Props) => {
 	});
 	const { data: haveRootAccess } = api.user.haveRootAccess.useQuery();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
-	const { config: whitelabeling } = useWhitelabeling();
-	const appName = whitelabeling?.appName || "Dokploy";
 	const { data: currentPlan } = api.stripe.getCurrentPlan.useQuery(undefined, {
 		enabled: isCloud === true,
 		refetchOnWindowFocus: false,
@@ -54,11 +51,7 @@ export const DashboardLayout = ({ children, metaName }: Props) => {
 
 	return (
 		<>
-			{metaName && (
-				<title>
-					{metaName} | {appName}
-				</title>
-			)}
+			{metaName && <title>{metaName} | Dokploy</title>}
 			<Page>{children}</Page>
 			{haveRootAccess === true && <ImpersonationBar />}
 		</>

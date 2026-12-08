@@ -63,13 +63,8 @@ const RootDocument = ({ children }: { children: ReactNode }) => (
 );
 
 const documentHead = (props: DocumentProps | undefined) => {
-	const title = props?.appName || "Dokploy";
-	const description = props?.appDescription || DEFAULT_DESCRIPTION;
-	let ogImage = props?.ogImageUrl || "/og.png";
-	if (ogImage.startsWith("/") && props?.baseUrl) {
-		ogImage = `${props.baseUrl}${ogImage}`;
-	}
-	const favicon = props?.faviconHref || "/icon.svg";
+	const title = "Dokploy";
+	const ogImage = props?.baseUrl ? `${props.baseUrl}/og.png` : "/og.png";
 
 	return {
 		meta: [
@@ -77,29 +72,13 @@ const documentHead = (props: DocumentProps | undefined) => {
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
 			{ title },
 			{ property: "og:title", content: title },
-			{ property: "og:description", content: description },
+			{ property: "og:description", content: DEFAULT_DESCRIPTION },
 			{ property: "og:image", content: ogImage },
 		],
 		links: [
 			{ rel: "stylesheet", href: appCss },
-			...(props?.faviconLightHref
-				? [
-						{
-							rel: "icon",
-							href: favicon,
-							media: "(prefers-color-scheme: dark)",
-						},
-						{
-							rel: "icon",
-							href: props.faviconLightHref,
-							media: "(prefers-color-scheme: light)",
-						},
-					]
-				: [{ rel: "icon", href: favicon }]),
+			{ rel: "icon", href: "/icon.svg" },
 		],
-		styles: props?.customCss
-			? [{ id: "whitelabeling-styles", children: props.customCss }]
-			: [],
 	};
 };
 

@@ -34,7 +34,6 @@ import {
 import { Input } from "~/components/ui/input";
 import { pushToDataLayer } from "~/lib/analytics";
 import { authClient } from "~/lib/auth-client";
-import { useWhitelabelingPublic } from "~/utils/hooks/use-whitelabeling";
 
 const registerSchema = z
 	.object({
@@ -92,8 +91,7 @@ export const Route = createFileRoute("/register")({
 		}
 		return { isCloud };
 	},
-	loader: async ({ context }) => {
-		await context.trpc.whitelabeling.getPublic.prefetch();
+	loader: ({ context }) => {
 		return { isCloud: context.isCloud };
 	},
 	component: RegisterPage,
@@ -112,7 +110,6 @@ const Register = () => {
 	const { isCloud } = Route.useLoaderData();
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
-	const { config: whitelabeling } = useWhitelabelingPublic();
 	const [isError, setIsError] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [data, setData] = useState<any>(null);
@@ -162,19 +159,7 @@ const Register = () => {
 				<div className="flex flex-col items-center gap-4 w-full">
 					<CardTitle className="text-2xl font-bold flex  items-center gap-2">
 						<Link to="/" className="flex flex-row items-center gap-2">
-							<Logo
-								className="size-12"
-								logoUrl={
-									whitelabeling?.loginLogoUrl ||
-									whitelabeling?.logoUrl ||
-									undefined
-								}
-								logoLightUrl={
-									whitelabeling?.loginLogoLightUrl ||
-									whitelabeling?.logoLightUrl ||
-									undefined
-								}
-							/>
+							<Logo className="size-12" />
 						</Link>
 						{isCloud ? "Create your Dokploy account" : "Setup the server"}
 					</CardTitle>

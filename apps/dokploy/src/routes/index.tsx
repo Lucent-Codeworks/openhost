@@ -39,7 +39,6 @@ import { Label } from "~/components/ui/label";
 import { authClient } from "~/lib/auth-client";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
-import { useWhitelabelingPublic } from "~/utils/hooks/use-whitelabeling";
 
 const LoginSchema = z.object({
 	email: z.string().trim().email(),
@@ -68,10 +67,7 @@ export const Route = createFileRoute("/")({
 		return { isCloud };
 	},
 	loader: async ({ context }) => {
-		await Promise.all([
-			context.trpc.whitelabeling.getPublic.prefetch(),
-			context.trpc.sso.showSignInWithSSO.prefetch(),
-		]);
+		await Promise.all([context.trpc.sso.showSignInWithSSO.prefetch()]);
 		const enforceSSO = context.isCloud
 			? false
 			: await context.trpc.sso.enforceSSO.fetch().catch(() => false);
@@ -93,7 +89,6 @@ function Home() {
 	const { error: queryError } = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
 	const queryClient = useQueryClient();
-	const { config: whitelabeling } = useWhitelabelingPublic();
 	const { data: showSignInWithSSO } = api.sso.showSignInWithSSO.useQuery();
 	const [isLoginLoading, setIsLoginLoading] = useState(false);
 	const [isPasskeyLoading, setIsPasskeyLoading] = useState(false);
@@ -107,9 +102,7 @@ function Home() {
 	const twoFactorCursor = Math.min(twoFactorCaret, twoFactorCode.length);
 	const [isBackupCodeModalOpen, setIsBackupCodeModalOpen] = useState(false);
 	const [backupCode, setBackupCode] = useState("");
-	const [showForgotPassword, setShowForgotPassword] = useState(false);
 
-	const hasCustomPasswordReset = !IS_CLOUD && !!whitelabeling?.supportEmail;
 	const loginForm = useForm<LoginForm>({
 		resolver: zodResolver(LoginSchema),
 		defaultValues: {
@@ -332,36 +325,12 @@ function Home() {
 		</>
 	);
 
-	const forgotPasswordContent = (
-		<div className="flex flex-col gap-4">
-			<p className="text-sm text-muted-foreground whitespace-pre-line">
-				{whitelabeling?.passwordResetGuide ||
-					"To reset your password, please contact your administrator. They will help you regain access to your account."}
-			</p>
-			<Button className="w-full" asChild>
-				<a href={`mailto:${whitelabeling?.supportEmail}`}>Get Support</a>
-			</Button>
-		</div>
-	);
-
 	return (
 		<>
 			<div className="flex flex-col space-y-2 text-center">
 				<h1 className="text-2xl font-semibold tracking-tight">
 					<div className="flex flex-row items-center justify-center gap-2">
-						<Logo
-							className="size-12"
-							logoUrl={
-								whitelabeling?.loginLogoUrl ||
-								whitelabeling?.logoUrl ||
-								undefined
-							}
-							logoLightUrl={
-								whitelabeling?.loginLogoLightUrl ||
-								whitelabeling?.logoLightUrl ||
-								undefined
-							}
-						/>
+						<Logo className="size-12" />
 						Sign in
 					</div>
 				</h1>
@@ -376,19 +345,15 @@ function Home() {
 			)}
 			<CardContent className="p-0">
 				{!isTwoFactor ? (
-					showForgotPassword ? (
-						forgotPasswordContent
-					) : (
-						<>
-							{enforceSSO ? (
-								<SignInWithSSO enforce />
-							) : showSignInWithSSO ? (
-								<SignInWithSSO>{loginContent}</SignInWithSSO>
-							) : (
-								loginContent
-							)}
-						</>
-					)
+					<>
+						{enforceSSO ? (
+							<SignInWithSSO enforce />
+						) : showSignInWithSSO ? (
+							<SignInWithSSO>{loginContent}</SignInWithSSO>
+						) : (
+							loginContent
+						)}
+					</>
 				) : (
 					<>
 						<form
@@ -549,17 +514,7 @@ function Home() {
 							>
 								Lost your password?
 							</Link>
-						) : hasCustomPasswordReset && !isTwoFactor ? (
-							<button
-								type="button"
-								className="hover:underline text-muted-foreground"
-								onClick={() => setShowForgotPassword((prev) => !prev)}
-							>
-								{showForgotPassword
-									? "Go back to login"
-									: "Lost your password?"}
-							</button>
-						) : !hasCustomPasswordReset ? (
+						) : (
 							<a
 								className="hover:underline text-muted-foreground"
 								href="https://docs.dokploy.com/docs/core/reset-password"
@@ -568,7 +523,7 @@ function Home() {
 							>
 								Lost your password?
 							</a>
-						) : null}
+						)}
 					</div>
 				</div>
 				<div className="p-2" />
