@@ -112,12 +112,15 @@ interface Props {
 		| "mongo"
 		| "mysql"
 		| "redis";
+	/** Replaces the default button, e.g. with a menu item. */
+	children?: React.ReactNode;
 }
 
 export const HandleVolumeBackups = ({
 	id,
 	volumeBackupId,
 	volumeBackupType,
+	children,
 }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const [cacheType, setCacheType] = useState<CacheType>("cache");
@@ -268,20 +271,21 @@ export const HandleVolumeBackups = ({
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				{volumeBackupId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10"
-					>
-						<PenBoxIcon className="size-3.5 text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<Button>
-						<PlusCircle className="w-4 h-4 mr-2" />
-						Add Volume Backup
-					</Button>
-				)}
+				{children ??
+					(volumeBackupId ? (
+						<Button
+							variant="ghost"
+							size="icon"
+							className="group hover:bg-blue-500/10"
+						>
+							<PenBoxIcon className="size-3.5 text-primary group-hover:text-blue-500" />
+						</Button>
+					) : (
+						<Button>
+							<PlusCircle className="w-4 h-4 mr-2" />
+							Add Volume Backup
+						</Button>
+					))}
 			</DialogTrigger>
 			<DialogContent
 				className={cn(
