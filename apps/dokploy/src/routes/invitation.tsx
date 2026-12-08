@@ -1,32 +1,22 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import {
 	STRONG_PASSWORD_MESSAGE,
 	STRONG_PASSWORD_REGEX,
 } from "@dokploy/server/utils/password-validation";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import {
-	createFileRoute,
-	Link,
-	redirect,
-	useNavigate,
-} from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { useFollow } from "~/components/console/use-follow";
+import { RhfInput } from "~/components/kit/rhf";
 import { OnboardingLayout } from "~/components/layouts/onboarding-layout";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Logo } from "~/components/shared/logo";
-import { Button } from "~/components/ui/button";
-import { CardContent, CardDescription, CardTitle } from "~/components/ui/card";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
 import { pushToDataLayer } from "~/lib/analytics";
 import { authClient } from "~/lib/auth-client";
 import { api } from "~/utils/api";
@@ -113,13 +103,11 @@ function InvitationPage() {
 const Invitation = () => {
 	const { token, isCloud, userAlreadyExists } = Route.useLoaderData();
 	const navigate = useNavigate();
+	const follow = useFollow();
+	const [error, setError] = useState<string | null>(null);
 	const { data } = api.user.getUserByToken.useQuery(
-		{
-			token,
-		},
-		{
-			enabled: !!token,
-		},
+		{ token },
+		{ enabled: !!token },
 	);
 
 	const form = useForm<Register>({
@@ -136,14 +124,17 @@ const Invitation = () => {
 	useEffect(() => {
 		if (data?.email) {
 			form.reset({
-				email: data?.email || "",
+				name: "",
+				lastName: "",
+				email: data.email,
 				password: "",
 				confirmPassword: "",
 			});
 		}
-	}, [form, form.reset, form.formState.isSubmitSuccessful, data]);
+	}, [form, data]);
 
 	const onSubmit = async (values: Register) => {
+		setError(null);
 		try {
 			const { error } = await authClient.signUp.email({
 				email: values.email,
@@ -158,188 +149,102 @@ const Invitation = () => {
 			});
 
 			if (error) {
-				toast.error(error.message);
+				setError(error.message || "An error occurred");
 				return;
 			}
 
-			const _result = await authClient.organization.acceptInvitation({
+			await authClient.organization.acceptInvitation({
 				invitationId: token,
 			});
 
-			toast.success("Account created successfully");
+			notify("success", {
+				header: "Account created",
+				keepOnNavigate: true,
+			});
 			if (isCloud) {
 				pushToDataLayer("sign_up", { method: "invitation" });
 			}
 			navigate({ to: "/dashboard/home" });
 		} catch {
-			toast.error("An error occurred while creating your account");
+			setError("An error occurred while creating your account");
 		}
 	};
 
+	if (userAlreadyExists) {
+		return (
+			<Container header={<Header variant="h1">You've been invited</Header>}>
+				<SpaceBetween size="m">
+					<Alert type="success" header="Valid invitation">
+						You already have an account with this email. Sign in to accept the
+						invitation.
+					</Alert>
+					<Button variant="primary" href="/" onFollow={follow}>
+						Sign in
+					</Button>
+				</SpaceBetween>
+			</Container>
+		);
+	}
+
 	return (
-		<div>
-			<div className="flex  h-screen w-full items-center justify-center ">
-				<div className="flex flex-col items-center gap-4 w-full">
-					<CardTitle className="text-2xl font-bold flex items-center gap-2">
-						<Link to="/" className="flex flex-row items-center gap-2">
-							<Logo className="size-12" />
-						</Link>
-						Invitation
-					</CardTitle>
-					{userAlreadyExists ? (
-						<div className="flex flex-col gap-4 justify-center items-center">
-							<AlertBlock type="success">
-								<div className="flex flex-col gap-2">
-									<span className="font-medium">Valid Invitation!</span>
-									<span className="text-sm text-green-600 dark:text-green-400">
-										We detected that you already have an account with this
-										email. Please sign in to accept the invitation.
-									</span>
-								</div>
-							</AlertBlock>
-
-							<Button asChild variant="default" className="w-full">
-								<Link to="/">Sign In</Link>
-							</Button>
-						</div>
-					) : (
-						<>
-							<CardDescription>
-								Fill the form below to create your account
-							</CardDescription>
-							<div className="w-full">
-								<div className="p-3" />
-
-								{/* {isError && (
-									<div className="mx-5 my-2 flex flex-row items-center gap-2 rounded-lg bg-red-50 p-2 dark:bg-red-950">
-										<AlertTriangle className="text-red-600 dark:text-red-400" />
-										<span className="text-sm text-red-600 dark:text-red-400">
-											{error?.message}
-										</span>
-									</div>
-								)} */}
-
-								<CardContent className="p-0">
-									<Form {...form}>
-										<form
-											onSubmit={form.handleSubmit(onSubmit)}
-											className="grid gap-4"
-										>
-											<div className="space-y-4">
-												<FormField
-													control={form.control}
-													name="name"
-													render={({ field }) => (
-														<FormItem>
-															<FormLabel>First Name</FormLabel>
-															<FormControl>
-																<Input placeholder="John" {...field} />
-															</FormControl>
-															<FormMessage />
-														</FormItem>
-													)}
-												/>
-												<FormField
-													control={form.control}
-													name="lastName"
-													render={({ field }) => (
-														<FormItem>
-															<FormLabel>Last Name</FormLabel>
-															<FormControl>
-																<Input placeholder="Doe" {...field} />
-															</FormControl>
-															<FormMessage />
-														</FormItem>
-													)}
-												/>
-												<FormField
-													control={form.control}
-													name="email"
-													render={({ field }) => (
-														<FormItem>
-															<FormLabel>Email</FormLabel>
-															<FormControl>
-																<Input
-																	disabled
-																	placeholder="Email"
-																	{...field}
-																/>
-															</FormControl>
-															<FormMessage />
-														</FormItem>
-													)}
-												/>
-												<FormField
-													control={form.control}
-													name="password"
-													render={({ field }) => (
-														<FormItem>
-															<FormLabel>Password</FormLabel>
-															<FormControl>
-																<Input
-																	type="password"
-																	placeholder="Password"
-																	{...field}
-																/>
-															</FormControl>
-															<FormMessage />
-														</FormItem>
-													)}
-												/>
-
-												<FormField
-													control={form.control}
-													name="confirmPassword"
-													render={({ field }) => (
-														<FormItem>
-															<FormLabel>Confirm Password</FormLabel>
-															<FormControl>
-																<Input
-																	type="password"
-																	placeholder="Confirm Password"
-																	{...field}
-																/>
-															</FormControl>
-															<FormMessage />
-														</FormItem>
-													)}
-												/>
-
-												<Button
-													type="submit"
-													isLoading={form.formState.isSubmitting}
-													className="w-full"
-												>
-													Register
-												</Button>
-											</div>
-
-											<div className="mt-4 text-sm flex flex-row justify-between gap-2 w-full">
-												{isCloud && (
-													<>
-														<Link
-															className="hover:underline text-muted-foreground"
-															to="/"
-														>
-															Login
-														</Link>
-														<Link
-															className="hover:underline text-muted-foreground"
-															to="/send-reset-password"
-														>
-															Lost your password?
-														</Link>
-													</>
-												)}
-											</div>
-										</form>
-									</Form>
-								</CardContent>
-							</div>
-						</>
-					)}
-				</div>
-			</div>
-		</div>
+		<Container
+			header={
+				<Header
+					variant="h1"
+					description="Create your account to accept the invitation."
+				>
+					You've been invited
+				</Header>
+			}
+		>
+			<form method="post" onSubmit={form.handleSubmit(onSubmit)}>
+				<SpaceBetween size="m">
+					{error && <Alert type="error">{error}</Alert>}
+					<ColumnLayout columns={2}>
+						<RhfInput
+							control={form.control}
+							name="name"
+							label="First name"
+							autoComplete="given-name"
+						/>
+						<RhfInput
+							control={form.control}
+							name="lastName"
+							label="Last name"
+							autoComplete="family-name"
+						/>
+					</ColumnLayout>
+					<RhfInput
+						control={form.control}
+						name="email"
+						label="Email"
+						type="email"
+						autoComplete="username"
+						readOnly
+					/>
+					<RhfInput
+						control={form.control}
+						name="password"
+						label="Password"
+						type="password"
+						autoComplete="new-password"
+					/>
+					<RhfInput
+						control={form.control}
+						name="confirmPassword"
+						label="Confirm password"
+						type="password"
+						autoComplete="new-password"
+					/>
+					<Button
+						variant="primary"
+						formAction="submit"
+						loading={form.formState.isSubmitting}
+					>
+						Create account
+					</Button>
+				</SpaceBetween>
+			</form>
+		</Container>
 	);
 };
