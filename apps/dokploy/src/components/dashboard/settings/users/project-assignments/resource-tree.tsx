@@ -9,7 +9,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { DEPLOY_STATUS } from "~/components/console/service-status";
 import { useFollow } from "~/components/console/use-follow";
 import { ServiceTypeIcon } from "~/components/shared/service-type-icon";
-import { userName } from "~/components/shared/user-picker";
+import { userName } from "~/components/shared/user-name";
 import { pluralize } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import { extractServices, type Services } from "../add-permissions";

@@ -8,7 +8,7 @@ import { useState } from "react";
 import { notify } from "~/components/console/notify";
 import { ModalFooter } from "~/components/kit/modal-footer";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { userName } from "~/components/shared/user-picker";
+import { userName } from "~/components/shared/user-name";
 import { pluralize } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import {

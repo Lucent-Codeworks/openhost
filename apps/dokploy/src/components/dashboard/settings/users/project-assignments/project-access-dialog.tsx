@@ -7,7 +7,7 @@ import Table from "@cloudscape-design/components/table";
 import TextFilter from "@cloudscape-design/components/text-filter";
 import { useState } from "react";
 import { ModalFooter } from "~/components/kit/modal-footer";
-import { userName } from "~/components/shared/user-picker";
+import { userName } from "~/components/shared/user-name";
 import { matchesSearch, pluralize } from "~/lib/utils";
 import { api } from "~/utils/api";
 
