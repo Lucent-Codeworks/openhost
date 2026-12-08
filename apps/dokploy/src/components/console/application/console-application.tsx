@@ -16,8 +16,6 @@ import { ShowTraefikConfig } from "~/components/dashboard/application/advanced/t
 import { ShowVolumes } from "~/components/dashboard/application/advanced/volumes/show-volumes";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
 import { ShowDockerLogs } from "~/components/dashboard/application/logs/show";
-import { ShowPatches } from "~/components/dashboard/application/patches/show-patches";
-import { ShowPreviewDeployments } from "~/components/dashboard/application/preview-deployments/show-preview-deployments";
 import { ContainerFreeMonitoring } from "~/components/dashboard/monitoring/free/container/show-free-container-monitoring";
 import { ContainerPaidMonitoring } from "~/components/dashboard/monitoring/paid/container/show-paid-container-monitoring";
 import { AssignNetworks } from "~/components/dashboard/networks/assign-networks";
@@ -35,6 +33,8 @@ import { ApplicationConfiguration } from "./configuration";
 import { DeploymentsPanel } from "./deployments-panel";
 import { DomainsPanel } from "./domains-panel";
 import { EnvironmentPanel } from "./environment-panel";
+import { PatchesPanel } from "./patches-panel";
+import { PreviewDeploymentsPanel } from "./preview-deployments-panel";
 import { SchedulesPanel, VolumeBackupsPanel } from "./scheduled-jobs";
 
 const ROUTE =
@@ -206,7 +206,7 @@ export const ConsoleApplication = () => {
 									<DeploymentsPanel application={application} />
 								</TabsContent>
 								<TabsContent value="preview-deployments" className="pt-4">
-									<ShowPreviewDeployments applicationId={applicationId} />
+									<PreviewDeploymentsPanel application={application} />
 								</TabsContent>
 							</>
 						)}
@@ -253,7 +253,7 @@ export const ConsoleApplication = () => {
 							</TabsContent>
 						)}
 						<TabsContent value="patches" className="pt-4">
-							<ShowPatches id={applicationId} type="application" />
+							<PatchesPanel applicationId={applicationId} />
 						</TabsContent>
 						{permissions?.service.create && (
 							<TabsContent
