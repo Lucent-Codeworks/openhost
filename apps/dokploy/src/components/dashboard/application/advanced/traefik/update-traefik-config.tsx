@@ -1,38 +1,16 @@
-import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import Checkbox from "@cloudscape-design/components/checkbox";
+import FormField from "@cloudscape-design/components/form-field";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { Controller, useForm } from "react-hook-form";
 import { parse, stringify, YAMLParseError } from "yaml";
-import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Label } from "~/components/ui/label";
 import { api } from "~/utils/api";
-
-const UpdateTraefikConfigSchema = z.object({
-	traefikConfig: z.string(),
-});
-
-type UpdateTraefikConfig = z.infer<typeof UpdateTraefikConfigSchema>;
 
 interface Props {
 	applicationId: string;
@@ -59,158 +37,123 @@ export const validateAndFormatYAML = (yamlText: string) => {
 	}
 };
 
+const PLACEHOLDER = `http:
+    routers:
+        router-name:
+            rule: Host('domain.com')
+            service: container-name
+            entryPoints:
+                - web
+            tls: false
+            middlewares: []`;
+
 export const UpdateTraefikConfig = ({ applicationId }: Props) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const canWrite = permissions?.traefikFiles.write ?? false;
 	const [open, setOpen] = useState(false);
 	const [skipYamlValidation, setSkipYamlValidation] = useState(false);
 	const { data, refetch } = api.application.readTraefikConfig.useQuery(
-		{
-			applicationId,
-		},
+		{ applicationId },
 		{ enabled: !!applicationId },
 	);
-
 	const { mutateAsync, isPending, error, isError } =
 		api.application.updateTraefikConfig.useMutation();
 
-	const form = useForm<UpdateTraefikConfig>({
-		defaultValues: {
-			traefikConfig: "",
-		},
-		resolver: zodResolver(UpdateTraefikConfigSchema),
+	const form = useForm<{ traefikConfig: string }>({
+		defaultValues: { traefikConfig: "" },
 	});
 
 	useEffect(() => {
-		if (data) {
-			form.reset({
-				traefikConfig: data || "",
-			});
-		}
+		if (data) form.reset({ traefikConfig: data });
 	}, [data]);
 
-	const onSubmit = async (data: UpdateTraefikConfig) => {
+	const close = () => {
+		setOpen(false);
+		form.reset({ traefikConfig: data || "" });
+		setSkipYamlValidation(false);
+	};
+
+	const onSubmit = form.handleSubmit(async ({ traefikConfig }) => {
 		if (!skipYamlValidation) {
-			const { valid, error } = validateAndFormatYAML(data.traefikConfig);
+			const { valid, error } = validateAndFormatYAML(traefikConfig);
 			if (!valid) {
 				form.setError("traefikConfig", {
 					type: "manual",
-					message: (error as string) || "Invalid YAML",
+					message: error || "Invalid YAML",
 				});
 				return;
 			}
 		}
-		form.clearErrors("traefikConfig");
-		await mutateAsync({
-			applicationId,
-			traefikConfig: data.traefikConfig,
-		})
+		await mutateAsync({ applicationId, traefikConfig })
 			.then(async () => {
-				toast.success("Traefik config Updated");
-				refetch();
+				notify("success", { header: "Traefik config updated" });
+				await refetch();
 				setOpen(false);
-				form.reset();
+				setSkipYamlValidation(false);
 			})
 			.catch(() => {
-				toast.error("Error updating the Traefik config");
+				notify("error", { header: "Error updating the Traefik config" });
 			});
-	};
+	});
+
+	if (!canWrite) return null;
 
 	return (
-		<Dialog
-			open={open}
-			onOpenChange={(open) => {
-				setOpen(open);
-				if (!open) {
-					form.reset();
-					setSkipYamlValidation(false);
+		<>
+			<Button onClick={() => setOpen(true)}>Modify</Button>
+			<Modal
+				visible={open}
+				onDismiss={close}
+				size="large"
+				header="Update Traefik config"
+				footer={
+					<ModalFooter
+						onCancel={close}
+						primaryLabel="Update"
+						onPrimary={onSubmit}
+						loading={isPending}
+					/>
 				}
-			}}
-		>
-			{canWrite && (
-				<DialogTrigger asChild>
-					<Button isLoading={isPending}>Modify</Button>
-				</DialogTrigger>
-			)}
-			<DialogContent className="sm:max-w-4xl">
-				<DialogHeader>
-					<DialogTitle>Update traefik config</DialogTitle>
-					<DialogDescription>Update the traefik config</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-
-				<Form {...form}>
-					<form
-						id="hook-form-update-traefik-config"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="w-full space-y-4 overflow-auto"
-					>
-						<div className="flex flex-col">
+			>
+				<SpaceBetween size="m">
+					{isError && <Alert type="error">{error?.message}</Alert>}
+					<Controller
+						control={form.control}
+						name="traefikConfig"
+						render={({ field, fieldState }) => (
 							<FormField
-								control={form.control}
-								name="traefikConfig"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Traefik config</FormLabel>
-										<FormControl>
-											<CodeEditor
-												lineWrapping
-												wrapperClassName="h-140 font-mono"
-												placeholder={`http:
-routers:
-    router-name:
-        rule: Host('domain.com')
-        service: container-name
-        entryPoints:
-            - web
-        tls: false
-        middlewares: []
-                                                    `}
-												{...field}
-											/>
-										</FormControl>
-
-										<pre>
-											<FormMessage />
+								label="Traefik config"
+								stretch
+								errorText={
+									fieldState.error?.message && (
+										<pre className="whitespace-pre-wrap">
+											{fieldState.error.message}
 										</pre>
-									</FormItem>
-								)}
-							/>
-						</div>
-					</form>
-
-					<DialogFooter className="flex-col sm:flex-row gap-4">
-						<div className="flex flex-col gap-1 w-full sm:w-auto sm:mr-auto">
-							<div className="flex items-center space-x-2">
-								<Checkbox
-									id="skip-yaml-validation-app"
-									checked={skipYamlValidation}
-									onCheckedChange={(checked) =>
-										setSkipYamlValidation(checked === true)
-									}
+									)
+								}
+							>
+								<CodeEditor
+									lineWrapping
+									wrapperClassName="h-140 font-mono"
+									placeholder={PLACEHOLDER}
+									value={field.value}
+									onChange={(value) => {
+										field.onChange(value);
+										form.clearErrors("traefikConfig");
+									}}
 								/>
-								<Label
-									htmlFor="skip-yaml-validation-app"
-									className="text-sm font-normal cursor-pointer"
-								>
-									Skip YAML validation (for Go templating)
-								</Label>
-							</div>
-							<p className="text-sm text-muted-foreground">
-								Check to save configs with Go templating (e.g.{" "}
-								<code className="text-xs">{"{{range}}"}</code>).
-							</p>
-						</div>
-						<Button
-							isLoading={isPending}
-							form="hook-form-update-traefik-config"
-							type="submit"
-						>
-							Update
-						</Button>
-					</DialogFooter>
-				</Form>
-			</DialogContent>
-		</Dialog>
+							</FormField>
+						)}
+					/>
+					<Checkbox
+						checked={skipYamlValidation}
+						onChange={({ detail }) => setSkipYamlValidation(detail.checked)}
+						description="Lets you save configs that use Go templating, such as {{range}}."
+					>
+						Skip YAML validation
+					</Checkbox>
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };
