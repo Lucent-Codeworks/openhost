@@ -1,20 +1,15 @@
-import copy from "copy-to-clipboard";
-import { Copy, Loader2, Trash2 } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { api } from "~/utils/api";
 
 const CONFIRMATION_WORD = "DELETE";
@@ -30,7 +25,8 @@ export const DeleteAccountByEmail = () => {
 	const canConfirm =
 		email.trim().length > 0 && confirmation.trim() === CONFIRMATION_WORD;
 
-	const reset = () => {
+	const close = () => {
+		setOpen(false);
 		setEmail("");
 		setConfirmation("");
 		setRecord(null);
@@ -40,104 +36,89 @@ export const DeleteAccountByEmail = () => {
 		try {
 			const result = await mutateAsync({ email: email.trim() });
 			setRecord(JSON.stringify(result, null, 2));
-			toast.success(`Account ${result.email} deleted`);
+			notify("success", { header: `Account ${result.email} deleted` });
 		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error deleting account",
-			);
+			notify("error", {
+				header: "Couldn't delete the account",
+				content: error instanceof Error ? error.message : undefined,
+			});
 		}
 	};
 
 	return (
-		<Dialog
-			open={open}
-			onOpenChange={(value) => {
-				setOpen(value);
-				if (!value) reset();
-			}}
-		>
-			<DialogTrigger asChild>
-				<Button variant="destructive" className="gap-2">
-					<Trash2 className="h-4 w-4" />
-					Delete account
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>Delete an account by email</DialogTitle>
-					<DialogDescription>
-						Cancels every Stripe subscription and deletes the user with all the
-						organizations they own. Invoices stay in Stripe for accounting. Use
-						it to fulfil data deletion requests.
-					</DialogDescription>
-				</DialogHeader>
+		<>
+			<Button onClick={() => setOpen(true)}>Delete account</Button>
+			<Modal
+				visible={open}
+				onDismiss={close}
+				header={
+					<Header description="Cancels every Stripe subscription and deletes the user with all the organizations they own. Invoices stay in Stripe for accounting. Use it to fulfil data deletion requests.">
+						Delete an account by email
+					</Header>
+				}
+				footer={
+					record ? (
+						<ModalFooter onCancel={close} cancelLabel="Close" />
+					) : (
+						<ModalFooter
+							onCancel={close}
+							primaryLabel="Delete account"
+							onPrimary={handleDelete}
+							loading={isPending}
+							disabled={!canConfirm}
+						/>
+					)
+				}
+			>
 				{record ? (
-					<div className="flex flex-col gap-3">
-						<AlertBlock type="success">
-							Deletion completed. Keep this record as evidence of the request
-							being fulfilled.
-						</AlertBlock>
-						<pre className="text-xs bg-muted rounded-md p-3 overflow-x-auto max-h-64">
-							{record}
-						</pre>
-						<Button
-							variant="outline"
-							size="sm"
-							className="gap-2 self-end"
-							onClick={() => {
-								copy(record);
-								toast.success("Deletion record copied to clipboard");
-							}}
+					<SpaceBetween size="m">
+						<Alert
+							type="success"
+							action={
+								<CopyToClipboard
+									variant="button"
+									textToCopy={record}
+									copyButtonText="Copy record"
+									copySuccessText="Deletion record copied"
+									copyErrorText="Couldn't copy"
+								/>
+							}
 						>
-							<Copy className="h-4 w-4" />
-							Copy record
-						</Button>
-					</div>
+							Deletion completed. Keep this record as evidence that the request
+							was fulfilled.
+						</Alert>
+						<Box variant="code">
+							<pre className="max-h-64 overflow-auto">{record}</pre>
+						</Box>
+					</SpaceBetween>
 				) : (
-					<div className="flex flex-col gap-4">
-						<div className="flex flex-col gap-2">
-							<Label htmlFor="delete-account-email">Account email</Label>
+					<SpaceBetween size="l">
+						<FormField label="Account email">
 							<Input
-								id="delete-account-email"
 								type="email"
-								autoComplete="off"
+								autoComplete={false}
 								placeholder="user@example.com"
 								value={email}
-								onChange={(e) => setEmail(e.target.value)}
+								onChange={({ detail }) => setEmail(detail.value)}
 							/>
-						</div>
-						<div className="flex flex-col gap-2">
-							<Label htmlFor="delete-account-word">
-								Type <span className="font-mono">{CONFIRMATION_WORD}</span> to
-								confirm
-							</Label>
+						</FormField>
+						<FormField
+							label={
+								<>
+									Type <Box variant="code">{CONFIRMATION_WORD}</Box> to confirm
+								</>
+							}
+						>
 							<Input
-								id="delete-account-word"
-								autoComplete="off"
+								autoComplete={false}
 								placeholder={CONFIRMATION_WORD}
 								value={confirmation}
-								onChange={(e) => setConfirmation(e.target.value)}
+								onChange={({ detail }) => setConfirmation(detail.value)}
 							/>
-						</div>
-					</div>
+						</FormField>
+					</SpaceBetween>
 				)}
-				<DialogFooter>
-					{record ? (
-						<Button variant="outline" onClick={() => setOpen(false)}>
-							Close
-						</Button>
-					) : (
-						<Button
-							variant="destructive"
-							disabled={!canConfirm || isPending}
-							onClick={handleDelete}
-						>
-							{isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-							Delete account
-						</Button>
-					)}
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+			</Modal>
+		</>
 	);
 };
