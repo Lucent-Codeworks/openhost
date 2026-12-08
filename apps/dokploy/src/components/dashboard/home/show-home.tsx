@@ -162,15 +162,7 @@ export const ShowHome = () => {
 			<ColumnLayout columns={4}>
 				<Stat
 					label="Projects"
-					value={
-						<Link
-							href="/dashboard/projects"
-							onFollow={follow}
-							variant="awsui-value-large"
-						>
-							{totals.projects}
-						</Link>
-					}
+					value={totals.projects}
 					detail={`${totals.environments} ${totals.environments === 1 ? "environment" : "environments"}`}
 				/>
 				<Stat

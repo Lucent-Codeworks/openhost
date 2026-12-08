@@ -737,3 +737,20 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 		}
 	}
 }
+
+/* Tailwind's preflight collapses table borders, but Cloudscape tables rely on
+   the browser default (separate) so the table's inline padding indents the
+   first and last columns. Without this, cells sit flush against the container. */
+@layer base {
+	table[class*="awsui_table_"] {
+		border-collapse: separate;
+	}
+}
+
+/* Cloudscape switches links inside table cells to its underlined "primary"
+   variant. Keep them blue but only underline on hover, like the rest of the
+   console. The repeated :not(#\9) outranks Cloudscape's own :not(#\9) scoping. */
+[class*="awsui_body-cell_"]
+	a[class*="awsui_link_"]:not(:hover):not(:focus-visible):not(#\9):not(#\9) {
+	text-decoration-line: none;
+}
