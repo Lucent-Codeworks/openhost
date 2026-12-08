@@ -1,6 +1,8 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { useUiMode } from "~/lib/ui-mode";
 import { api } from "~/utils/api";
+import { ConsoleShell } from "../console/console-shell";
 import { ImpersonationBar } from "../dashboard/impersonation/impersonation-bar";
 import { useHubSpotChat } from "../shared/analytics";
 import Page from "./side";
@@ -17,6 +19,7 @@ interface Props {
 
 export const DashboardLayout = ({ children, metaName }: Props) => {
 	const navigate = useNavigate();
+	const [uiMode] = useUiMode();
 	const pathname = useRouterState({
 		select: (s) => (s.resolvedLocation ?? s.location).pathname,
 	});
@@ -52,7 +55,11 @@ export const DashboardLayout = ({ children, metaName }: Props) => {
 	return (
 		<>
 			{metaName && <title>{metaName} | Dokploy</title>}
-			<Page>{children}</Page>
+			{uiMode === "console" ? (
+				<ConsoleShell>{children}</ConsoleShell>
+			) : (
+				<Page>{children}</Page>
+			)}
 			{haveRootAccess === true && <ImpersonationBar />}
 		</>
 	);

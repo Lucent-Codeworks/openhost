@@ -13,6 +13,7 @@ import {
 	DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { authClient } from "~/lib/auth-client";
+import { useUiMode } from "~/lib/ui-mode";
 import { getFallbackAvatarInitials } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { ModeToggle } from "../ui/modeToggle";
@@ -26,6 +27,7 @@ export const UserNav = () => {
 	const { data } = api.user.get.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const [uiMode, setUiMode] = useUiMode();
 
 	// const { mutateAsync } = api.auth.logout.useMutation();
 
@@ -148,6 +150,17 @@ export const UserNav = () => {
 						Billing
 					</DropdownMenuItem>
 				)}
+				<DropdownMenuSeparator />
+				<DropdownMenuItem
+					className="cursor-pointer"
+					onClick={() =>
+						setUiMode(uiMode === "console" ? "classic" : "console")
+					}
+				>
+					{uiMode === "console"
+						? "Switch to classic UI"
+						: "Try the new console (preview)"}
+				</DropdownMenuItem>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
 					className="cursor-pointer"
