@@ -1,13 +1,11 @@
 import Alert from "@cloudscape-design/components/alert";
-import Autosuggest from "@cloudscape-design/components/autosuggest";
 import Button from "@cloudscape-design/components/button";
 import FormField from "@cloudscape-design/components/form-field";
 import Modal from "@cloudscape-design/components/modal";
 import Select from "@cloudscape-design/components/select";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import debounce from "lodash/debounce";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { notify } from "~/components/console/notify";
@@ -15,7 +13,7 @@ import { ModalFooter } from "~/components/kit/modal-footer";
 import { RhfInput } from "~/components/kit/rhf";
 import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
-import { formatBytes } from "../../database/backups/restore-backup";
+import { BackupFileField } from "../../database/backups/backup-file-field";
 import { type LogLine, parseLogs } from "../../docker/logs/utils";
 import { VirtualLogList } from "../../docker/logs/virtual-log-list";
 
@@ -47,7 +45,6 @@ export const RestoreVolumeBackups = ({
 }: Props) => {
 	const [ownOpen, setOwnOpen] = useState(false);
 	const visible = open ?? ownOpen;
-	const [search, setSearch] = useState("");
 	const [logs, setLogs] = useState<LogLine[]>([]);
 	const [isRestoring, setIsRestoring] = useState(false);
 
@@ -69,14 +66,9 @@ export const RestoreVolumeBackups = ({
 		}
 	};
 
-	const debouncedSearch = useMemo(() => debounce(setSearch, 350), []);
 	const { data: destinations = [] } = api.destination.all.useQuery(undefined, {
 		enabled: visible,
 	});
-	const { data: files = [], isFetching } = api.backup.listBackupFiles.useQuery(
-		{ destinationId, search, serverId: serverId ?? "" },
-		{ enabled: visible && !!destinationId },
-	);
 	const ensureVerified = api.sensitiveAction.ensureVerified.useMutation();
 
 	api.volumeBackups.restoreVolumeBackupWithLogs.useSubscription(
@@ -179,57 +171,12 @@ export const RestoreVolumeBackups = ({
 								</FormField>
 							)}
 						/>
-						<Controller
+						<BackupFileField
 							control={form.control}
 							name="backupFile"
-							render={({ field, fieldState }) => (
-								<FormField
-									label="Backup file"
-									description="Type to search. Pick a folder to look inside it."
-									errorText={fieldState.error?.message}
-								>
-									<Autosuggest
-										value={field.value}
-										onChange={({ detail }) => {
-											field.onChange(detail.value);
-											debouncedSearch(detail.value);
-										}}
-										onSelect={({ detail }) => {
-											const file = files.find((f) => f.Path === detail.value);
-											const next = file?.IsDir
-												? `${detail.value}/`
-												: detail.value;
-											field.onChange(next);
-											setSearch(next);
-										}}
-										options={files.map((f) => ({
-											value: f.Path,
-											description: [
-												formatBytes(f.Size),
-												f.Hashes?.MD5 && `MD5 ${f.Hashes.MD5}`,
-											]
-												.filter(Boolean)
-												.join(" · "),
-											tags: [
-												...(f.IsDir ? ["Folder"] : []),
-												...(f.Path.endsWith(".bin") ? ["Encrypted"] : []),
-											],
-										}))}
-										filteringType="manual"
-										statusType={isFetching ? "loading" : "finished"}
-										loadingText="Searching backups"
-										placeholder={
-											destinationId
-												? "Search backup files"
-												: "Choose a destination first"
-										}
-										disabled={!destinationId}
-										empty="No backup files found"
-										enteredTextLabel={(v) => `Use "${v}"`}
-										invalid={!!fieldState.error}
-									/>
-								</FormField>
-							)}
+							destinationId={destinationId}
+							serverId={serverId}
+							enabled={visible}
 						/>
 						<RhfInput
 							control={form.control}

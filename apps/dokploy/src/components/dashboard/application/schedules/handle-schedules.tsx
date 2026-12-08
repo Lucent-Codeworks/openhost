@@ -5,7 +5,7 @@ import Select from "@cloudscape-design/components/select";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { type ReactNode, useEffect, useState } from "react";
-import { type Control, Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { notify } from "~/components/console/notify";
 import { ModalFooter } from "~/components/kit/modal-footer";
@@ -16,8 +16,6 @@ import { CodeEditor } from "~/components/shared/code-editor";
 import { ComposeServiceField } from "~/components/shared/compose-service-field";
 import { api } from "~/utils/api";
 import { TIMEZONES } from "./timezones";
-
-export { commonCronExpressions } from "~/components/kit/rhf-schedule";
 
 const formSchema = z
 	.object({
@@ -82,14 +80,6 @@ interface Props {
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
 }
-
-export const ScheduleFormField = ({
-	name,
-	formControl,
-}: {
-	name: string;
-	formControl: Control<any>;
-}) => <RhfSchedule control={formControl} name={name} />;
 
 const TIMEZONE_OPTIONS = Object.entries(TIMEZONES).map(([region, zones]) => ({
 	label: region,

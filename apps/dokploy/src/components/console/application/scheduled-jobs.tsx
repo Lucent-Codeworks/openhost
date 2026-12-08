@@ -1,12 +1,10 @@
 import { ChevronDown, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ShowDeploymentsModal } from "~/components/dashboard/application/deployments/show-deployments-modal";
-import {
-	commonCronExpressions,
-	HandleSchedules,
-} from "~/components/dashboard/application/schedules/handle-schedules";
+import { HandleSchedules } from "~/components/dashboard/application/schedules/handle-schedules";
 import { HandleVolumeBackups } from "~/components/dashboard/application/volume-backups/handle-volume-backups";
 import { RestoreVolumeBackups } from "~/components/dashboard/application/volume-backups/restore-volume-backups";
+import { commonCronExpressions } from "~/components/kit/rhf-schedule";
 import { DialogAction } from "~/components/shared/dialog-action";
 import { Button } from "~/components/ui/button";
 import {

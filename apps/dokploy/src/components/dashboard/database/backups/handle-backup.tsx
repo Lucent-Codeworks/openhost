@@ -1,71 +1,20 @@
+import Alert from "@cloudscape-design/components/alert";
+import Badge from "@cloudscape-design/components/badge";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import {
-	CheckIcon,
-	ChevronsUpDown,
-	DatabaseZap,
-	Lock,
-	PenBoxIcon,
-	PlusIcon,
-	RefreshCw,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Command,
-	CommandEmpty,
-	CommandGroup,
-	CommandInput,
-	CommandItem,
-	CommandList,
-} from "~/components/ui/command";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "~/components/ui/popover";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
-import { cn } from "~/lib/utils";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput, RhfSelect, RhfToggle } from "~/components/kit/rhf";
+import { RhfSchedule } from "~/components/kit/rhf-schedule";
+import { Trigger } from "~/components/kit/trigger";
+import { ComposeServiceField } from "~/components/shared/compose-service-field";
 import { api } from "~/utils/api";
-import { ScheduleFormField } from "../../application/schedules/handle-schedules";
-
-type CacheType = "cache" | "fetch";
 
 type DatabaseType =
 	| "postgres"
@@ -74,6 +23,25 @@ type DatabaseType =
 	| "mongo"
 	| "web-server"
 	| "libsql";
+
+const COMPOSE_DATABASES = [
+	{ value: "postgres", label: "PostgreSQL" },
+	{ value: "mariadb", label: "MariaDB" },
+	{ value: "mysql", label: "MySQL" },
+	{ value: "mongo", label: "MongoDB" },
+];
+
+const ID_KEY: Record<DatabaseType, string> = {
+	postgres: "postgresId",
+	mariadb: "mariadbId",
+	mysql: "mysqlId",
+	mongo: "mongoId",
+	libsql: "libsqlId",
+	"web-server": "userId",
+};
+
+const defaultDatabase = (type: DatabaseType) =>
+	type === "web-server" ? "dokploy" : type === "libsql" ? "iku.db" : "";
 
 const Schema = z
 	.object({
@@ -92,7 +60,10 @@ const Schema = z
 		enabled: z.boolean(),
 		includeEncryptionKey: z.boolean(),
 		database: z.string().min(1, "Database required"),
-		keepLatestCount: z.coerce.number().optional(),
+		keepLatestCount: z.preprocess(
+			(v) => (v === "" || v == null ? undefined : Number(v)),
+			z.number().int("Enter a whole number").min(0).optional(),
+		),
 		serviceName: z.string().nullable(),
 		databaseType: z
 			.enum(["postgres", "mariadb", "mysql", "mongo", "web-server", "libsql"])
@@ -199,6 +170,9 @@ interface Props {
 	databaseType?: DatabaseType;
 	refetch: () => void;
 	backupType: "database" | "compose";
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 export const HandleBackup = ({
@@ -207,77 +181,48 @@ export const HandleBackup = ({
 	databaseType = "postgres",
 	refetch,
 	backupType = "database",
+	children,
+	open,
+	onOpenChange,
 }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setOpen = onOpenChange ?? setOwnOpen;
 
-	const { data, isPending } = api.destination.all.useQuery();
+	const { data: destinations, isPending } = api.destination.all.useQuery();
 	const { data: backup } = api.backup.one.useQuery(
-		{
-			backupId: backupId ?? "",
-		},
-		{
-			enabled: !!backupId,
-		},
+		{ backupId: backupId ?? "" },
+		{ enabled: !!backupId },
 	);
-	const [cacheType, setCacheType] = useState<CacheType>("cache");
-	const { mutateAsync: createBackup, isPending: isCreatingPostgresBackup } =
-		backupId
-			? api.backup.update.useMutation()
-			: api.backup.create.useMutation();
+	const create = api.backup.create.useMutation();
+	const update = api.backup.update.useMutation();
+	const saving = create.isPending || update.isPending;
 
 	const form = useForm({
 		defaultValues: {
-			database:
-				databaseType === "web-server"
-					? "dokploy"
-					: databaseType === "libsql"
-						? "iku.db"
-						: "",
+			database: defaultDatabase(databaseType),
 			destinationId: "",
 			enabled: true,
 			includeEncryptionKey: true,
 			prefix: "/",
 			customName: "",
 			schedule: "",
-			keepLatestCount: undefined,
-			serviceName: null,
+			keepLatestCount: undefined as number | undefined,
+			serviceName: null as string | null,
 			databaseType: backupType === "compose" ? undefined : databaseType,
-			backupType: backupType,
+			backupType,
 			metadata: {},
 		},
 		resolver: zodResolver(Schema),
 	});
-	const selectedDestinationId = form.watch("destinationId");
-	const selectedDestination = data?.find(
-		(destination) => destination.destinationId === selectedDestinationId,
+	const selectedDestination = destinations?.find(
+		(d) => d.destinationId === form.watch("destinationId"),
 	);
-
-	const {
-		data: services,
-		isFetching: isLoadingServices,
-		error: errorServices,
-		refetch: refetchServices,
-	} = api.compose.loadServices.useQuery(
-		{
-			composeId: backup?.composeId ?? id ?? "",
-			type: cacheType,
-		},
-		{
-			retry: false,
-			refetchOnWindowFocus: false,
-			enabled: backupType === "compose" && !!backup?.composeId && !!id,
-		},
-	);
+	const composeDatabase = form.watch("databaseType");
 
 	useEffect(() => {
 		form.reset({
-			database: backup?.database
-				? backup?.database
-				: databaseType === "web-server"
-					? "dokploy"
-					: databaseType === "libsql"
-						? "iku.db"
-						: "",
+			database: backup?.database || defaultDatabase(databaseType),
 			destinationId: backup?.destinationId ?? "",
 			enabled: backup?.enabled ?? true,
 			includeEncryptionKey: backup?.includeEncryptionKey ?? true,
@@ -290,41 +235,14 @@ export const HandleBackup = ({
 			backupType: backup?.backupType ?? backupType,
 			metadata: backup?.metadata ?? {},
 		});
-	}, [form, form.reset, backupId, backup]);
+	}, [form, backupId, backup]);
 
 	const onSubmit = async (data: z.infer<typeof Schema>) => {
-		const getDatabaseId =
+		const owner =
 			backupType === "compose"
-				? {
-						composeId: id,
-					}
-				: databaseType === "postgres"
-					? {
-							postgresId: id,
-						}
-					: databaseType === "mariadb"
-						? {
-								mariadbId: id,
-							}
-						: databaseType === "mysql"
-							? {
-									mysqlId: id,
-								}
-							: databaseType === "mongo"
-								? {
-										mongoId: id,
-									}
-								: databaseType === "libsql"
-									? {
-											libsqlId: id,
-										}
-									: databaseType === "web-server"
-										? {
-												userId: id,
-											}
-										: undefined;
-
-		await createBackup({
+				? { composeId: id }
+				: { [ID_KEY[databaseType]]: id };
+		const payload = {
 			destinationId: data.destinationId,
 			prefix: data.prefix,
 			customName: data.customName ?? "",
@@ -335,543 +253,203 @@ export const HandleBackup = ({
 			keepLatestCount: data.keepLatestCount ?? null,
 			databaseType: data.databaseType || databaseType,
 			serviceName: data.serviceName,
-			...getDatabaseId,
-			backupId: backupId ?? "",
+			...owner,
 			backupType,
 			metadata: data.metadata,
-		})
-			.then(async () => {
-				toast.success(`Backup ${backupId ? "Updated" : "Created"}`);
+		};
+		await (backupId
+			? update.mutateAsync({ ...payload, backupId })
+			: create.mutateAsync(payload)
+		)
+			.then(() => {
+				notify("success", {
+					header: backupId ? "Backup updated" : "Backup created",
+				});
 				refetch();
-				setIsOpen(false);
+				setOpen(false);
 			})
 			.catch(() => {
-				toast.error(`Error ${backupId ? "updating" : "creating"} a backup`);
+				notify("error", {
+					header: backupId
+						? "Couldn't update the backup"
+						: "Couldn't create the backup",
+				});
 			});
 	};
 
+	const control = form.control;
+	const lockedDatabase =
+		databaseType === "web-server" || databaseType === "libsql";
+
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				{backupId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 size-8"
-					>
-						<PenBoxIcon className="size-3.5 text-primary group-hover:text-blue-500" />
+		<>
+			{children ? (
+				<Trigger onOpen={() => setOpen(true)}>{children}</Trigger>
+			) : (
+				open === undefined && (
+					<Button iconName="add-plus" onClick={() => setOpen(true)}>
+						Create backup
 					</Button>
-				) : (
-					<Button>
-						<PlusIcon className="h-4 w-4" />
-						{backupId ? "Update Backup" : "Create Backup"}
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle>
-						{backupId ? "Update Backup" : "Create Backup"}
-					</DialogTitle>
-					<DialogDescription>
-						{backupId ? "Update a backup" : "Add a new backup"}
-					</DialogDescription>
-				</DialogHeader>
-
-				<Form {...form}>
-					<form
-						id="hook-form-add-backup"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
+				)
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setOpen(false)}
+				size="medium"
+				header={
+					<Header
+						description={
+							backupId
+								? "Change where and when this backup runs."
+								: "Back up the database to a destination on a schedule."
+						}
 					>
-						<div className="grid grid-cols-1 gap-4">
-							{errorServices && (
-								<AlertBlock type="warning" className="wrap-anywhere">
-									{errorServices?.message}
-								</AlertBlock>
-							)}
-							{backupType === "compose" && (
-								<FormField
-									control={form.control}
-									name="databaseType"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Database Type</FormLabel>
-											<Select
-												value={field.value}
-												onValueChange={(value) => {
-													field.onChange(value as DatabaseType);
-													form.setValue("metadata", {});
-												}}
-											>
-												<SelectTrigger className="w-full">
-													<SelectValue placeholder="Select a database type" />
-												</SelectTrigger>
-												<SelectContent>
-													<SelectItem value="postgres">PostgreSQL</SelectItem>
-													<SelectItem value="mariadb">MariaDB</SelectItem>
-													<SelectItem value="mysql">MySQL</SelectItem>
-													<SelectItem value="mongo">MongoDB</SelectItem>
-												</SelectContent>
-											</Select>
-											<FormMessage />
-										</FormItem>
+						{backupId ? "Edit backup" : "Create backup"}
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={() => setOpen(false)}
+						primaryLabel={backupId ? "Save" : "Create"}
+						onPrimary={() => form.handleSubmit(onSubmit)()}
+						loading={saving}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						form.handleSubmit(onSubmit)();
+					}}
+				>
+					<SpaceBetween size="l">
+						{backupType === "compose" && (
+							<RhfSelect
+								control={control}
+								name="databaseType"
+								label="Database type"
+								placeholder="Select a database type"
+								options={COMPOSE_DATABASES}
+							/>
+						)}
+						<RhfSelect
+							control={control}
+							name="destinationId"
+							label={
+								<SpaceBetween direction="horizontal" size="xs">
+									Destination
+									{selectedDestination?.encryptionEnabled && (
+										<Badge color="green">Encrypted</Badge>
 									)}
-								/>
+								</SpaceBetween>
+							}
+							placeholder="Select a destination"
+							filtering
+							statusType={isPending ? "loading" : "finished"}
+							empty="No destinations"
+							options={(destinations ?? []).map((d) => ({
+								value: d.destinationId,
+								label: d.name,
+							}))}
+						/>
+						{databaseType === "web-server" &&
+							selectedDestination?.encryptionEnabled && (
+								<Alert type="info">
+									The encryption key is stored in this server's database, which
+									is part of this backup. To restore it on a new installation,
+									create a destination with the key you saved elsewhere.
+								</Alert>
 							)}
-							<FormField
-								control={form.control}
-								name="destinationId"
-								render={({ field }) => (
-									<FormItem className="">
-										<FormLabel className="flex items-center gap-2">
-											Destination
-											{selectedDestination?.encryptionEnabled && (
-												<Badge variant="outline">
-													<Lock className="size-3" />
-													Encrypted
-												</Badge>
-											)}
-										</FormLabel>
-										<Popover>
-											<PopoverTrigger asChild>
-												<FormControl>
-													<Button
-														variant="outline"
-														className={cn(
-															"w-full justify-between",
-															!field.value && "text-muted-foreground",
-														)}
-													>
-														{isPending
-															? "Loading...."
-															: field.value
-																? data?.find(
-																		(destination) =>
-																			destination.destinationId === field.value,
-																	)?.name
-																: "Select Destination"}
-
-														<ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-													</Button>
-												</FormControl>
-											</PopoverTrigger>
-											<PopoverContent className="p-0" align="start">
-												<Command>
-													<CommandInput
-														placeholder="Search Destination..."
-														className="h-9"
-													/>
-													{isPending && (
-														<span className="py-6 text-center text-sm">
-															Loading Destinations....
-														</span>
-													)}
-													<CommandEmpty>No destinations found.</CommandEmpty>
-													<CommandList className="max-h-64">
-														<CommandGroup>
-															{data?.map((destination) => (
-																<CommandItem
-																	value={destination.destinationId}
-																	key={destination.destinationId}
-																	onSelect={() => {
-																		form.setValue(
-																			"destinationId",
-																			destination.destinationId,
-																		);
-																	}}
-																>
-																	{destination.name}
-																	<CheckIcon
-																		className={cn(
-																			"ml-auto h-4 w-4",
-																			destination.destinationId === field.value
-																				? "opacity-100"
-																				: "opacity-0",
-																		)}
-																	/>
-																</CommandItem>
-															))}
-														</CommandGroup>
-													</CommandList>
-												</Command>
-											</PopoverContent>
-										</Popover>
-
-										<FormMessage />
-									</FormItem>
-								)}
+						{backupType === "compose" && (
+							<ComposeServiceField
+								control={control}
+								name="serviceName"
+								composeId={backup?.composeId ?? id ?? ""}
+								label="Service name"
+								enabled={isOpen}
 							/>
-							{databaseType === "web-server" &&
-								selectedDestination?.encryptionEnabled && (
-									<AlertBlock type="info">
-										The encryption key is stored in the Dokploy database, which
-										is inside this backup. To restore it on a new installation,
-										create a destination with the key you saved outside Dokploy.
-									</AlertBlock>
-								)}
-							{backupType === "compose" && (
-								<div className="flex flex-row items-end w-full gap-4">
-									<FormField
-										control={form.control}
-										name="serviceName"
-										render={({ field }) => (
-											<FormItem className="w-full">
-												<FormLabel>Service Name</FormLabel>
-												<div className="flex gap-2">
-													<Select
-														onValueChange={field.onChange}
-														value={field.value || undefined}
-													>
-														<FormControl>
-															<SelectTrigger>
-																<SelectValue placeholder="Select a service name" />
-															</SelectTrigger>
-														</FormControl>
-
-														<SelectContent>
-															{services?.map((service, index) => (
-																<SelectItem
-																	value={service}
-																	key={`${service}-${index}`}
-																>
-																	{service}
-																</SelectItem>
-															))}
-															{(!services || services.length === 0) && (
-																<SelectItem value="none" disabled>
-																	Empty
-																</SelectItem>
-															)}
-														</SelectContent>
-													</Select>
-													<TooltipProvider delayDuration={0}>
-														<Tooltip>
-															<TooltipTrigger asChild>
-																<Button
-																	variant="secondary"
-																	type="button"
-																	isLoading={isLoadingServices}
-																	onClick={() => {
-																		if (cacheType === "fetch") {
-																			refetchServices();
-																		} else {
-																			setCacheType("fetch");
-																		}
-																	}}
-																>
-																	<RefreshCw className="size-4 text-muted-foreground" />
-																</Button>
-															</TooltipTrigger>
-															<TooltipContent
-																side="left"
-																sideOffset={5}
-																className="max-w-40"
-															>
-																<p>
-																	Fetch: Will clone the repository and load the
-																	services
-																</p>
-															</TooltipContent>
-														</Tooltip>
-													</TooltipProvider>
-													<TooltipProvider delayDuration={0}>
-														<Tooltip>
-															<TooltipTrigger asChild>
-																<Button
-																	variant="secondary"
-																	type="button"
-																	isLoading={isLoadingServices}
-																	onClick={() => {
-																		if (cacheType === "cache") {
-																			refetchServices();
-																		} else {
-																			setCacheType("cache");
-																		}
-																	}}
-																>
-																	<DatabaseZap className="size-4 text-muted-foreground" />
-																</Button>
-															</TooltipTrigger>
-															<TooltipContent
-																side="left"
-																sideOffset={5}
-																className="max-w-40"
-															>
-																<p>
-																	Cache: If you previously deployed this
-																	compose, it will read the services from the
-																	last deployment/fetch from the repository
-																</p>
-															</TooltipContent>
-														</Tooltip>
-													</TooltipProvider>
-												</div>
-
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								</div>
-							)}
-							<FormField
-								control={form.control}
-								name="database"
-								render={({ field }) => {
-									return (
-										<FormItem>
-											<FormLabel>Database</FormLabel>
-											<FormControl>
-												<Input
-													disabled={
-														databaseType === "web-server" ||
-														databaseType === "libsql"
-													}
-													placeholder={"dokploy"}
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									);
-								}}
+						)}
+						<RhfInput
+							control={control}
+							name="database"
+							label="Database"
+							disabled={lockedDatabase}
+						/>
+						<RhfSchedule control={control} name="schedule" />
+						<RhfInput
+							control={control}
+							name="prefix"
+							label="Destination prefix"
+							placeholder="backups/"
+							description="Path in the bucket where backups are stored. Each service gets its own folder inside it."
+						/>
+						<RhfInput
+							control={control}
+							name="customName"
+							label="Custom file name"
+							placeholder="my-backup"
+							optional
+							description='Added before the generated timestamp, e.g. "...-my-backup-2026-08-03T20-58-22-123Z.sql.gz". Letters, numbers, dots, hyphens and underscores only.'
+						/>
+						<RhfInput
+							control={control}
+							name="keepLatestCount"
+							label="Keep the latest"
+							type="number"
+							optional
+							description="Only keep this many backups in the destination. Leave empty to keep all of them."
+						/>
+						<RhfToggle
+							control={control}
+							name="enabled"
+							label="Enabled"
+							description="Run this backup on its schedule."
+						/>
+						{databaseType === "web-server" && (
+							<RhfToggle
+								control={control}
+								name="includeEncryptionKey"
+								label="Include encryption key"
+								description="Stores the encryption key in the backup so environment variables can be restored on a new server. Anyone with the backup file can decrypt them."
 							/>
-
-							<ScheduleFormField name="schedule" formControl={form.control} />
-
-							<FormField
-								control={form.control}
-								name="prefix"
-								render={({ field }) => {
-									return (
-										<FormItem>
-											<FormLabel>Prefix Destination</FormLabel>
-											<FormControl>
-												<Input placeholder={"dokploy/"} {...field} />
-											</FormControl>
-											<FormDescription>
-												Path in your bucket where backups are stored. Each
-												service gets its own folder inside it.
-											</FormDescription>
-
-											<FormMessage />
-										</FormItem>
-									);
-								}}
+						)}
+						{backupType === "compose" && composeDatabase === "postgres" && (
+							<RhfInput
+								control={control}
+								name="metadata.postgres.databaseUser"
+								label="Database user"
+								placeholder="postgres"
 							/>
-							<FormField
-								control={form.control}
-								name="customName"
-								render={({ field }) => {
-									return (
-										<FormItem>
-											<FormLabel>Custom File Name</FormLabel>
-											<FormControl>
-												<Input placeholder={"my-backup"} {...field} />
-											</FormControl>
-											<FormDescription>
-												Optional. Added before the automatically generated
-												timestamp, e.g.
-												"...-my-backup-2026-08-03T20-58-22-123Z.sql.gz". Only
-												letters, numbers, dots, hyphens and underscores are
-												allowed.
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									);
-								}}
-							/>
-							<FormField
-								control={form.control}
-								name="keepLatestCount"
-								render={({ field }) => {
-									return (
-										<FormItem>
-											<FormLabel>Keep the latest</FormLabel>
-											<FormControl>
-												<Input
-													type="number"
-													placeholder={"keeps all the backups if left empty"}
-													{...field}
-													value={field.value as string}
-												/>
-											</FormControl>
-											<FormDescription>
-												Optional. If provided, only keeps the latest N backups
-												in the cloud.
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									);
-								}}
-							/>
-							<FormField
-								control={form.control}
-								name="enabled"
-								render={({ field }) => (
-									<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 ">
-										<div className="space-y-0.5">
-											<FormLabel>Enabled</FormLabel>
-											<FormDescription>
-												Enable or disable the backup
-											</FormDescription>
-										</div>
-										<FormControl>
-											<Switch
-												checked={field.value}
-												onCheckedChange={field.onChange}
-											/>
-										</FormControl>
-									</FormItem>
-								)}
-							/>
-							{databaseType === "web-server" && (
-								<FormField
-									control={form.control}
-									name="includeEncryptionKey"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 ">
-											<div className="space-y-0.5">
-												<FormLabel>Include encryption key</FormLabel>
-												<FormDescription>
-													Stores the encryption key inside the backup so
-													environment variables can be restored on a new server.
-													Anyone with access to the backup file can decrypt
-													them.
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-							)}
-							{backupType === "compose" && (
+						)}
+						{backupType === "compose" &&
+							(composeDatabase === "mariadb" ||
+								composeDatabase === "mongo") && (
 								<>
-									{form.watch("databaseType") === "postgres" && (
-										<FormField
-											control={form.control}
-											name="metadata.postgres.databaseUser"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>Database User</FormLabel>
-													<FormControl>
-														<Input placeholder="postgres" {...field} />
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-									)}
-
-									{form.watch("databaseType") === "mariadb" && (
-										<>
-											<FormField
-												control={form.control}
-												name="metadata.mariadb.databaseUser"
-												render={({ field }) => (
-													<FormItem>
-														<FormLabel>Database User</FormLabel>
-														<FormControl>
-															<Input placeholder="mariadb" {...field} />
-														</FormControl>
-														<FormMessage />
-													</FormItem>
-												)}
-											/>
-											<FormField
-												control={form.control}
-												name="metadata.mariadb.databasePassword"
-												render={({ field }) => (
-													<FormItem>
-														<FormLabel>Database Password</FormLabel>
-														<FormControl>
-															<Input
-																type="password"
-																placeholder="••••••••"
-																{...field}
-															/>
-														</FormControl>
-														<FormMessage />
-													</FormItem>
-												)}
-											/>
-										</>
-									)}
-
-									{form.watch("databaseType") === "mongo" && (
-										<>
-											<FormField
-												control={form.control}
-												name="metadata.mongo.databaseUser"
-												render={({ field }) => (
-													<FormItem>
-														<FormLabel>Database User</FormLabel>
-														<FormControl>
-															<Input placeholder="mongo" {...field} />
-														</FormControl>
-														<FormMessage />
-													</FormItem>
-												)}
-											/>
-											<FormField
-												control={form.control}
-												name="metadata.mongo.databasePassword"
-												render={({ field }) => (
-													<FormItem>
-														<FormLabel>Database Password</FormLabel>
-														<FormControl>
-															<Input
-																type="password"
-																placeholder="••••••••"
-																{...field}
-															/>
-														</FormControl>
-														<FormMessage />
-													</FormItem>
-												)}
-											/>
-										</>
-									)}
-
-									{form.watch("databaseType") === "mysql" && (
-										<FormField
-											control={form.control}
-											name="metadata.mysql.databaseRootPassword"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>Root Password</FormLabel>
-													<FormControl>
-														<Input
-															type="password"
-															placeholder="••••••••"
-															{...field}
-														/>
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-									)}
+									<RhfInput
+										control={control}
+										name={`metadata.${composeDatabase}.databaseUser`}
+										label="Database user"
+										placeholder={composeDatabase}
+									/>
+									<RhfInput
+										control={control}
+										name={`metadata.${composeDatabase}.databasePassword`}
+										label="Database password"
+										type="password"
+									/>
 								</>
 							)}
-						</div>
-						<DialogFooter>
-							<Button
-								isLoading={isCreatingPostgresBackup}
-								form="hook-form-add-backup"
-								type="submit"
-							>
-								{backupId ? "Update" : "Create"}
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+						{backupType === "compose" && composeDatabase === "mysql" && (
+							<RhfInput
+								control={control}
+								name="metadata.mysql.databaseRootPassword"
+								label="Root password"
+								type="password"
+							/>
+						)}
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };
