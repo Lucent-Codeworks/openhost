@@ -44,60 +44,66 @@ export const auditLogRelations = relations(auditLog, ({ one }) => ({
 export type AuditLog = typeof auditLog.$inferSelect;
 export type NewAuditLog = typeof auditLog.$inferInsert;
 
-export type AuditAction =
-	| "create"
-	| "update"
-	| "delete"
-	| "deploy"
-	| "cancel"
-	| "redeploy"
-	| "login"
-	| "logout"
-	| "restore"
-	| "download"
-	| "run"
-	| "start"
-	| "stop"
-	| "reload"
-	| "rebuild"
-	| "move"
-	| "export"
-	| "import";
+export const AUDIT_ACTIONS = [
+	"create",
+	"update",
+	"delete",
+	"deploy",
+	"cancel",
+	"redeploy",
+	"login",
+	"logout",
+	"restore",
+	"download",
+	"run",
+	"start",
+	"stop",
+	"reload",
+	"rebuild",
+	"move",
+	"export",
+	"import",
+] as const;
 
-export type AuditResourceType =
-	| "project"
-	| "service"
-	| "environment"
-	| "deployment"
-	| "user"
-	| "customRole"
-	| "domain"
-	| "certificate"
-	| "registry"
-	| "server"
-	| "sshKey"
-	| "gitProvider"
-	| "destination"
-	| "notification"
-	| "settings"
-	| "session"
-	| "port"
-	| "redirect"
-	| "security"
-	| "schedule"
-	| "backup"
-	| "volumeBackup"
-	| "docker"
-	| "swarm"
-	| "previewDeployment"
-	| "organization"
-	| "cluster"
-	| "mount"
-	| "application"
-	| "compose"
-	| "network"
-	| "vaultProvider"
-	| "dnsProvider"
-	| "sandbox"
-	| "telemetryProvider"
-	| "ai";
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const AUDIT_RESOURCE_TYPES = [
+	"project",
+	"service",
+	"environment",
+	"deployment",
+	"user",
+	"customRole",
+	"domain",
+	"certificate",
+	"registry",
+	"server",
+	"sshKey",
+	"gitProvider",
+	"destination",
+	"notification",
+	"settings",
+	"session",
+	"port",
+	"redirect",
+	"security",
+	"schedule",
+	"backup",
+	"volumeBackup",
+	"docker",
+	"swarm",
+	"previewDeployment",
+	"organization",
+	"cluster",
+	"mount",
+	"application",
+	"compose",
+	"network",
+	"vaultProvider",
+	"dnsProvider",
+	"sandbox",
+	"telemetryProvider",
+	"ai",
+] as const;
+
+export type AuditResourceType = (typeof AUDIT_RESOURCE_TYPES)[number];

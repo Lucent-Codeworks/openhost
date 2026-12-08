@@ -26,8 +26,8 @@ import {
 	getTrustedProviders,
 	getUserByToken,
 } from "../services/admin";
+import { createAuditLog } from "../services/audit-log";
 import { transferGitProvidersToOrganizationOwner } from "../services/git-provider";
-import { createAuditLog } from "../services/proprietary/audit-log";
 import { resolveOrganizationDefaultRole } from "../services/proprietary/license-key";
 import {
 	isSensitiveActionAllowed,
