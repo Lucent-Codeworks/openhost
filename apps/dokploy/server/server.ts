@@ -290,10 +290,6 @@ const main = async () => {
 	if (IS_CLOUD) {
 		initOnboardingEmailJobs();
 		initInactiveAccountsJob();
-		const { initCloudServerCrons } = await import(
-			"@/server/utils/cloud-server-billing"
-		);
-		initCloudServerCrons();
 	}
 	if (!IS_CLOUD) {
 		console.log("Starting Deployment Worker");

@@ -186,7 +186,7 @@ const auditedProcedure = t.procedure.use(
 	},
 );
 
-const ROUTERS_WITHOUT_PLAN = ["stripe.", "cloudServer.", "sensitiveAction."];
+const ROUTERS_WITHOUT_PLAN = ["stripe.", "sensitiveAction."];
 
 const PATHS_WITHOUT_PLAN = new Set([
 	"user.get",

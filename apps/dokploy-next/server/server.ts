@@ -85,13 +85,6 @@ const started = app.prepare().then(async () => {
 			initInactiveAccountsJob();
 		}
 
-		if (IS_CLOUD) {
-			const { initCloudServerCrons } = await import(
-				"@/server/utils/cloud-server-billing"
-			);
-			initCloudServerCrons();
-		}
-
 		if (!IS_CLOUD) {
 			console.log("Starting Deployment Worker");
 			const { startDeploymentWorker } = await import(

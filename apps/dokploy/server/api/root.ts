@@ -39,7 +39,6 @@ import { postgresRouter } from "./routers/postgres";
 import { previewDeploymentRouter } from "./routers/preview-deployment";
 import { projectRouter } from "./routers/project";
 import { projectExportImportRouter } from "./routers/project-export-import";
-import { cloudServerRouter } from "./routers/proprietary/cloud-server";
 import { redirectsRouter } from "./routers/redirects";
 import { redisRouter } from "./routers/redis";
 import { registryRouter } from "./routers/registry";
@@ -131,7 +130,6 @@ export const appRouter = createTRPCRouter({
 	transfer: transferRouter,
 	sandbox: sandboxRouter,
 	projectExportImport: projectExportImportRouter,
-	cloudServer: cloudServerRouter,
 });
 
 // export type definition of API

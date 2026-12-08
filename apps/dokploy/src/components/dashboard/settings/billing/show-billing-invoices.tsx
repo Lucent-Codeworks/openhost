@@ -1,5 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { CreditCard, FileText, Server } from "lucide-react";
+import { CreditCard, FileText } from "lucide-react";
 import {
 	Card,
 	CardContent,
@@ -15,11 +15,6 @@ const navigationItems = [
 		name: "Subscription",
 		href: "/dashboard/settings/billing",
 		icon: CreditCard,
-	},
-	{
-		name: "Cloud Servers",
-		href: "/dashboard/settings/cloud-servers",
-		icon: Server,
 	},
 	{
 		name: "Invoices",

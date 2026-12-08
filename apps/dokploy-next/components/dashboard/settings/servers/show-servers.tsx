@@ -14,7 +14,6 @@ import {
 	Trash2,
 	User,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -359,51 +358,27 @@ export const ShowServers = () => {
 
 																	<div className="flex-1" />
 
-																	{auth?.role === "owner" &&
-																		server.isCloudServer && (
-																			<Tooltip>
+																	{permissions?.server.delete && (
+																		<Tooltip>
+																			<DeleteServerModal
+																				serverId={server.serverId}
+																				serverName={server.name}
+																			>
 																				<TooltipTrigger asChild>
 																					<Button
 																						variant="ghost"
 																						size="icon"
 																						className="h-9 w-9 text-destructive hover:text-destructive hover:bg-destructive/10"
-																						asChild
 																					>
-																						<Link href="/dashboard/settings/cloud-servers">
-																							<Trash2 className="h-4 w-4" />
-																						</Link>
+																						<Trash2 className="h-4 w-4" />
 																					</Button>
 																				</TooltipTrigger>
-																				<TooltipContent>
-																					<p>
-																						Cloud Server: terminate it in
-																						Billing → Cloud Servers
-																					</p>
-																				</TooltipContent>
-																			</Tooltip>
-																		)}
-																	{permissions?.server.delete &&
-																		!server.isCloudServer && (
-																			<Tooltip>
-																				<DeleteServerModal
-																					serverId={server.serverId}
-																					serverName={server.name}
-																				>
-																					<TooltipTrigger asChild>
-																						<Button
-																							variant="ghost"
-																							size="icon"
-																							className="h-9 w-9 text-destructive hover:text-destructive hover:bg-destructive/10"
-																						>
-																							<Trash2 className="h-4 w-4" />
-																						</Button>
-																					</TooltipTrigger>
-																				</DeleteServerModal>
-																				<TooltipContent>
-																					<p>Delete Server</p>
-																				</TooltipContent>
-																			</Tooltip>
-																		)}
+																			</DeleteServerModal>
+																			<TooltipContent>
+																				<p>Delete Server</p>
+																			</TooltipContent>
+																		</Tooltip>
+																	)}
 																</TooltipProvider>
 															</div>
 														)}

@@ -6,7 +6,6 @@ import {
 	organization,
 	server,
 } from "@dokploy/server/db/schema";
-import { isNotCloudServer } from "@dokploy/server/services/cloud-server";
 import { getWebServerSettings } from "@dokploy/server/services/web-server-settings";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
@@ -101,7 +100,7 @@ export const findPlanServersByUserId = async (userId: string) => {
 	const orgs = await db.query.organization.findMany({
 		where: eq(organization.ownerId, userId),
 		with: {
-			servers: { where: isNotCloudServer() },
+			servers: true,
 		},
 	});
 

@@ -1,9 +1,4 @@
-import {
-	findUserById,
-	hasCloudServers,
-	hasServers,
-	IS_CLOUD,
-} from "@dokploy/server";
+import { findUserById, hasServers, IS_CLOUD } from "@dokploy/server";
 import { getOrganizationOwnerId } from "@dokploy/server/services/sso";
 import Stripe from "stripe";
 import {
@@ -127,8 +122,7 @@ export const hasPlanAccess = async (
 	if (!IS_CLOUD) return true;
 	const owner = await findUserById(ownerId);
 	if (owner.stripeSubscriptionId || owner.isEnterpriseCloud) return true;
-	if (await hasServers(organizationId)) return true;
-	return hasCloudServers(organizationId);
+	return hasServers(organizationId);
 };
 
 export const getBillingStatus = async (

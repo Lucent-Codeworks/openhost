@@ -3,7 +3,6 @@ import { buffer } from "node:stream/consumers";
 import {
 	captureEvent,
 	findUserById,
-	isNotCloudServer,
 	type Server,
 	stableEventUuid,
 } from "@dokploy/server";
@@ -11,7 +10,6 @@ import { db } from "@dokploy/server/db";
 import { and, asc, eq } from "drizzle-orm";
 import Stripe from "stripe";
 import { organization, server, user } from "@/server/db/schema";
-import { handleCloudServerEvent } from "@/server/utils/cloud-server-billing";
 import {
 	sendInvoiceEmail,
 	sendPaymentFailedEmail,
@@ -81,10 +79,6 @@ export default async function handler(
 
 	if (!webhooksAllowed.includes(event.type)) {
 		return sendText(res, 400, "Webhook Error: Invalid Event Type");
-	}
-
-	if (await handleCloudServerEvent(stripe, event)) {
-		return sendJson(res, 200, { received: true });
 	}
 
 	const analyticsEventId = {
@@ -417,7 +411,7 @@ const disableServers = async (userId: string) => {
 			.set({
 				serverStatus: "inactive",
 			})
-			.where(and(eq(server.organizationId, org.id), isNotCloudServer()));
+			.where(eq(server.organizationId, org.id));
 	}
 };
 
@@ -470,7 +464,7 @@ export const findServersByUserIdSorted = async (userId: string) => {
 	const servers: Server[] = [];
 	for (const org of organizations) {
 		const serversByOrg = await db.query.server.findMany({
-			where: and(eq(server.organizationId, org.id), isNotCloudServer()),
+			where: eq(server.organizationId, org.id),
 			orderBy: asc(server.createdAt),
 		});
 		servers.push(...serversByOrg);

@@ -16,7 +16,6 @@ export * from "./services/backup";
 export * from "./services/bitbucket";
 export * from "./services/certificate";
 export * from "./services/certificate-conflicts";
-export * from "./services/cloud-server";
 export * from "./services/cluster";
 export * from "./services/compose";
 export * from "./services/custom-role";

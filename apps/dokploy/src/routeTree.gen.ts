@@ -35,7 +35,6 @@ import { Route as DashboardSettingsAiRouteImport } from './routes/dashboard/sett
 import { Route as DashboardSettingsAuditLogsRouteImport } from './routes/dashboard/settings/audit-logs'
 import { Route as DashboardSettingsBillingRouteImport } from './routes/dashboard/settings/billing'
 import { Route as DashboardSettingsCertificatesRouteImport } from './routes/dashboard/settings/certificates'
-import { Route as DashboardSettingsCloudServersRouteImport } from './routes/dashboard/settings/cloud-servers'
 import { Route as DashboardSettingsDeploymentsRouteImport } from './routes/dashboard/settings/deployments'
 import { Route as DashboardSettingsDestinationsRouteImport } from './routes/dashboard/settings/destinations'
 import { Route as DashboardSettingsGitProvidersRouteImport } from './routes/dashboard/settings/git-providers'
@@ -198,12 +197,6 @@ const DashboardSettingsCertificatesRoute =
   DashboardSettingsCertificatesRouteImport.update({
     id: '/settings/certificates',
     path: '/settings/certificates',
-    getParentRoute: () => DashboardRouteRoute,
-  } as any)
-const DashboardSettingsCloudServersRoute =
-  DashboardSettingsCloudServersRouteImport.update({
-    id: '/settings/cloud-servers',
-    path: '/settings/cloud-servers',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
 const DashboardSettingsDeploymentsRoute =
@@ -413,7 +406,6 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/audit-logs': typeof DashboardSettingsAuditLogsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
-  '/dashboard/settings/cloud-servers': typeof DashboardSettingsCloudServersRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
@@ -470,7 +462,6 @@ export interface FileRoutesByTo {
   '/dashboard/settings/audit-logs': typeof DashboardSettingsAuditLogsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
-  '/dashboard/settings/cloud-servers': typeof DashboardSettingsCloudServersRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
@@ -528,7 +519,6 @@ export interface FileRoutesById {
   '/dashboard/settings/audit-logs': typeof DashboardSettingsAuditLogsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
-  '/dashboard/settings/cloud-servers': typeof DashboardSettingsCloudServersRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
@@ -587,7 +577,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/audit-logs'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
-    | '/dashboard/settings/cloud-servers'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/git-providers'
@@ -644,7 +633,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/audit-logs'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
-    | '/dashboard/settings/cloud-servers'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/git-providers'
@@ -701,7 +689,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/audit-logs'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
-    | '/dashboard/settings/cloud-servers'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/git-providers'
@@ -929,13 +916,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsCertificatesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/settings/cloud-servers': {
-      id: '/dashboard/settings/cloud-servers'
-      path: '/settings/cloud-servers'
-      fullPath: '/dashboard/settings/cloud-servers'
-      preLoaderRoute: typeof DashboardSettingsCloudServersRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
     '/dashboard/settings/deployments': {
       id: '/dashboard/settings/deployments'
       path: '/settings/deployments'
@@ -1152,7 +1132,6 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsAuditLogsRoute: typeof DashboardSettingsAuditLogsRoute
   DashboardSettingsBillingRoute: typeof DashboardSettingsBillingRoute
   DashboardSettingsCertificatesRoute: typeof DashboardSettingsCertificatesRoute
-  DashboardSettingsCloudServersRoute: typeof DashboardSettingsCloudServersRoute
   DashboardSettingsDeploymentsRoute: typeof DashboardSettingsDeploymentsRoute
   DashboardSettingsDestinationsRoute: typeof DashboardSettingsDestinationsRoute
   DashboardSettingsGitProvidersRoute: typeof DashboardSettingsGitProvidersRoute
@@ -1201,7 +1180,6 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsAuditLogsRoute: DashboardSettingsAuditLogsRoute,
   DashboardSettingsBillingRoute: DashboardSettingsBillingRoute,
   DashboardSettingsCertificatesRoute: DashboardSettingsCertificatesRoute,
-  DashboardSettingsCloudServersRoute: DashboardSettingsCloudServersRoute,
   DashboardSettingsDeploymentsRoute: DashboardSettingsDeploymentsRoute,
   DashboardSettingsDestinationsRoute: DashboardSettingsDestinationsRoute,
   DashboardSettingsGitProvidersRoute: DashboardSettingsGitProvidersRoute,
