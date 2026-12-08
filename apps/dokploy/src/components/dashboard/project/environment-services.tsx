@@ -66,6 +66,7 @@ export type EnvironmentService = {
 	status?: "idle" | "running" | "done" | "error";
 	lastDeployDate?: Date | null;
 	icon?: string | null;
+	compose?: { appName: string; composeType: "docker-compose" | "stack" };
 };
 
 type Environment = RouterOutputs["environment"]["one"];
@@ -196,6 +197,7 @@ export const extractServicesFromEnvironment = (
 				serverName: item?.server?.name || null,
 				lastDeployDate,
 				icon: item.icon || null,
+				compose: { appName: item.appName, composeType: item.composeType },
 			};
 		}) || [];
 

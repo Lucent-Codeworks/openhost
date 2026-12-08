@@ -30,6 +30,7 @@ import { PageHeader } from "../page-header";
 import { type ResourceColumn, ResourceTable } from "../resource-table";
 import { serviceLink } from "../service-link";
 import { StatusIndicator, type StatusType } from "../status-indicator";
+import { ComposeContainers } from "./compose-containers";
 
 const ROUTE = "/dashboard/project/$projectId/environment/$environmentId/";
 
@@ -344,6 +345,11 @@ export const ConsoleEnvironment = () => {
 						columns={columns}
 						getRowId={(s) => s.id}
 						loading={isPending}
+						expandable={{
+							canExpand: (s) => !!s.compose,
+							label: (s) => `${s.name} containers`,
+							render: (s) => <ComposeContainers service={s} />,
+						}}
 						selection={{
 							mode: "multi",
 							selectedIds: visibleSelectedIds,
