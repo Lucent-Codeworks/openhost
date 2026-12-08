@@ -1,42 +1,27 @@
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Form from "@cloudscape-design/components/form";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import {
 	INVALID_HOSTNAME_MESSAGE,
 	VALID_HOSTNAME_REGEX,
 } from "@dokploy/server/utils/hostname-validation";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { GlobeIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
 import { showCertificateConflictsHint } from "~/components/dashboard/settings/servers/actions/fix-certificate-conflicts";
+import { RhfInput, RhfSelect, RhfToggle } from "~/components/kit/rhf";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
+
+const certificateOptions = [
+	{ value: "none", label: "None" },
+	{ value: "letsencrypt", label: "Let's Encrypt" },
+];
 
 const addServerDomain = z
 	.object({
@@ -115,151 +100,81 @@ export const WebDomain = () => {
 		})
 			.then(async (result) => {
 				await refetch();
-				toast.success("Domain Assigned");
+				notify("success", { header: "Domain saved" });
 				if (typeof result === "object") {
 					showCertificateConflictsHint(result.certificateConflicts);
 				}
 			})
 			.catch(() => {
-				toast.error("Error assigning the domain");
+				notify("error", { header: "Couldn't save the domain" });
 			});
 	};
 
+	const c = form.control;
+
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar  p-1.5 sm:p-2.5 rounded-xl  max-w-5xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md ">
-					<CardHeader className="flex flex-row gap-2 flex-wrap justify-between items-center">
-						<div className="flex flex-col gap-1">
-							<CardTitle className="text-xl flex flex-row gap-2">
-								<GlobeIcon className="size-6 text-muted-foreground self-center" />
-								Server Domain
-							</CardTitle>
-							<CardDescription>
-								Add a domain to your server application.
-							</CardDescription>
-						</div>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-2 py-6 border-t">
-						{/* Warning for GitHub webhook URL changes */}
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				form.handleSubmit(onSubmit)();
+			}}
+		>
+			<Form
+				actions={
+					<Button variant="primary" formAction="submit" loading={isPending}>
+						Save
+					</Button>
+				}
+			>
+				<Container
+					header={
+						<Header
+							variant="h2"
+							description="The domain the openhost panel is served on."
+						>
+							Server domain
+						</Header>
+					}
+				>
+					<SpaceBetween size="l">
 						{hasChanged && (
-							<AlertBlock type="warning">
-								<div className="space-y-2">
-									<p className="font-medium">⚠️ Important: URL Change Impact</p>
-									<p>
-										If you change the Dokploy Server URL make sure to update
-										your Github Apps to keep the auto-deploy working and preview
-										deployments working.
-									</p>
-								</div>
+							<AlertBlock type="warning" header="Changing the panel URL">
+								Update your GitHub Apps after changing the server URL so
+								auto-deploy and preview deployments keep working.
 							</AlertBlock>
 						)}
-						<Form {...form}>
-							<form
-								onSubmit={form.handleSubmit(onSubmit)}
-								className="grid w-full gap-4 grid-cols-2"
-							>
-								<FormField
-									control={form.control}
-									name="domain"
-									render={({ field }) => {
-										return (
-											<FormItem className="col-span-2 md:col-span-1">
-												<FormLabel>Domain</FormLabel>
-												<FormControl>
-													<Input
-														className="w-full"
-														placeholder={"dokploy.com"}
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										);
-									}}
-								/>
-
-								<FormField
-									control={form.control}
-									name="letsEncryptEmail"
-									render={({ field }) => {
-										return (
-											<FormItem className="col-span-2 md:col-span-1">
-												<FormLabel>Let's Encrypt Email</FormLabel>
-												<FormControl>
-													<Input
-														className="w-full"
-														placeholder={"Dp4kz@example.com"}
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										);
-									}}
-								/>
-								<FormField
-									control={form.control}
-									name="https"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between p-3 mt-4 border rounded-lg shadow-xs w-full col-span-2">
-											<div className="space-y-0.5">
-												<FormLabel>HTTPS</FormLabel>
-												<FormDescription>
-													Automatically provision SSL Certificate.
-												</FormDescription>
-												<FormMessage />
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								{https && (
-									<FormField
-										control={form.control}
-										name="certificateType"
-										render={({ field }) => {
-											return (
-												<FormItem className="col-span-2">
-													<FormLabel>Certificate Provider</FormLabel>
-													<Select
-														onValueChange={field.onChange}
-														value={field.value}
-													>
-														<FormControl>
-															<SelectTrigger>
-																<SelectValue placeholder="Select a certificate" />
-															</SelectTrigger>
-														</FormControl>
-														<SelectContent>
-															<SelectItem value={"none"}>None</SelectItem>
-															<SelectItem value={"letsencrypt"}>
-																Let's Encrypt
-															</SelectItem>
-														</SelectContent>
-													</Select>
-													<FormMessage />
-												</FormItem>
-											);
-										}}
-									/>
-								)}
-
-								<div className="flex w-full justify-end col-span-2">
-									<Button isLoading={isPending} type="submit">
-										Save
-									</Button>
-								</div>
-							</form>
-						</Form>
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+						<ColumnLayout columns={2}>
+							<RhfInput
+								control={c}
+								name="domain"
+								label="Domain"
+								placeholder="openhost.example.com"
+								description="Leave empty to use the server IP only."
+							/>
+							<RhfInput
+								control={c}
+								name="letsEncryptEmail"
+								label="Let's Encrypt email"
+								placeholder="you@example.com"
+							/>
+						</ColumnLayout>
+						<RhfToggle
+							control={c}
+							name="https"
+							label="HTTPS"
+							description="Automatically provision an SSL certificate."
+						/>
+						{https && (
+							<RhfSelect
+								control={c}
+								name="certificateType"
+								label="Certificate provider"
+								options={certificateOptions}
+							/>
+						)}
+					</SpaceBetween>
+				</Container>
+			</Form>
+		</form>
 	);
 };
