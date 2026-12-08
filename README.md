@@ -53,13 +53,13 @@ Dokploy includes multiple features to make your life easier.
 To get started, run the following command as root on a VPS:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/Lucent-Codeworks/openhost/main/scripts/install.sh | bash
+curl -sSL https://github.com/Lucent-Codeworks/openhost/releases/latest/download/install.sh | bash
 ```
 
-This installs the [`lucentcodeworks/openhost`](https://hub.docker.com/r/lucentcodeworks/openhost) image. By default it uses the newest GitHub release, or `latest` if none exists yet. To pin a tag, set `DOKPLOY_VERSION`:
+This installs the newest release of the [`lucentcodeworks/openhost`](https://hub.docker.com/r/lucentcodeworks/openhost) image. To install a specific release, use that release's script:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/Lucent-Codeworks/openhost/main/scripts/install.sh | DOKPLOY_VERSION=v0.31.9 bash
+curl -sSL https://github.com/Lucent-Codeworks/openhost/releases/download/v0.31.9/install.sh | bash
 ```
 
 To update an existing install in place:
