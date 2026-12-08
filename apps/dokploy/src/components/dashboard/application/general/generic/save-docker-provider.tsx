@@ -1,31 +1,23 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { Button } from "~/components/ui/button";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
+import { RhfInput } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
 
-const DockerProviderSchema = z.object({
-	dockerImage: z.string().min(1, {
-		message: "Docker image is required",
-	}),
+const schema = z.object({
+	dockerImage: z.string().min(1, { message: "Docker image is required" }),
 	username: z.string().optional(),
 	password: z.string().optional(),
 	registryURL: z.string().optional(),
 });
 
-type DockerProvider = z.infer<typeof DockerProviderSchema>;
+type FormValues = z.infer<typeof schema>;
 
 interface Props {
 	applicationId: string;
@@ -33,145 +25,89 @@ interface Props {
 
 export const SaveDockerProvider = ({ applicationId }: Props) => {
 	const { data, refetch } = api.application.one.useQuery({ applicationId });
-
-	const { mutateAsync } = api.application.saveDockerProvider.useMutation();
-	const form = useForm<DockerProvider>({
+	const { mutateAsync, isPending } =
+		api.application.saveDockerProvider.useMutation();
+	const form = useForm<FormValues>({
 		defaultValues: {
 			dockerImage: "",
 			password: "",
 			username: "",
 			registryURL: "",
 		},
-		resolver: zodResolver(DockerProviderSchema),
+		resolver: zodResolver(schema),
 	});
 
 	useEffect(() => {
-		if (data) {
+		if (data)
 			form.reset({
 				dockerImage: data.dockerImage || "",
 				password: data.password || "",
 				username: data.username || "",
 				registryURL: data.registryUrl || "",
 			});
-		}
-	}, [form.reset, data?.applicationId, form]);
+	}, [data?.applicationId]);
 
-	const onSubmit = async (values: DockerProvider) => {
+	const onSubmit = form.handleSubmit(async (values) => {
 		await mutateAsync({
+			applicationId,
 			dockerImage: values.dockerImage,
 			password: values.password || null,
-			applicationId,
 			username: values.username || null,
 			registryUrl: values.registryURL || null,
 		})
 			.then(async () => {
-				toast.success("Docker Provider Saved");
+				notify("success", { header: "Docker image saved" });
 				await refetch();
 			})
 			.catch(() => {
-				toast.error("Error saving the Docker provider");
+				notify("error", { header: "Error saving the Docker image" });
 			});
-	};
+	});
 
 	return (
-		<Form {...form}>
-			<form
-				onSubmit={form.handleSubmit(onSubmit)}
-				className="flex flex-col gap-4"
-			>
-				<div className="grid md:grid-cols-2 gap-4 ">
-					<div className="space-y-4">
-						<FormField
-							control={form.control}
-							name="dockerImage"
-							render={({ field }) => (
-								<FormItem>
-									<div className="space-y-0.5">
-										<FormLabel>Docker Image</FormLabel>
-										<FormDescription>
-											Include the registry unless it's a Docker Hub image.
-										</FormDescription>
-									</div>
-									<FormControl>
-										<Input
-											placeholder="E.g. registry.example.com/app:latest"
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-					</div>
-					<FormField
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				onSubmit();
+			}}
+		>
+			<SpaceBetween size="m">
+				<ColumnLayout columns={2}>
+					<RhfInput
+						control={form.control}
+						name="dockerImage"
+						label="Docker image"
+						description="Include the registry unless it's a Docker Hub image."
+						placeholder="registry.example.com/app:latest"
+					/>
+					<RhfInput
 						control={form.control}
 						name="registryURL"
-						render={({ field }) => (
-							<FormItem>
-								<div className="space-y-0.5">
-									<FormLabel>Registry URL</FormLabel>
-									<FormDescription>
-										Only used to log in. It isn't added to the image URL.
-									</FormDescription>
-								</div>
-								<FormControl>
-									<Input placeholder="E.g. registry.example.com" {...field} />
-								</FormControl>
-								<FormMessage />
-							</FormItem>
-						)}
+						label="Registry URL"
+						description="Only used to log in. It isn't added to the image URL."
+						placeholder="registry.example.com"
+						optional
 					/>
-					<div className="space-y-4">
-						<FormField
-							control={form.control}
-							name="username"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Username</FormLabel>
-									<FormControl>
-										<Input
-											placeholder="Username"
-											autoComplete="username"
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-					</div>
-					<div className="space-y-4">
-						<FormField
-							control={form.control}
-							name="password"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Password</FormLabel>
-									<FormControl>
-										<Input
-											placeholder="Password"
-											autoComplete="one-time-code"
-											{...field}
-											type="password"
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-					</div>
-				</div>
-
-				<div className="flex flex-row justify-end">
-					<Button
-						type="submit"
-						className="w-fit"
-						isLoading={form.formState.isSubmitting}
-					>
-						Save{" "}
+					<RhfInput
+						control={form.control}
+						name="username"
+						label="Username"
+						optional
+					/>
+					<RhfInput
+						control={form.control}
+						name="password"
+						label="Password"
+						type="password"
+						optional
+					/>
+				</ColumnLayout>
+				<Box float="right">
+					<Button variant="primary" loading={isPending} formAction="submit">
+						Save
 					</Button>
-				</div>
-			</form>
-		</Form>
+				</Box>
+			</SpaceBetween>
+		</form>
 	);
 };
