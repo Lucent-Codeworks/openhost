@@ -91,6 +91,26 @@ const ServiceItem = ({
 	);
 };
 
+const PANEL_WIDTH = 832;
+const EDGE = 8;
+
+// TopNavigation doesn't expose its utility buttons, so find the Services one
+// by its label. When it has collapsed into the overflow menu, open at the edge.
+const anchorPosition = () => {
+	const nav = document.getElementById("console-top-nav");
+	const button = Array.from(
+		nav?.querySelectorAll<HTMLElement>("button, a") ?? [],
+	).find((el) => el.textContent?.trim() === "Services");
+	const top = (nav?.getBoundingClientRect().bottom ?? 0) + 4;
+	if (!button) return { top, left: EDGE };
+	const width = Math.min(PANEL_WIDTH, window.innerWidth - EDGE * 2);
+	const left = Math.min(
+		button.getBoundingClientRect().left,
+		window.innerWidth - width - EDGE,
+	);
+	return { top, left: Math.max(EDGE, left) };
+};
+
 /**
  * Wide, categorised services panel. TopNavigation's own dropdowns are
  * single-column lists, which doesn't scale to this many entries.
@@ -103,7 +123,7 @@ export const ServicesPanel = ({
 	onClose: () => void;
 }) => {
 	const panelRef = useRef<HTMLDivElement>(null);
-	const [top, setTop] = useState(0);
+	const [position, setPosition] = useState({ top: 0, left: 8 });
 	const { home, settings } = useConsoleMenu();
 	const { favorites, toggle } = useFavorites();
 	const groups = groupNavItems([...home, ...settings]);
@@ -114,10 +134,9 @@ export const ServicesPanel = ({
 
 	useEffect(() => {
 		if (!open) return;
-		setTop(
-			document.getElementById("console-top-nav")?.getBoundingClientRect()
-				.bottom ?? 0,
-		);
+		const place = () => setPosition(anchorPosition());
+		place();
+		window.addEventListener("resize", place);
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key === "Escape") onClose();
 		};
@@ -133,6 +152,7 @@ export const ServicesPanel = ({
 		return () => {
 			document.removeEventListener("keydown", onKeyDown);
 			document.removeEventListener("pointerdown", onPointerDown);
+			window.removeEventListener("resize", place);
 		};
 	}, [open, onClose]);
 
@@ -157,9 +177,10 @@ export const ServicesPanel = ({
 			ref={panelRef}
 			role="dialog"
 			aria-label="Services"
-			className="fixed left-2 z-1001 max-h-[calc(100svh-5rem)] w-[min(52rem,calc(100vw-1rem))] overflow-y-auto"
+			className="fixed z-1001 max-h-[calc(100svh-5rem)] w-[min(52rem,calc(100vw-1rem))] overflow-y-auto"
 			style={{
-				top: top + 4,
+				top: position.top,
+				left: position.left,
 				padding: spaceScaledL,
 				background: colorBackgroundContainerContent,
 				border: `${borderWidthDropdown} solid ${colorBorderDropdownContainer}`,
