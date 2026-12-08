@@ -1,6 +1,5 @@
+import Tiles from "@cloudscape-design/components/tiles";
 import type { ComponentType, ReactNode } from "react";
-import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
-import { cn } from "~/lib/utils";
 
 export type Choice<V extends string> = {
 	value: V;
@@ -10,7 +9,7 @@ export type Choice<V extends string> = {
 	disabled?: boolean;
 };
 
-/** A radio group drawn as cards, for choices that need a line of explanation. */
+/** A radio group drawn as tiles, for choices that need a line of explanation. */
 export function ChoiceTiles<V extends string>({
 	value,
 	onChange,
@@ -25,49 +24,20 @@ export function ChoiceTiles<V extends string>({
 	columns?: 2 | 3;
 }) {
 	return (
-		<RadioGroup
+		<Tiles
 			value={value}
-			onValueChange={(next) => onChange(next as V)}
-			aria-label={ariaLabel}
-			className={cn(
-				"grid gap-2 sm:grid-cols-2",
-				columns === 3 && "lg:grid-cols-3",
+			onChange={({ detail }) => onChange(detail.value as V)}
+			ariaLabel={ariaLabel}
+			columns={columns}
+			items={choices.map(
+				({ value, label, description, icon: Icon, disabled }) => ({
+					value,
+					label,
+					description,
+					disabled,
+					image: Icon ? <Icon className="size-5" /> : undefined,
+				}),
 			)}
-		>
-			{choices.map((choice) => {
-				const id = `choice-${ariaLabel}-${choice.value}`.replace(/\s+/g, "-");
-				const Icon = choice.icon;
-				return (
-					<label
-						key={choice.value}
-						htmlFor={id}
-						className={cn(
-							"flex cursor-pointer items-start gap-3 rounded-md border bg-card p-3 text-sm transition-colors hover:bg-muted/40",
-							value === choice.value &&
-								"border-primary bg-accent hover:bg-accent",
-							choice.disabled && "cursor-not-allowed opacity-50",
-						)}
-					>
-						<RadioGroupItem
-							id={id}
-							value={choice.value}
-							disabled={choice.disabled}
-							className="mt-0.5"
-						/>
-						<span className="flex min-w-0 flex-col gap-0.5">
-							<span className="flex items-center gap-2 font-semibold">
-								{Icon && <Icon aria-hidden className="size-4" />}
-								{choice.label}
-							</span>
-							{choice.description && (
-								<span className="text-muted-foreground">
-									{choice.description}
-								</span>
-							)}
-						</span>
-					</label>
-				);
-			})}
-		</RadioGroup>
+		/>
 	);
 }

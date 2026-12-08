@@ -1,6 +1,12 @@
+import Box from "@cloudscape-design/components/box";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import ExpandableSection from "@cloudscape-design/components/expandable-section";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import {
-	Box,
-	ChevronRight,
 	Clock,
 	Container as ContainerIcon,
 	GitBranch,
@@ -8,8 +14,7 @@ import {
 	Link2,
 	Unplug,
 } from "lucide-react";
-import { useState } from "react";
-import { useFormContext, useWatch } from "react-hook-form";
+import { Controller, useFormContext, useWatch } from "react-hook-form";
 import {
 	BuildType,
 	RAILPACK_VERSIONS,
@@ -20,35 +25,17 @@ import {
 	GithubIcon,
 	GitlabIcon,
 } from "~/components/icons/data-tools-icons";
-import { Checkbox } from "~/components/ui/checkbox";
 import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleTrigger,
-} from "~/components/ui/collapsible";
-import {
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
-import { Textarea } from "~/components/ui/textarea";
+	RhfCheckbox,
+	RhfCustom,
+	RhfInput,
+	RhfSelect,
+	RhfTextarea,
+	RhfToggle,
+} from "~/components/kit/rhf";
 import { slugify } from "~/lib/slug";
-import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { type Choice, ChoiceTiles } from "../choice-tiles";
-import { Container } from "../container";
 import { KeyValueGrid } from "../key-value-grid";
 import type { WizardControls } from "../wizard";
 import { WizardReviewSection } from "../wizard";
@@ -63,7 +50,10 @@ import {
 	type Source,
 } from "./schema";
 
-export const HOST_SERVER_LABEL = "openhost host";
+export const HOST_SERVER_LABEL = "This server";
+
+// The form stores the host as an empty server id; Select needs a real value.
+const HOST_VALUE = "local";
 
 type Server = { serverId: string; name: string; ipAddress: string };
 
@@ -76,120 +66,98 @@ export const BasicsStep = ({
 	servers: Server[];
 	showLocalOption: boolean;
 }) => {
-	const form = useFormContext<ApplicationForm>();
+	const { control, getFieldState, setValue } =
+		useFormContext<ApplicationForm>();
+	const serverOptions = [
+		...(showLocalOption
+			? [{ value: HOST_VALUE, label: HOST_SERVER_LABEL }]
+			: []),
+		...servers.map((server) => ({
+			value: server.serverId,
+			label: server.name,
+			description: server.ipAddress,
+		})),
+	];
 	return (
 		<Container>
-			<div className="grid max-w-xl gap-4">
-				<FormField
-					control={form.control}
+			<SpaceBetween size="l">
+				<Controller
+					control={control}
 					name="name"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Name</FormLabel>
-							<FormControl>
-								<Input
-									placeholder="Frontend"
-									autoFocus
-									{...field}
-									onChange={(e) => {
-										field.onChange(e.target.value);
-										if (!form.getFieldState("appName").isDirty) {
-											form.setValue(
-												"appName",
-												`${slug}-${slugify(e.target.value.trim())}`,
-											);
-										}
-									}}
-								/>
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
-				/>
-				<FormField
-					control={form.control}
-					name="appName"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>App name</FormLabel>
-							<FormControl>
-								<Input
-									className="font-mono"
-									{...field}
-									onChange={(e) =>
-										form.setValue("appName", e.target.value, {
-											shouldDirty: true,
-										})
+					render={({ field, fieldState }) => (
+						<FormField label="Name" errorText={fieldState.error?.message}>
+							<Input
+								value={field.value}
+								placeholder="Frontend"
+								autoFocus
+								onBlur={field.onBlur}
+								invalid={!!fieldState.error}
+								onChange={({ detail }) => {
+									field.onChange(detail.value);
+									if (!getFieldState("appName").isDirty) {
+										setValue(
+											"appName",
+											`${slug}-${slugify(detail.value.trim())}`,
+										);
 									}
-								/>
-							</FormControl>
-							<FormDescription>
-								Names the Docker service and its containers. Lowercase letters,
-								numbers and hyphens; it can't be changed later.
-							</FormDescription>
-							<FormMessage />
-						</FormItem>
+								}}
+							/>
+						</FormField>
 					)}
 				/>
-				<FormField
-					control={form.control}
-					name="description"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>
-								Description{" "}
-								<span className="font-normal text-muted-foreground">
-									- optional
-								</span>
-							</FormLabel>
-							<FormControl>
-								<Textarea rows={2} className="resize-none" {...field} />
-							</FormControl>
-							<FormMessage />
-						</FormItem>
+				<Controller
+					control={control}
+					name="appName"
+					render={({ field, fieldState }) => (
+						<FormField
+							label="App name"
+							description="Names the Docker service and its containers. Lowercase letters, numbers and hyphens; it can't be changed later."
+							errorText={fieldState.error?.message}
+						>
+							<Input
+								value={field.value}
+								onBlur={field.onBlur}
+								invalid={!!fieldState.error}
+								onChange={({ detail }) =>
+									setValue("appName", detail.value, { shouldDirty: true })
+								}
+							/>
+						</FormField>
 					)}
+				/>
+				<RhfTextarea
+					control={control}
+					name="description"
+					label="Description"
+					optional
+					rows={2}
 				/>
 				{(servers.length > 0 || !showLocalOption) && (
-					<FormField
-						control={form.control}
+					<RhfCustom
+						control={control}
 						name="serverId"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Server</FormLabel>
+						label="Server"
+						description="Where the application is built and runs."
+						render={({ value, onChange, invalid }) => {
+							const selected = value || (showLocalOption ? HOST_VALUE : "");
+							return (
 								<Select
-									value={field.value || (showLocalOption ? "local" : undefined)}
-									onValueChange={(value) =>
-										field.onChange(value === "local" ? "" : value)
+									selectedOption={
+										serverOptions.find((o) => o.value === selected) ?? null
 									}
-								>
-									<FormControl>
-										<SelectTrigger>
-											<SelectValue placeholder="Choose a server" />
-										</SelectTrigger>
-									</FormControl>
-									<SelectContent>
-										{showLocalOption && (
-											<SelectItem value="local">{HOST_SERVER_LABEL}</SelectItem>
-										)}
-										{servers.map((server) => (
-											<SelectItem key={server.serverId} value={server.serverId}>
-												{server.name}
-												<span className="ml-2 text-xs text-muted-foreground">
-													{server.ipAddress}
-												</span>
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-								<FormDescription>
-									Where the application is built and runs.
-								</FormDescription>
-								<FormMessage />
-							</FormItem>
-						)}
+									onChange={({ detail }) => {
+										const next = detail.selectedOption.value ?? "";
+										onChange(next === HOST_VALUE ? "" : next);
+									}}
+									options={serverOptions}
+									placeholder="Choose a server"
+									invalid={invalid}
+								/>
+							);
+						}}
 					/>
 				)}
-			</div>
+			</SpaceBetween>
 		</Container>
 	);
 };
@@ -249,7 +217,7 @@ export const SourceStep = ({
 	const form = useFormContext<ApplicationForm>();
 	const source = useWatch({ control: form.control, name: "source" });
 	return (
-		<div className="flex flex-col gap-4">
+		<SpaceBetween size="l">
 			<ChoiceTiles
 				ariaLabel="Source"
 				value={source}
@@ -277,7 +245,7 @@ export const SourceStep = ({
 			{source === "git" && <GitSource />}
 			{source === "docker" && <DockerSource />}
 			{buildsFromSource(source) && <AdvancedSourceSettings />}
-		</div>
+		</SpaceBetween>
 	);
 };
 
@@ -297,259 +265,137 @@ const TRIGGER_CHOICES: Choice<"push" | "tag">[] = [
 
 const AdvancedSourceSettings = () => {
 	const form = useFormContext<ApplicationForm>();
-	const advanced = useWatch({ control: form.control, name: "advanced" });
-	const source = useWatch({ control: form.control, name: "source" });
-	const triggerType = useWatch({
-		control: form.control,
-		name: "hosted.triggerType",
-	});
+	const { control } = form;
+	const advanced = useWatch({ control, name: "advanced" });
+	const source = useWatch({ control, name: "source" });
+	const triggerType = useWatch({ control, name: "hosted.triggerType" });
 	const onTag = deploysOnTag({ source, hosted: { triggerType } });
 	const hasError = !!form.formState.errors.advanced;
-	const [open, setOpen] = useState(
-		!!advanced.watchPaths.trim() || advanced.enableSubmodules || onTag,
-	);
+	const startOpen =
+		!!advanced.watchPaths.trim() || advanced.enableSubmodules || onTag;
 	return (
-		<Collapsible open={open || hasError} onOpenChange={setOpen}>
-			<Container disableContentPadding>
-				<CollapsibleTrigger asChild>
-					<button
-						type="button"
-						className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-					>
-						<ChevronRight
-							aria-hidden
-							className={cn(
-								"size-4 transition-transform",
-								(open || hasError) && "rotate-90",
-							)}
+		<ExpandableSection
+			variant="container"
+			headerText="Advanced settings"
+			headerDescription={`${source === "github" ? "Deploy trigger, w" : "W"}atch paths and submodules`}
+			defaultExpanded={startOpen || hasError}
+		>
+			<SpaceBetween size="l">
+				{source === "github" && (
+					<FormField label="Deploy automatically on">
+						<ChoiceTiles
+							ariaLabel="Deploy trigger"
+							value={triggerType}
+							onChange={(value) => form.setValue("hosted.triggerType", value)}
+							choices={TRIGGER_CHOICES}
 						/>
-						Advanced settings
-						<span className="font-normal text-muted-foreground">
-							- {source === "github" ? "deploy trigger, " : ""}watch paths and
-							submodules
-						</span>
-					</button>
-				</CollapsibleTrigger>
-				<CollapsibleContent>
-					<div className="grid max-w-xl gap-4 border-t p-4">
-						{source === "github" && (
-							<FormItem>
-								<FormLabel>Deploy automatically on</FormLabel>
-								<ChoiceTiles
-									ariaLabel="Deploy trigger"
-									value={triggerType}
-									onChange={(value) =>
-										form.setValue("hosted.triggerType", value)
-									}
-									choices={TRIGGER_CHOICES}
-								/>
-							</FormItem>
-						)}
-						{!onTag && (
-							<FormField
-								control={form.control}
-								name="advanced.watchPaths"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Watch paths</FormLabel>
-										<FormControl>
-											<Textarea
-												rows={3}
-												spellCheck={false}
-												className="font-mono text-xs"
-												placeholder={"apps/web/**\npackages/ui/**"}
-												{...field}
-											/>
-										</FormControl>
-										<FormDescription>
-											Only deploy automatically when a push changes a file
-											matching one of these patterns, one per line, relative to
-											the repository root. Leave empty to deploy on every push.
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-						)}
-						<FormField
-							control={form.control}
-							name="advanced.enableSubmodules"
-							render={({ field }) => (
-								<FormItem className="flex flex-row items-center gap-3">
-									<FormControl>
-										<Switch
-											checked={field.value}
-											onCheckedChange={field.onChange}
-										/>
-									</FormControl>
-									<div>
-										<FormLabel>Clone submodules</FormLabel>
-										<FormDescription>
-											Fetch the repository's Git submodules too. Private
-											submodules must be reachable with the same credentials.
-										</FormDescription>
-									</div>
-								</FormItem>
-							)}
-						/>
-					</div>
-				</CollapsibleContent>
-			</Container>
-		</Collapsible>
+					</FormField>
+				)}
+				{!onTag && (
+					<RhfTextarea
+						control={control}
+						name="advanced.watchPaths"
+						label="Watch paths"
+						description="Only deploy automatically when a push changes a file matching one of these patterns, one per line, relative to the repository root. Leave empty to deploy on every push."
+						rows={3}
+						placeholder={"apps/web/**\npackages/ui/**"}
+					/>
+				)}
+				<RhfToggle
+					control={control}
+					name="advanced.enableSubmodules"
+					label="Clone submodules"
+					description="Fetch the repository's Git submodules too. Private submodules must be reachable with the same credentials."
+				/>
+			</SpaceBetween>
+		</ExpandableSection>
 	);
 };
 
 const GitSource = () => {
-	const form = useFormContext<ApplicationForm>();
+	const { control } = useFormContext<ApplicationForm>();
 	const { data: sshKeys } = api.sshKey.all.useQuery();
 	return (
 		<Container>
-			<div className="grid max-w-xl gap-4">
-				<FormField
-					control={form.control}
+			<SpaceBetween size="l">
+				<RhfInput
+					control={control}
 					name="git.url"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Repository URL</FormLabel>
-							<FormControl>
-								<Input
-									className="font-mono"
-									placeholder="https://github.com/acme/web.git"
-									{...field}
-								/>
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Repository URL"
+					placeholder="https://github.com/acme/web.git"
 				/>
-				<FormField
-					control={form.control}
-					name="git.branch"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Branch</FormLabel>
-							<FormControl>
-								<Input className="font-mono" {...field} />
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
-				/>
+				<RhfInput control={control} name="git.branch" label="Branch" />
 				<BuildPathField name="git.buildPath" />
-				<FormField
-					control={form.control}
+				<RhfCustom
+					control={control}
 					name="git.sshKeyId"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>
-								SSH key{" "}
-								<span className="font-normal text-muted-foreground">
-									- optional
-								</span>
-							</FormLabel>
+					label="SSH key"
+					optional
+					description="Needed for private repositories cloned over SSH."
+					render={({ value, onChange }) => {
+						const options = [
+							{ value: "", label: "None (public repository)" },
+							...(sshKeys ?? []).map((key) => ({
+								value: key.sshKeyId,
+								label: key.name,
+							})),
+						];
+						return (
 							<Select
-								value={field.value || "none"}
-								onValueChange={(value) =>
-									field.onChange(value === "none" ? "" : value)
+								selectedOption={
+									options.find((o) => o.value === (value ?? "")) ??
+									options[0] ??
+									null
 								}
-							>
-								<FormControl>
-									<SelectTrigger>
-										<SelectValue />
-									</SelectTrigger>
-								</FormControl>
-								<SelectContent>
-									<SelectItem value="none">None (public repository)</SelectItem>
-									{sshKeys?.map((key) => (
-										<SelectItem key={key.sshKeyId} value={key.sshKeyId}>
-											{key.name}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<FormDescription>
-								Needed for private repositories cloned over SSH.
-							</FormDescription>
-							<FormMessage />
-						</FormItem>
-					)}
+								onChange={({ detail }) =>
+									onChange(detail.selectedOption.value ?? "")
+								}
+								options={options}
+							/>
+						);
+					}}
 				/>
-			</div>
+			</SpaceBetween>
 		</Container>
 	);
 };
 
 const DockerSource = () => {
-	const form = useFormContext<ApplicationForm>();
+	const { control } = useFormContext<ApplicationForm>();
 	return (
 		<Container>
-			<div className="grid max-w-xl gap-4">
-				<FormField
-					control={form.control}
+			<SpaceBetween size="l">
+				<RhfInput
+					control={control}
 					name="docker.image"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Image</FormLabel>
-							<FormControl>
-								<Input
-									className="font-mono"
-									placeholder="nginx:1.27"
-									{...field}
-								/>
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Image"
+					placeholder="nginx:1.27"
 				/>
-				<p className="text-sm text-muted-foreground">
+				<Box variant="p" color="text-body-secondary">
 					For a private registry, add its address and credentials.
-				</p>
-				<div className="grid gap-4 sm:grid-cols-3">
-					<FormField
-						control={form.control}
+				</Box>
+				<ColumnLayout columns={3}>
+					<RhfInput
+						control={control}
 						name="docker.registryUrl"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Registry URL</FormLabel>
-								<FormControl>
-									<Input placeholder="ghcr.io" {...field} />
-								</FormControl>
-								<FormMessage />
-							</FormItem>
-						)}
+						label="Registry URL"
+						placeholder="ghcr.io"
 					/>
-					<FormField
-						control={form.control}
+					<RhfInput
+						control={control}
 						name="docker.username"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Username</FormLabel>
-								<FormControl>
-									<Input autoComplete="off" {...field} />
-								</FormControl>
-								<FormMessage />
-							</FormItem>
-						)}
+						label="Username"
+						autoComplete="off"
 					/>
-					<FormField
-						control={form.control}
+					<RhfInput
+						control={control}
 						name="docker.password"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Password</FormLabel>
-								<FormControl>
-									<Input
-										type="password"
-										autoComplete="new-password"
-										{...field}
-									/>
-								</FormControl>
-								<FormMessage />
-							</FormItem>
-						)}
+						label="Password"
+						type="password"
+						autoComplete="new-password"
 					/>
-				</div>
-			</div>
+				</ColumnLayout>
+			</SpaceBetween>
 		</Container>
 	);
 };
@@ -597,69 +443,20 @@ const BUILD_CHOICES: Choice<BuildType>[] = [
 	},
 ];
 
-const TextField = ({
-	name,
-	label,
-	description,
-	placeholder,
-}: {
-	name:
-		| "build.dockerfile"
-		| "build.dockerContextPath"
-		| "build.dockerBuildStage"
-		| "build.publishDirectory"
-		| "build.herokuVersion";
-	label: string;
-	description?: string;
-	placeholder?: string;
-}) => {
-	const form = useFormContext<ApplicationForm>();
-	return (
-		<FormField
-			control={form.control}
-			name={name}
-			render={({ field }) => (
-				<FormItem>
-					<FormLabel>{label}</FormLabel>
-					<FormControl>
-						<Input className="font-mono" placeholder={placeholder} {...field} />
-					</FormControl>
-					{description && <FormDescription>{description}</FormDescription>}
-					<FormMessage />
-				</FormItem>
-			)}
-		/>
-	);
-};
-
-const StaticSpaField = () => {
-	const form = useFormContext<ApplicationForm>();
-	return (
-		<FormField
-			control={form.control}
-			name="build.isStaticSpa"
-			render={({ field }) => (
-				<FormItem className="flex flex-row items-center gap-3">
-					<FormControl>
-						<Switch checked={field.value} onCheckedChange={field.onChange} />
-					</FormControl>
-					<div>
-						<FormLabel>Single-page app</FormLabel>
-						<FormDescription>
-							Sends unknown paths to index.html so client-side routing works.
-						</FormDescription>
-					</div>
-				</FormItem>
-			)}
-		/>
-	);
-};
-
 export const BuildStep = () => {
 	const form = useFormContext<ApplicationForm>();
-	const type = useWatch({ control: form.control, name: "build.type" });
+	const { control } = form;
+	const type = useWatch({ control, name: "build.type" });
+	const spa = (
+		<RhfToggle
+			control={control}
+			name="build.isStaticSpa"
+			label="Single-page app"
+			description="Sends unknown paths to index.html so client-side routing works."
+		/>
+	);
 	return (
-		<div className="flex flex-col gap-4">
+		<SpaceBetween size="l">
 			<ChoiceTiles
 				ariaLabel="Build type"
 				columns={3}
@@ -669,76 +466,67 @@ export const BuildStep = () => {
 			/>
 			{type !== BuildType.paketo_buildpacks && (
 				<Container>
-					<div className="grid max-w-xl gap-4">
+					<SpaceBetween size="l">
 						{type === BuildType.dockerfile && (
 							<>
-								<TextField
+								<RhfInput
+									control={control}
 									name="build.dockerfile"
 									label="Dockerfile path"
 									placeholder="Dockerfile"
 								/>
-								<TextField
+								<RhfInput
+									control={control}
 									name="build.dockerContextPath"
 									label="Build context"
 									placeholder="."
 									description="The folder sent to the Docker build. Defaults to the build path."
 								/>
-								<TextField
+								<RhfInput
+									control={control}
 									name="build.dockerBuildStage"
 									label="Build stage"
-									description="For multi-stage Dockerfiles, the stage to stop at. Optional."
+									optional
+									description="For multi-stage Dockerfiles, the stage to stop at."
 								/>
 							</>
 						)}
 						{type === BuildType.nixpacks && (
 							<>
-								<TextField
+								<RhfInput
+									control={control}
 									name="build.publishDirectory"
 									label="Publish directory"
 									placeholder="dist"
 									description="Serve this folder as a static site after the build. Leave empty to run the app."
 								/>
-								<StaticSpaField />
+								{spa}
 							</>
 						)}
-						{type === BuildType.static && <StaticSpaField />}
+						{type === BuildType.static && spa}
 						{type === BuildType.heroku_buildpacks && (
-							<TextField
+							<RhfInput
+								control={control}
 								name="build.herokuVersion"
 								label="Heroku stack"
 								placeholder="24"
 							/>
 						)}
 						{type === BuildType.railpack && (
-							<FormField
-								control={form.control}
+							<RhfSelect
+								control={control}
 								name="build.railpackVersion"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Railpack version</FormLabel>
-										<Select value={field.value} onValueChange={field.onChange}>
-											<FormControl>
-												<SelectTrigger>
-													<SelectValue />
-												</SelectTrigger>
-											</FormControl>
-											<SelectContent>
-												{RAILPACK_VERSIONS.map((version) => (
-													<SelectItem key={version} value={version}>
-														{version}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Railpack version"
+								options={RAILPACK_VERSIONS.map((version) => ({
+									value: version,
+									label: version,
+								}))}
 							/>
 						)}
-					</div>
+					</SpaceBetween>
 				</Container>
 			)}
-		</div>
+		</SpaceBetween>
 	);
 };
 
@@ -765,9 +553,10 @@ const DOMAIN_CHOICES: Choice<ApplicationForm["domain"]["mode"]>[] = [
 
 export const NetworkingStep = () => {
 	const form = useFormContext<ApplicationForm>();
-	const mode = useWatch({ control: form.control, name: "domain.mode" });
+	const { control } = form;
+	const mode = useWatch({ control, name: "domain.mode" });
 	return (
-		<div className="flex flex-col gap-4">
+		<SpaceBetween size="l">
 			<ChoiceTiles
 				ariaLabel="Domain"
 				columns={3}
@@ -777,101 +566,45 @@ export const NetworkingStep = () => {
 			/>
 			{mode !== "none" && (
 				<Container>
-					<div className="grid max-w-xl gap-4">
+					<SpaceBetween size="l">
 						{mode === "custom" && (
-							<FormField
-								control={form.control}
+							<RhfInput
+								control={control}
 								name="domain.host"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Domain</FormLabel>
-										<FormControl>
-											<Input
-												className="font-mono"
-												placeholder="app.example.com"
-												{...field}
-											/>
-										</FormControl>
-										<FormDescription>
-											Point its DNS at your server before deploying so the
-											certificate can be issued.
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Domain"
+								placeholder="app.example.com"
+								description="Point its DNS at your server before deploying so the certificate can be issued."
 							/>
 						)}
-						<FormField
-							control={form.control}
+						<RhfInput
+							control={control}
 							name="domain.port"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Container port</FormLabel>
-									<FormControl>
-										<Input
-											inputMode="numeric"
-											className="w-32 font-mono"
-											{...field}
-										/>
-									</FormControl>
-									<FormDescription>
-										The port your app listens on.
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Container port"
+							inputMode="numeric"
+							description="The port your app listens on."
 						/>
 						{mode === "custom" && (
-							<FormField
-								control={form.control}
+							<RhfToggle
+								control={control}
 								name="domain.https"
-								render={({ field }) => (
-									<FormItem className="flex flex-row items-center gap-3">
-										<FormControl>
-											<Switch
-												checked={field.value}
-												onCheckedChange={field.onChange}
-											/>
-										</FormControl>
-										<div>
-											<FormLabel>HTTPS</FormLabel>
-											<FormDescription>
-												Issue a Let's Encrypt certificate and redirect HTTP to
-												HTTPS.
-											</FormDescription>
-										</div>
-									</FormItem>
-								)}
+								label="HTTPS"
+								description="Issue a Let's Encrypt certificate and redirect HTTP to HTTPS."
 							/>
 						)}
-					</div>
+					</SpaceBetween>
 				</Container>
 			)}
 			<Container>
-				<FormField
-					control={form.control}
+				<RhfTextarea
+					control={control}
 					name="env"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Environment variables</FormLabel>
-							<FormControl>
-								<Textarea
-									rows={6}
-									spellCheck={false}
-									className="font-mono text-xs"
-									placeholder={"DATABASE_URL=postgres://…\nNODE_ENV=production"}
-									{...field}
-								/>
-							</FormControl>
-							<FormDescription>
-								One KEY=value per line. Available at build and run time.
-							</FormDescription>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Environment variables"
+					description="One KEY=value per line. Available at build and run time."
+					rows={6}
+					placeholder={"DATABASE_URL=postgres://…\nNODE_ENV=production"}
 				/>
 			</Container>
-		</div>
+		</SpaceBetween>
 	);
 };
 
@@ -893,7 +626,7 @@ const advancedReview = (values: ApplicationForm) => {
 			) : paths.length === 0 ? (
 				"Every push"
 			) : (
-				<span className="font-mono text-xs">{paths.join(", ")}</span>
+				<Box variant="code">{paths.join(", ")}</Box>
 			),
 		},
 		{
@@ -918,7 +651,7 @@ export const ReviewStep = ({
 	const builds = buildsFromSource(values.source);
 	const variables = countVariables(values.env);
 	return (
-		<div className="flex flex-col gap-4">
+		<SpaceBetween size="l">
 			<WizardReviewSection
 				title="Step 1: Name and server"
 				onEdit={() => wizard.goTo("basics")}
@@ -928,9 +661,7 @@ export const ReviewStep = ({
 						{ label: "Name", value: values.name },
 						{
 							label: "App name",
-							value: (
-								<code className="font-mono text-xs">{values.appName}</code>
-							),
+							value: <Box variant="code">{values.appName}</Box>,
 						},
 						{ label: "Server", value: serverName },
 						{ label: "Description", value: values.description },
@@ -1027,38 +758,22 @@ export const ReviewStep = ({
 				/>
 			</WizardReviewSection>
 			<Container>
-				<FormField
+				<RhfCheckbox
 					control={form.control}
 					name="deploy"
-					render={({ field }) => (
-						<FormItem className="flex flex-row items-start gap-3">
-							<FormControl>
-								<Checkbox
-									checked={field.value && values.source !== "later"}
-									disabled={values.source === "later"}
-									onCheckedChange={(checked) =>
-										field.onChange(checked === true)
-									}
-									className="mt-0.5"
-								/>
-							</FormControl>
-							<div>
-								<FormLabel>Deploy after creating</FormLabel>
-								<FormDescription>
-									{values.source === "later"
-										? "Connect a source on the application's page, then deploy from there."
-										: "Starts the first build as soon as the application is set up."}
-								</FormDescription>
-							</div>
-						</FormItem>
-					)}
+					label="Deploy after creating"
+					disabled={values.source === "later"}
+					description={
+						values.source === "later"
+							? "Connect a source on the application's page, then deploy from there."
+							: "Starts the first build as soon as the application is set up."
+					}
 				/>
 			</Container>
-			<p className="flex items-center gap-2 text-sm text-muted-foreground">
-				<Box aria-hidden className="size-4" />
+			<Box variant="p" color="text-body-secondary">
 				Apart from the app name, everything here can be changed later from the
 				application's page.
-			</p>
-		</div>
+			</Box>
+		</SpaceBetween>
 	);
 };

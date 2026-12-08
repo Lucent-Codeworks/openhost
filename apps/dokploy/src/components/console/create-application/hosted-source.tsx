@@ -1,18 +1,13 @@
-import { Link } from "@tanstack/react-router";
-import { useFormContext, useWatch } from "react-hook-form";
-import {
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import Alert from "@cloudscape-design/components/alert";
+import Container from "@cloudscape-design/components/container";
+import FormField from "@cloudscape-design/components/form-field";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { Controller, useFormContext, useWatch } from "react-hook-form";
+import { RhfInput } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
-import { Container } from "../container";
 import { SearchSelect } from "../search-select";
-import { StatusIndicator } from "../status-indicator";
+import { useFollow } from "../use-follow";
 import type { ApplicationForm, HostedSource as HostedProvider } from "./schema";
 
 export const HOSTED_LABEL: Record<HostedProvider, string> = {
@@ -210,6 +205,7 @@ const HostedFields = ({
 	loadingBranches,
 }: HostedData & { provider: HostedProvider }) => {
 	const form = useFormContext<ApplicationForm>();
+	const follow = useFollow();
 	const providerId = useWatch({
 		control: form.control,
 		name: "hosted.providerId",
@@ -236,35 +232,27 @@ const HostedFields = ({
 
 	if (!loadingAccounts && (accounts?.length ?? 0) === 0) {
 		return (
-			<Container>
-				<div className="flex flex-col items-start gap-2 text-sm">
-					<StatusIndicator type="info">
-						No {label} account is connected
-					</StatusIndicator>
-					<p className="text-muted-foreground">
-						Connect one in{" "}
-						<Link
-							to="/dashboard/settings/git-providers"
-							className="text-primary hover:underline"
-						>
-							Git providers
-						</Link>
-						, or pick another source.
-					</p>
-				</div>
-			</Container>
+			<Alert type="info" header={`No ${label} account is connected`}>
+				Connect one in{" "}
+				<Link href="/dashboard/settings/git-providers" onFollow={follow}>
+					Git providers
+				</Link>
+				, or pick another source.
+			</Alert>
 		);
 	}
 
 	return (
 		<Container>
-			<div className="grid max-w-xl gap-4">
-				<FormField
+			<SpaceBetween size="l">
+				<Controller
 					control={form.control}
 					name="hosted.providerId"
 					render={({ field, fieldState }) => (
-						<FormItem>
-							<FormLabel>{label} account</FormLabel>
+						<FormField
+							label={`${label} account`}
+							errorText={fieldState.error?.message}
+						>
 							<SearchSelect
 								value={field.value}
 								onChange={(value) => {
@@ -281,16 +269,14 @@ const HostedFields = ({
 								searchPlaceholder="Find an account"
 								emptyText="No accounts found."
 							/>
-							<FormMessage />
-						</FormItem>
+						</FormField>
 					)}
 				/>
-				<FormField
+				<Controller
 					control={form.control}
 					name="hosted.repository"
 					render={({ field, fieldState }) => (
-						<FormItem>
-							<FormLabel>Repository</FormLabel>
+						<FormField label="Repository" errorText={fieldState.error?.message}>
 							<SearchSelect
 								value={field.value}
 								onChange={selectRepository}
@@ -308,16 +294,18 @@ const HostedFields = ({
 								searchPlaceholder="Find a repository"
 								emptyText="No repositories found."
 							/>
-							<FormMessage />
-						</FormItem>
+						</FormField>
 					)}
 				/>
-				<FormField
+				<Controller
 					control={form.control}
 					name="hosted.branch"
 					render={({ field, fieldState }) => (
-						<FormItem>
-							<FormLabel>Branch</FormLabel>
+						<FormField
+							label="Branch"
+							errorText={fieldState.error?.message}
+							description="Pushes to this branch can trigger deploys."
+						>
 							<SearchSelect
 								value={field.value}
 								onChange={(value) =>
@@ -338,15 +326,11 @@ const HostedFields = ({
 								searchPlaceholder="Find a branch"
 								emptyText="No branches found."
 							/>
-							<FormDescription>
-								Pushes to this branch can trigger deploys.
-							</FormDescription>
-							<FormMessage />
-						</FormItem>
+						</FormField>
 					)}
 				/>
 				<BuildPathField name="hosted.buildPath" />
-			</div>
+			</SpaceBetween>
 		</Container>
 	);
 };
@@ -358,22 +342,11 @@ export const BuildPathField = ({
 }) => {
 	const form = useFormContext<ApplicationForm>();
 	return (
-		<FormField
+		<RhfInput
 			control={form.control}
 			name={name}
-			render={({ field }) => (
-				<FormItem>
-					<FormLabel>Build path</FormLabel>
-					<FormControl>
-						<Input className="font-mono" {...field} />
-					</FormControl>
-					<FormDescription>
-						The folder inside the repository to build, for monorepos. Leave as /
-						for the repository root.
-					</FormDescription>
-					<FormMessage />
-				</FormItem>
-			)}
+			label="Build path"
+			description="The folder inside the repository to build, for monorepos. Leave as / for the repository root."
 		/>
 	);
 };

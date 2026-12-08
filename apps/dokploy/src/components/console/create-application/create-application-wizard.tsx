@@ -1,8 +1,8 @@
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
-import { Form } from "~/components/ui/form";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { slugify } from "~/lib/slug";
 import { api } from "~/utils/api";
 import { notify } from "../notify";
@@ -186,7 +186,7 @@ export const CreateApplicationWizard = () => {
 				keepOnNavigate: true,
 				header: `${values.name} was created, but some settings weren't saved`,
 				content: (
-					<ul className="list-disc pl-4">
+					<ul>
 						{failures.map((failure) => (
 							<li key={failure}>{failure}</li>
 						))}
@@ -258,31 +258,29 @@ export const CreateApplicationWizard = () => {
 	];
 
 	return (
-		<>
-			<div className="flex w-full flex-col gap-4">
-				<PageHeader
-					title="Create application"
-					description={
-						project && environment
-							? `In ${project.name} / ${environment.name}`
-							: undefined
-					}
-				/>
-				<Form {...form}>
-					<form
-						onSubmit={(e) => e.preventDefault()}
-						aria-label="Create application"
-					>
-						<Wizard
-							steps={steps}
-							onCancel={backToEnvironment}
-							onSubmit={submit}
-							submitLabel="Create application"
-							submitting={submitting}
-						/>
-					</form>
-				</Form>
-			</div>
-		</>
+		<SpaceBetween size="l">
+			<PageHeader
+				title="Create application"
+				description={
+					project && environment
+						? `In ${project.name} / ${environment.name}`
+						: undefined
+				}
+			/>
+			<FormProvider {...form}>
+				<form
+					onSubmit={(e) => e.preventDefault()}
+					aria-label="Create application"
+				>
+					<Wizard
+						steps={steps}
+						onCancel={backToEnvironment}
+						onSubmit={submit}
+						submitLabel="Create application"
+						submitting={submitting}
+					/>
+				</form>
+			</FormProvider>
+		</SpaceBetween>
 	);
 };
