@@ -1,7 +1,5 @@
-import Alert from "@cloudscape-design/components/alert";
 import Autosuggest from "@cloudscape-design/components/autosuggest";
 import Button from "@cloudscape-design/components/button";
-import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
 import ColumnLayout from "@cloudscape-design/components/column-layout";
 import FormField from "@cloudscape-design/components/form-field";
 import Modal from "@cloudscape-design/components/modal";
@@ -16,8 +14,8 @@ import { ModalFooter } from "~/components/kit/modal-footer";
 import { RhfInput, RhfToggle } from "~/components/kit/rhf";
 import { RhfSchedule } from "~/components/kit/rhf-schedule";
 import { Trigger } from "~/components/kit/trigger";
+import { ComposeServiceField } from "~/components/shared/compose-service-field";
 import { api } from "~/utils/api";
-import type { CacheType } from "../domains/handle-domain";
 
 const formSchema = z
 	.object({
@@ -90,7 +88,6 @@ export const HandleVolumeBackups = ({
 		setOwnOpen(next);
 		onOpenChange?.(next);
 	};
-	const [cacheType, setCacheType] = useState<CacheType>("cache");
 	const utils = api.useUtils();
 	const isCompose = volumeBackupType === "compose";
 
@@ -122,19 +119,6 @@ export const HandleVolumeBackups = ({
 	const { data: mounts } = api.mounts.allNamedByApplicationId.useQuery(
 		{ applicationId: id || "" },
 		{ enabled: !!id && visible && volumeBackupType === "application" },
-	);
-	const {
-		data: services,
-		isFetching: isLoadingServices,
-		error: errorServices,
-		refetch: refetchServices,
-	} = api.compose.loadServices.useQuery(
-		{ composeId: id || "", type: cacheType },
-		{
-			retry: false,
-			refetchOnWindowFocus: false,
-			enabled: !!id && visible && isCompose,
-		},
 	);
 	const { data: mountsByService } = api.compose.loadMountsByService.useQuery(
 		{ composeId: id || "", serviceName },
@@ -198,11 +182,6 @@ export const HandleVolumeBackups = ({
 	});
 
 	const volumeSuggestions = (isCompose ? mountsByService : mounts) ?? [];
-
-	const reloadServices = (next: CacheType) => {
-		if (cacheType === next) refetchServices();
-		else setCacheType(next);
-	};
 
 	return (
 		<>
@@ -275,63 +254,12 @@ export const HandleVolumeBackups = ({
 							}}
 						/>
 						{isCompose && (
-							<>
-								{errorServices && (
-									<Alert type="warning">{errorServices.message}</Alert>
-								)}
-								<Controller
-									control={form.control}
-									name="serviceName"
-									render={({ field, fieldState }) => (
-										<FormField
-											label="Service"
-											errorText={fieldState.error?.message}
-											secondaryControl={
-												<ButtonDropdown
-													loading={isLoadingServices}
-													items={[
-														{
-															id: "cache",
-															text: "From the last deployment",
-															description:
-																"Reads the services from the last deployment or fetch.",
-														},
-														{
-															id: "fetch",
-															text: "From the repository",
-															description:
-																"Clones the repository to read the services.",
-														},
-													]}
-													onItemClick={({ detail }) =>
-														reloadServices(detail.id as CacheType)
-													}
-												>
-													Reload services
-												</ButtonDropdown>
-											}
-										>
-											<Select
-												selectedOption={
-													field.value
-														? { label: field.value, value: field.value }
-														: null
-												}
-												options={(services ?? []).map((s) => ({
-													label: s,
-													value: s,
-												}))}
-												placeholder="Choose a service"
-												empty="No services found"
-												invalid={!!fieldState.error}
-												onChange={({ detail }) =>
-													field.onChange(detail.selectedOption.value)
-												}
-											/>
-										</FormField>
-									)}
-								/>
-							</>
+							<ComposeServiceField
+								control={form.control}
+								name="serviceName"
+								composeId={id || ""}
+								enabled={visible}
+							/>
 						)}
 						<Controller
 							control={form.control}
