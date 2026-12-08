@@ -7,26 +7,13 @@ import {
 	Loader2,
 	MoreHorizontalIcon,
 	Search,
-	TrashIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 import { BreadcrumbSidebar } from "~/components/shared/breadcrumb-sidebar";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import { FocusShortcutInput } from "~/components/shared/focus-shortcut-input";
 import { TagBadge } from "~/components/shared/tag-badge";
 import { TagFilter } from "~/components/shared/tag-filter";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -39,7 +26,6 @@ import {
 import {
 	DropdownMenu,
 	DropdownMenuContent,
-	DropdownMenuItem,
 	DropdownMenuLabel,
 	DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
@@ -52,13 +38,11 @@ import {
 } from "~/components/ui/select";
 import { api } from "~/utils/api";
 import { useDebounce } from "~/utils/hooks/use-debounce";
-import { ExportProject } from "../project/export-import/export-project";
 import { ImportProject } from "../project/export-import/import-project";
 import { HandleProject } from "./handle-project";
-import { ProjectEnvironment } from "./project-environment";
+import { ProjectActionItems } from "./project-actions";
 
 export const ShowProjects = () => {
-	const utils = api.useUtils();
 	const navigate = useNavigate();
 	const search = useSearch({ strict: false });
 	const urlQuery = typeof search.q === "string" ? search.q : "";
@@ -67,7 +51,6 @@ export const ShowProjects = () => {
 	const { data: auth } = api.user.get.useQuery();
 	const canTransfer = auth?.role === "owner" || auth?.role === "admin";
 	const { data: permissions } = api.user.getPermissions.useQuery();
-	const { mutateAsync } = api.project.remove.useMutation();
 	const { data: availableTags } = api.tag.all.useQuery();
 
 	const [searchQuery, setSearchQuery] = useState(urlQuery);
@@ -287,20 +270,6 @@ export const ShowProjects = () => {
 									)}
 									<div className="w-full grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-5">
 										{filteredProjects?.map((project) => {
-											const emptyServices = project?.environments
-												.map(
-													(env) =>
-														env.applications.length === 0 &&
-														env.compose.length === 0 &&
-														env.libsql.length === 0 &&
-														env.mariadb.length === 0 &&
-														env.mongo.length === 0 &&
-														env.mysql.length === 0 &&
-														env.postgres.length === 0 &&
-														env.redis.length === 0,
-												)
-												.every(Boolean);
-
 											const totalServices = project?.environments
 												.map(
 													(env) =>
@@ -392,104 +361,7 @@ export const ShowProjects = () => {
 																				<DropdownMenuLabel className="font-normal">
 																					Actions
 																				</DropdownMenuLabel>
-																				<div
-																					onClick={(e) => e.stopPropagation()}
-																				>
-																					<ProjectEnvironment
-																						projectId={project.projectId}
-																					/>
-																				</div>
-																				<div
-																					onClick={(e) => e.stopPropagation()}
-																				>
-																					<HandleProject
-																						projectId={project.projectId}
-																					/>
-																				</div>
-																				<div
-																					onClick={(e) => e.stopPropagation()}
-																				>
-																					{canTransfer && (
-																						<ExportProject
-																							projectId={project.projectId}
-																							environments={
-																								project.environments
-																							}
-																						/>
-																					)}
-																				</div>
-
-																				<div
-																					onClick={(e) => e.stopPropagation()}
-																				>
-																					{permissions?.project.delete && (
-																						<AlertDialog>
-																							<AlertDialogTrigger className="w-full">
-																								<DropdownMenuItem
-																									className="w-full cursor-pointer  space-x-3"
-																									onSelect={(e) =>
-																										e.preventDefault()
-																									}
-																								>
-																									<TrashIcon className="size-4" />
-																									<span>Delete</span>
-																								</DropdownMenuItem>
-																							</AlertDialogTrigger>
-																							<AlertDialogContent>
-																								<AlertDialogHeader>
-																									<AlertDialogTitle>
-																										Are you sure to delete this
-																										project?
-																									</AlertDialogTitle>
-																									{!emptyServices ? (
-																										<div className="flex flex-row gap-4 rounded-lg bg-yellow-50 p-2 dark:bg-yellow-950">
-																											<AlertTriangle className="text-yellow-600 dark:text-yellow-400" />
-																											<span className="text-sm text-yellow-600 dark:text-yellow-400">
-																												You have active
-																												services, please delete
-																												them first
-																											</span>
-																										</div>
-																									) : (
-																										<AlertDialogDescription>
-																											This action cannot be
-																											undone
-																										</AlertDialogDescription>
-																									)}
-																								</AlertDialogHeader>
-																								<AlertDialogFooter>
-																									<AlertDialogCancel>
-																										Cancel
-																									</AlertDialogCancel>
-																									<AlertDialogAction
-																										disabled={!emptyServices}
-																										onClick={async () => {
-																											await mutateAsync({
-																												projectId:
-																													project.projectId,
-																											})
-																												.then(() => {
-																													toast.success(
-																														"Project deleted successfully",
-																													);
-																												})
-																												.catch(() => {
-																													toast.error(
-																														"Error deleting this project",
-																													);
-																												})
-																												.finally(() => {
-																													utils.project.all.invalidate();
-																												});
-																										}}
-																									>
-																										Delete
-																									</AlertDialogAction>
-																								</AlertDialogFooter>
-																							</AlertDialogContent>
-																						</AlertDialog>
-																					)}
-																				</div>
+																				<ProjectActionItems project={project} />
 																			</DropdownMenuContent>
 																		</DropdownMenu>
 																	</div>
