@@ -180,10 +180,12 @@ export const deployApplication = async ({
 	applicationId,
 	titleLog = "Manual deployment",
 	descriptionLog = "",
+	tag,
 }: {
 	applicationId: string;
 	titleLog: string;
 	descriptionLog: string;
+	tag?: string;
 }) => {
 	const application = await findApplicationById(applicationId);
 	const serverId = application.buildServerId || application.serverId;
@@ -202,7 +204,11 @@ export const deployApplication = async ({
 	try {
 		let command = "set -e;";
 		if (application.sourceType === "github") {
-			command += await cloneGithubRepository(applicationEntity);
+			// git clone --branch accepts a tag, checking out the tagged commit.
+			command += await cloneGithubRepository({
+				...applicationEntity,
+				branch: tag ?? applicationEntity.branch,
+			});
 		} else if (application.sourceType === "gitlab") {
 			command += await cloneGitlabRepository(applicationEntity);
 		} else if (application.sourceType === "gitea") {

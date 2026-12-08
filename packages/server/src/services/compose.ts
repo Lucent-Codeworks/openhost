@@ -236,11 +236,13 @@ export const deployCompose = async ({
 	titleLog = "Manual deployment",
 	descriptionLog = "",
 	freshVolumes = false,
+	tag,
 }: {
 	composeId: string;
 	titleLog: string;
 	descriptionLog: string;
 	freshVolumes?: boolean;
+	tag?: string;
 }) => {
 	const compose = await findComposeById(composeId);
 
@@ -260,7 +262,10 @@ export const deployCompose = async ({
 		};
 		let command = "set -e;";
 		if (compose.sourceType === "github") {
-			command += await cloneGithubRepository(entity);
+			command += await cloneGithubRepository({
+				...entity,
+				branch: tag ?? entity.branch,
+			});
 		} else if (compose.sourceType === "gitlab") {
 			command += await cloneGitlabRepository(entity);
 		} else if (compose.sourceType === "bitbucket") {

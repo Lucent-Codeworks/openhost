@@ -6,6 +6,7 @@ import * as builders from "@dokploy/server/utils/builders";
 import * as notifications from "@dokploy/server/utils/notifications/build-success";
 import * as execProcess from "@dokploy/server/utils/process/execAsync";
 import * as gitProvider from "@dokploy/server/utils/providers/git";
+import * as githubProvider from "@dokploy/server/utils/providers/github";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@dokploy/server/db", () => {
@@ -73,6 +74,13 @@ vi.mock("@dokploy/server/utils/providers/git", async () => {
 		...actual,
 		getGitCommitInfo: vi.fn(),
 	};
+});
+
+vi.mock("@dokploy/server/utils/providers/github", async () => {
+	const actual = await vi.importActual<
+		typeof import("@dokploy/server/utils/providers/github")
+	>("@dokploy/server/utils/providers/github");
+	return { ...actual, cloneGithubRepository: vi.fn(async () => "") };
 });
 
 vi.mock("@dokploy/server/utils/process/execAsync", () => ({
@@ -218,6 +226,38 @@ describe("deployApplication - Command Generation Tests", () => {
 
 		expect(execProcess.execAsync).toHaveBeenCalledWith(
 			expect.stringContaining("nixpacks build"),
+		);
+	});
+
+	it("clones the pushed tag instead of the branch for tag deploys", async () => {
+		const githubApp = createMockApplication({
+			sourceType: "github",
+			branch: "main",
+			owner: "acme",
+			repository: "web",
+			githubId: "github-id",
+		});
+		vi.mocked(db.query.applications.findFirst).mockResolvedValue(
+			githubApp as any,
+		);
+
+		await deployApplication({
+			applicationId: "test-app-id",
+			titleLog: "Tag created: v1.2.0",
+			descriptionLog: "",
+			tag: "v1.2.0",
+		});
+		expect(githubProvider.cloneGithubRepository).toHaveBeenLastCalledWith(
+			expect.objectContaining({ branch: "v1.2.0" }),
+		);
+
+		await deployApplication({
+			applicationId: "test-app-id",
+			titleLog: "Manual deployment",
+			descriptionLog: "",
+		});
+		expect(githubProvider.cloneGithubRepository).toHaveBeenLastCalledWith(
+			expect.objectContaining({ branch: "main" }),
 		);
 	});
 
