@@ -18,7 +18,6 @@ vi.mock("@dokploy/server", () => ({
 	getDokployUrl: noop,
 	getUserByToken: noop,
 	getWebServerSettings: noop,
-	hasValidLicense: vi.fn(async () => false),
 	IS_CLOUD: false,
 	isInstanceOwner: mockIsInstanceOwner,
 	removeUserById: mockRemoveUserById,

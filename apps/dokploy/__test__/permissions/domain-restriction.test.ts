@@ -7,10 +7,6 @@ const mockDb = vi.hoisted(() => ({
 	},
 }));
 vi.mock("@dokploy/server/db", () => ({ db: mockDb }));
-vi.mock("@dokploy/server/services/proprietary/license-key", () => ({
-	hasValidLicense: vi.fn(),
-}));
-
 const {
 	assertDomainAllowed,
 	assertNoTraefikLabels,

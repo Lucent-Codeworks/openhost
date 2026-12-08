@@ -6,7 +6,6 @@ import {
 	IS_CLOUD,
 	initCancelDeployments,
 	initCronJobs,
-	initEnterpriseBackupCronJobs,
 	initializeNetwork,
 	initSchedules,
 	initVolumeBackupsCronJobs,
@@ -81,7 +80,6 @@ const started = app.prepare().then(async () => {
 			await initVolumeBackupsCronJobs();
 			await sendDokployRestartNotifications();
 		}
-		await initEnterpriseBackupCronJobs();
 		if (IS_CLOUD) {
 			initOnboardingEmailJobs();
 			initInactiveAccountsJob();

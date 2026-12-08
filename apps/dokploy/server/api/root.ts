@@ -40,7 +40,6 @@ import { previewDeploymentRouter } from "./routers/preview-deployment";
 import { projectRouter } from "./routers/project";
 import { projectExportImportRouter } from "./routers/project-export-import";
 import { cloudServerRouter } from "./routers/proprietary/cloud-server";
-import { licenseKeyRouter } from "./routers/proprietary/license-key";
 import { redirectsRouter } from "./routers/redirects";
 import { redisRouter } from "./routers/redis";
 import { registryRouter } from "./routers/registry";
@@ -117,7 +116,6 @@ export const appRouter = createTRPCRouter({
 	organization: organizationRouter,
 	ownershipTransfer: ownershipTransferRouter,
 	sensitiveAction: sensitiveActionRouter,
-	licenseKey: licenseKeyRouter,
 	sso: ssoRouter,
 	scim: scimRouter,
 	forwardAuth: forwardAuthRouter,

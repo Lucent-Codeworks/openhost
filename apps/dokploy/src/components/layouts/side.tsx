@@ -23,7 +23,6 @@ import {
 	Globe,
 	HardDrive,
 	House,
-	Key,
 	KeyRound,
 	LayoutGrid,
 	Loader2,
@@ -45,7 +44,6 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
 import { TruncateTooltip } from "~/components/shared/truncate-tooltip";
-import { Badge } from "~/components/ui/badge";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -444,18 +442,9 @@ const MENU: Menu = {
 		},
 		{
 			isSingle: true,
-			title: "License",
-			url: "/dashboard/settings/license",
-			icon: Key,
-			// Only enabled for owners
-			isEnabled: ({ auth }) => !!(auth?.role === "owner"),
-		},
-		{
-			isSingle: true,
 			title: "SSO",
 			url: "/dashboard/settings/sso",
 			icon: LogIn,
-			// Enabled for admins in both cloud and self-hosted (enterprise)
 			isEnabled: ({ permissions }) => !!permissions?.organization.update,
 		},
 	],
@@ -585,8 +574,6 @@ function SidebarLogo() {
 		api.organization.setDefault.useMutation();
 	const { isMobile } = useSidebar();
 	const { data: activeOrganization } = api.organization.active.useQuery();
-	const { data: haveValidLicense } =
-		api.licenseKey.haveValidLicenseKey.useQuery();
 
 	const { data: invitations, refetch: refetchInvitations } =
 		api.user.getInvitations.useQuery();
@@ -732,11 +719,6 @@ function SidebarLogo() {
 														}
 														className="text-sm font-medium"
 													/>
-													{haveValidLicense && (
-														<Badge variant="blue" className="shrink-0">
-															Enterprise
-														</Badge>
-													)}
 												</div>
 											</div>
 										</div>

@@ -40,7 +40,6 @@ import { Route as DashboardSettingsDeploymentsRouteImport } from './routes/dashb
 import { Route as DashboardSettingsDestinationsRouteImport } from './routes/dashboard/settings/destinations'
 import { Route as DashboardSettingsGitProvidersRouteImport } from './routes/dashboard/settings/git-providers'
 import { Route as DashboardSettingsInvoicesRouteImport } from './routes/dashboard/settings/invoices'
-import { Route as DashboardSettingsLicenseRouteImport } from './routes/dashboard/settings/license'
 import { Route as DashboardSettingsLogsAndMetricsRouteImport } from './routes/dashboard/settings/logs-and-metrics'
 import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
 import { Route as DashboardSettingsProfileRouteImport } from './routes/dashboard/settings/profile'
@@ -231,12 +230,6 @@ const DashboardSettingsInvoicesRoute =
     path: '/settings/invoices',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardSettingsLicenseRoute =
-  DashboardSettingsLicenseRouteImport.update({
-    id: '/settings/license',
-    path: '/settings/license',
-    getParentRoute: () => DashboardRouteRoute,
-  } as any)
 const DashboardSettingsLogsAndMetricsRoute =
   DashboardSettingsLogsAndMetricsRouteImport.update({
     id: '/settings/logs-and-metrics',
@@ -425,7 +418,6 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
   '/dashboard/settings/invoices': typeof DashboardSettingsInvoicesRoute
-  '/dashboard/settings/license': typeof DashboardSettingsLicenseRoute
   '/dashboard/settings/logs-and-metrics': typeof DashboardSettingsLogsAndMetricsRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
@@ -483,7 +475,6 @@ export interface FileRoutesByTo {
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
   '/dashboard/settings/invoices': typeof DashboardSettingsInvoicesRoute
-  '/dashboard/settings/license': typeof DashboardSettingsLicenseRoute
   '/dashboard/settings/logs-and-metrics': typeof DashboardSettingsLogsAndMetricsRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
@@ -542,7 +533,6 @@ export interface FileRoutesById {
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
   '/dashboard/settings/invoices': typeof DashboardSettingsInvoicesRoute
-  '/dashboard/settings/license': typeof DashboardSettingsLicenseRoute
   '/dashboard/settings/logs-and-metrics': typeof DashboardSettingsLogsAndMetricsRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
@@ -602,7 +592,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/git-providers'
     | '/dashboard/settings/invoices'
-    | '/dashboard/settings/license'
     | '/dashboard/settings/logs-and-metrics'
     | '/dashboard/settings/notifications'
     | '/dashboard/settings/profile'
@@ -660,7 +649,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/git-providers'
     | '/dashboard/settings/invoices'
-    | '/dashboard/settings/license'
     | '/dashboard/settings/logs-and-metrics'
     | '/dashboard/settings/notifications'
     | '/dashboard/settings/profile'
@@ -718,7 +706,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/git-providers'
     | '/dashboard/settings/invoices'
-    | '/dashboard/settings/license'
     | '/dashboard/settings/logs-and-metrics'
     | '/dashboard/settings/notifications'
     | '/dashboard/settings/profile'
@@ -977,13 +964,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsInvoicesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/settings/license': {
-      id: '/dashboard/settings/license'
-      path: '/settings/license'
-      fullPath: '/dashboard/settings/license'
-      preLoaderRoute: typeof DashboardSettingsLicenseRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
     '/dashboard/settings/logs-and-metrics': {
       id: '/dashboard/settings/logs-and-metrics'
       path: '/settings/logs-and-metrics'
@@ -1177,7 +1157,6 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsDestinationsRoute: typeof DashboardSettingsDestinationsRoute
   DashboardSettingsGitProvidersRoute: typeof DashboardSettingsGitProvidersRoute
   DashboardSettingsInvoicesRoute: typeof DashboardSettingsInvoicesRoute
-  DashboardSettingsLicenseRoute: typeof DashboardSettingsLicenseRoute
   DashboardSettingsLogsAndMetricsRoute: typeof DashboardSettingsLogsAndMetricsRoute
   DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRoute
   DashboardSettingsProfileRoute: typeof DashboardSettingsProfileRoute
@@ -1227,7 +1206,6 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsDestinationsRoute: DashboardSettingsDestinationsRoute,
   DashboardSettingsGitProvidersRoute: DashboardSettingsGitProvidersRoute,
   DashboardSettingsInvoicesRoute: DashboardSettingsInvoicesRoute,
-  DashboardSettingsLicenseRoute: DashboardSettingsLicenseRoute,
   DashboardSettingsLogsAndMetricsRoute: DashboardSettingsLogsAndMetricsRoute,
   DashboardSettingsNotificationsRoute: DashboardSettingsNotificationsRoute,
   DashboardSettingsProfileRoute: DashboardSettingsProfileRoute,
