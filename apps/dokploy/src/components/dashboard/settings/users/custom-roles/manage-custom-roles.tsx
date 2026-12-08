@@ -1,29 +1,19 @@
-import { Loader2, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Checkbox from "@cloudscape-design/components/checkbox";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import Textarea from "@cloudscape-design/components/textarea";
+import Toggle from "@cloudscape-design/components/toggle";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import { Switch } from "~/components/ui/switch";
-import { Textarea } from "~/components/ui/textarea";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type CustomRole = RouterOutputs["customRole"]["all"][number];
@@ -93,143 +83,128 @@ const RoleDialog = ({ role, open, onOpenChange }: RoleDialogProps) => {
 				await create.mutateAsync(values);
 			}
 			await utils.customRole.all.invalidate();
-			toast.success(role ? "Role updated" : "Role created");
+			notify("success", { header: role ? "Role updated" : "Role created" });
 			onOpenChange(false);
 		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "Failed to save role");
+			notify("error", {
+				header: "Couldn't save the role",
+				content: err instanceof Error ? err.message : undefined,
+			});
 		}
 	};
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle>
-						{role ? `Edit ${role.role}` : "Create role"}
-					</DialogTitle>
-					<DialogDescription>
-						Members with this role get exactly the permissions selected below.
-						Project, environment and service access is still controlled per
-						member.
-					</DialogDescription>
-				</DialogHeader>
-				<div className="space-y-6">
-					<div className="space-y-2">
-						<Label htmlFor="role-name">Name</Label>
-						<Input
-							id="role-name"
-							value={name}
-							maxLength={50}
-							placeholder="e.g. Deployer"
-							onChange={(e) => setName(e.target.value)}
-						/>
-						{role && role.memberCount > 0 && name.trim() !== role.role && (
-							<p className="text-xs text-muted-foreground">
-								Renaming updates the {role.memberCount} member(s) and any
-								pending invitations that use this role.
-							</p>
-						)}
-					</div>
-					<div className="space-y-2">
-						<Label>Permissions</Label>
-						{!catalog ? (
-							<div className="flex items-center gap-2 text-sm text-muted-foreground">
-								<Loader2 className="size-4 animate-spin" />
-								Loading permissions...
-							</div>
-						) : (
-							<div className="rounded-md border divide-y">
-								{catalog.map(({ resource, actions }) => {
+		<Modal
+			visible={open}
+			onDismiss={() => onOpenChange(false)}
+			size="large"
+			header={role ? `Edit ${role.role}` : "Create role"}
+			footer={
+				<ModalFooter
+					onCancel={() => onOpenChange(false)}
+					primaryLabel={role ? "Save" : "Create role"}
+					onPrimary={handleSubmit}
+					loading={isPending}
+					disabled={!name.trim() || !catalog}
+				/>
+			}
+		>
+			<SpaceBetween size="l">
+				<Box color="text-body-secondary">
+					Members with this role get exactly the permissions selected below.
+					Project, environment and service access is still set per member.
+				</Box>
+				<FormField
+					label="Name"
+					constraintText={
+						role && role.memberCount > 0 && name.trim() !== role.role
+							? `Renaming updates the ${role.memberCount} member(s) and pending invitations that use this role.`
+							: undefined
+					}
+				>
+					<Input
+						value={name}
+						placeholder="Deployer"
+						onChange={({ detail }) => setName(detail.value.slice(0, 50))}
+					/>
+				</FormField>
+				<FormField label="Permissions" stretch>
+					<Table
+						variant="embedded"
+						loading={!catalog}
+						loadingText="Loading permissions"
+						items={catalog ?? []}
+						trackBy="resource"
+						columnDefinitions={[
+							{
+								id: "resource",
+								header: "Resource",
+								cell: ({ resource, actions }) => {
 									const granted = permissions[resource] ?? [];
 									const all = actions.every((a) => granted.includes(a));
-									const some = granted.length > 0 && !all;
 									return (
-										<div
-											key={resource}
-											className="flex flex-wrap items-center gap-x-6 gap-y-2 px-3 py-2"
+										<Checkbox
+											checked={all}
+											indeterminate={granted.length > 0 && !all}
+											onChange={({ detail }) =>
+												toggleAll(resource, actions, detail.checked)
+											}
 										>
-											<div className="flex w-48 items-center gap-2">
-												<Checkbox
-													id={`perm-${resource}`}
-													checked={all ? true : some ? "indeterminate" : false}
-													onCheckedChange={(checked) =>
-														toggleAll(resource, actions, checked === true)
-													}
-												/>
-												<Label htmlFor={`perm-${resource}`}>
-													{humanize(resource)}
-												</Label>
-											</div>
-											<div className="flex flex-wrap gap-x-4 gap-y-1">
-												{actions.map((action) => (
-													<div
-														key={action}
-														className="flex items-center gap-1.5"
-													>
-														<Checkbox
-															id={`perm-${resource}-${action}`}
-															checked={granted.includes(action)}
-															onCheckedChange={(checked) =>
-																toggle(resource, action, checked === true)
-															}
-														/>
-														<Label
-															htmlFor={`perm-${resource}-${action}`}
-															className="font-normal text-muted-foreground"
-														>
-															{humanize(action)}
-														</Label>
-													</div>
-												))}
-											</div>
-										</div>
+											{humanize(resource)}
+										</Checkbox>
 									);
-								})}
-							</div>
-						)}
-					</div>
-					<div className="space-y-2">
-						<Label htmlFor="role-domains">Allowed domains</Label>
-						<Textarea
-							id="role-domains"
-							rows={3}
-							value={domains}
-							placeholder={"*.example.com\n*.staging.example.com"}
-							onChange={(e) => setDomains(e.target.value)}
-						/>
-						<p className="text-xs text-muted-foreground">
-							Optional. One wildcard per line. When set, members with this role
-							can only add domains that match one of them.
-						</p>
-					</div>
-					<div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
-						<div>
-							<Label htmlFor="role-require-https">Require HTTPS</Label>
-							<div className="text-xs text-muted-foreground">
-								Domains added by this role must use HTTPS.
-							</div>
-						</div>
-						<Switch
-							id="role-require-https"
-							checked={requireHttps}
-							onCheckedChange={setRequireHttps}
-						/>
-					</div>
-				</div>
-				<DialogFooter>
-					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
-					</Button>
-					<Button
-						onClick={handleSubmit}
-						disabled={isPending || !name.trim() || !catalog}
+								},
+							},
+							{
+								id: "actions",
+								header: "Actions",
+								cell: ({ resource, actions }) => {
+									const granted = permissions[resource] ?? [];
+									return (
+										<SpaceBetween direction="horizontal" size="m">
+											{actions.map((action) => (
+												<Checkbox
+													key={action}
+													checked={granted.includes(action)}
+													onChange={({ detail }) =>
+														toggle(resource, action, detail.checked)
+													}
+												>
+													{humanize(action)}
+												</Checkbox>
+											))}
+										</SpaceBetween>
+									);
+								},
+							},
+						]}
+					/>
+				</FormField>
+				<FormField
+					label={
+						<span>
+							Allowed domains <i>- optional</i>
+						</span>
+					}
+					description="One wildcard per line. Members with this role can only add domains that match one of them."
+				>
+					<Textarea
+						rows={3}
+						value={domains}
+						placeholder={"*.example.com\n*.staging.example.com"}
+						onChange={({ detail }) => setDomains(detail.value)}
+					/>
+				</FormField>
+				<FormField description="Domains added by this role must use HTTPS.">
+					<Toggle
+						checked={requireHttps}
+						onChange={({ detail }) => setRequireHttps(detail.checked)}
 					>
-						{isPending && <Loader2 className="size-4 animate-spin" />}
-						{role ? "Save changes" : "Create role"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+						Require HTTPS
+					</Toggle>
+				</FormField>
+			</SpaceBetween>
+		</Modal>
 	);
 };
 
@@ -238,6 +213,8 @@ export const ManageCustomRoles = () => {
 	const { data: roles, isPending } = api.customRole.all.useQuery();
 	const remove = api.customRole.delete.useMutation();
 	const [editing, setEditing] = useState<CustomRole | null>(null);
+	const [selectedRole, setSelectedRole] = useState<string | null>(null);
+	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [dialogOpen, setDialogOpen] = useState(false);
 	// Remount the dialog per open so its form starts from the selected role.
 	const [dialogKey, setDialogKey] = useState(0);
@@ -249,12 +226,16 @@ export const ManageCustomRoles = () => {
 	};
 
 	const handleDelete = async (role: string) => {
+		setSelectedRole(null);
 		try {
 			await remove.mutateAsync({ role });
 			await utils.customRole.all.invalidate();
-			toast.success("Role deleted");
+			notify("success", { header: "Role deleted" });
 		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "Failed to delete role");
+			notify("error", {
+				header: "Couldn't delete the role",
+				content: err instanceof Error ? err.message : undefined,
+			});
 		}
 	};
 
@@ -263,107 +244,104 @@ export const ManageCustomRoles = () => {
 		[roles],
 	);
 
+	const selected = sorted.find((r) => r.role === selectedRole) ?? null;
+
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl max-w-5xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md">
-					<CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
-						<div className="space-y-1.5">
-							<CardTitle className="text-xl flex flex-row gap-2">
-								<ShieldCheck className="size-6 text-muted-foreground self-center" />
-								Custom Roles
-							</CardTitle>
-							<CardDescription>
-								Define roles with exactly the permissions your team needs, then
-								assign them when inviting users or changing a user's role.
-							</CardDescription>
-						</div>
-						<Button onClick={() => openDialog(null)}>
-							<Plus className="size-4" />
-							Create role
-						</Button>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 py-8 border-t">
-						{isPending ? (
-							<div className="flex items-center justify-center gap-2 text-sm text-muted-foreground min-h-[10vh]">
-								<span>Loading...</span>
-								<Loader2 className="size-4 animate-spin" />
-							</div>
-						) : sorted.length === 0 ? (
-							<div className="flex flex-col items-center justify-center gap-2 min-h-[10vh] text-sm text-muted-foreground">
-								<ShieldCheck className="size-8" />
-								No custom roles yet.
-							</div>
-						) : (
-							<div className="divide-y rounded-md border">
-								{sorted.map((role) => (
-									<div
-										key={role.role}
-										className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-									>
-										<div className="flex flex-col gap-1">
-											<span className="font-medium">{role.role}</span>
-											<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-												<span>
-													{countGrants(role.permissions)} permission
-													{countGrants(role.permissions) === 1 ? "" : "s"}
-												</span>
-												<span>·</span>
-												<span>
-													{role.memberCount} member
-													{role.memberCount === 1 ? "" : "s"}
-												</span>
-												{role.allowedDomains.length > 0 && (
-													<Badge variant="secondary">
-														Domains: {role.allowedDomains.join(", ")}
-													</Badge>
-												)}
-												{role.requireHttps && (
-													<Badge variant="secondary">HTTPS only</Badge>
-												)}
-											</div>
-										</div>
-										<div className="flex items-center gap-1">
-											<Button
-												variant="ghost"
-												size="icon"
-												aria-label={`Edit ${role.role}`}
-												onClick={() => openDialog(role)}
-											>
-												<Pencil className="size-4" />
-											</Button>
-											<DialogAction
-												title={`Delete ${role.role}?`}
-												description={
-													role.memberCount > 0
-														? `${role.memberCount} member(s) still have this role. Change their role before deleting it.`
-														: "This role will be removed. This cannot be undone."
-												}
-												disabled={role.memberCount > 0 || remove.isPending}
-												onClick={() => handleDelete(role.role)}
-											>
-												<Button
-													variant="ghost"
-													size="icon"
-													aria-label={`Delete ${role.role}`}
-												>
-													<Trash2 className="size-4 text-destructive" />
-												</Button>
-											</DialogAction>
-										</div>
-									</div>
-								))}
-							</div>
-						)}
-					</CardContent>
-				</div>
-			</Card>
+		<>
+			<Table
+				variant="container"
+				loading={isPending}
+				loadingText="Loading roles"
+				items={sorted}
+				trackBy="role"
+				selectionType="single"
+				selectedItems={selected ? [selected] : []}
+				onSelectionChange={({ detail }) =>
+					setSelectedRole(detail.selectedItems[0]?.role ?? null)
+				}
+				header={
+					<Header
+						counter={`(${sorted.length})`}
+						description="Roles with exactly the permissions your team needs. Assign them when inviting users or changing a user's role."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									disabled={!selected || (selected?.memberCount ?? 0) > 0}
+									disabledReason={
+										selected && selected.memberCount > 0
+											? "Change the role of its members before deleting it."
+											: undefined
+									}
+									loading={remove.isPending}
+									onClick={() => setDeleteOpen(true)}
+								>
+									Delete
+								</Button>
+								<Button
+									disabled={!selected}
+									onClick={() => selected && openDialog(selected)}
+								>
+									Edit
+								</Button>
+								<Button variant="primary" onClick={() => openDialog(null)}>
+									Create role
+								</Button>
+							</SpaceBetween>
+						}
+					>
+						Custom roles
+					</Header>
+				}
+				empty={
+					<Box textAlign="center" color="inherit" padding="s">
+						No custom roles yet.
+					</Box>
+				}
+				columnDefinitions={[
+					{
+						id: "role",
+						header: "Role",
+						cell: (r) => r.role,
+						isRowHeader: true,
+					},
+					{
+						id: "permissions",
+						header: "Permissions",
+						cell: (r) => countGrants(r.permissions),
+					},
+					{ id: "members", header: "Members", cell: (r) => r.memberCount },
+					{
+						id: "domains",
+						header: "Allowed domains",
+						cell: (r) =>
+							r.allowedDomains.length > 0 ? r.allowedDomains.join(", ") : "Any",
+					},
+					{
+						id: "https",
+						header: "HTTPS",
+						cell: (r) =>
+							r.requireHttps ? (
+								<StatusIndicator type="success">Required</StatusIndicator>
+							) : (
+								"Optional"
+							),
+					},
+				]}
+			/>
 			<RoleDialog
 				key={dialogKey}
 				role={editing}
 				open={dialogOpen}
 				onOpenChange={setDialogOpen}
 			/>
-		</div>
+			<DialogAction
+				open={deleteOpen}
+				onOpenChange={setDeleteOpen}
+				title={`Delete ${selected?.role ?? "role"}?`}
+				confirmLabel="Delete"
+				description="This role is removed. This can't be undone."
+				onClick={() => selected && handleDelete(selected.role)}
+			/>
+		</>
 	);
 };
