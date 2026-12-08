@@ -1,47 +1,13 @@
 import { formatMb } from "@dokploy/server/monitoring/units";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Progress } from "~/components/ui/progress";
-import { api } from "~/utils/api";
 import { DockerBlockChart } from "./docker-block-chart";
 import { DockerCpuChart } from "./docker-cpu-chart";
 import { DockerDiskChart } from "./docker-disk-chart";
 import { DockerDiskUsageChart } from "./docker-disk-usage-chart";
 import { DockerMemoryChart } from "./docker-memory-chart";
 import { DockerNetworkChart } from "./docker-network-chart";
-
-const defaultData = {
-	cpu: {
-		value: "0%",
-		time: "",
-	},
-	memory: {
-		value: {
-			used: 0,
-			total: 0,
-		},
-		time: "",
-	},
-	block: {
-		value: {
-			readMb: 0,
-			writeMb: 0,
-		},
-		time: "",
-	},
-	network: {
-		value: {
-			inputMb: 0,
-			outputMb: 0,
-		},
-		time: "",
-	},
-	disk: {
-		value: { diskTotal: 0, diskUsage: 0, diskUsedPercentage: 0, diskFree: 0 },
-		time: "",
-	},
-};
+import { useContainerStats } from "./use-container-stats";
 
 interface Props {
 	appName: string;
@@ -123,95 +89,11 @@ export const ContainerFreeMonitoring = ({
 	appType = "application",
 	serviceId,
 }: Props) => {
-	const { data } = api.application.readAppMonitoring.useQuery(
-		{ appName, serviceId },
-		{
-			refetchOnWindowFocus: false,
-		},
-	);
-	const [accumulativeData, setAccumulativeData] = useState<DockerStatsJSON>({
-		cpu: [],
-		memory: [],
-		block: [],
-		network: [],
-		disk: [],
+	const { current: currentData, series: accumulativeData } = useContainerStats({
+		appName,
+		appType,
+		serviceId,
 	});
-	const [currentData, setCurrentData] = useState<DockerStats>(defaultData);
-
-	useEffect(() => {
-		setCurrentData(defaultData);
-
-		setAccumulativeData({
-			cpu: [],
-			memory: [],
-			block: [],
-			network: [],
-			disk: [],
-		});
-	}, [appName]);
-
-	useEffect(() => {
-		if (!data) return;
-
-		setCurrentData({
-			cpu: data.cpu[data.cpu.length - 1] ?? currentData.cpu,
-			memory: data.memory[data.memory.length - 1] ?? currentData.memory,
-			block: data.block[data.block.length - 1] ?? currentData.block,
-			network: data.network[data.network.length - 1] ?? currentData.network,
-			disk: data.disk[data.disk.length - 1] ?? currentData.disk,
-		});
-		setAccumulativeData({
-			block: data?.block || [],
-			cpu: data?.cpu || [],
-			disk: data?.disk || [],
-			memory: data?.memory || [],
-			network: data?.network || [],
-		});
-	}, [data]);
-
-	useEffect(() => {
-		if (!appName) return;
-
-		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-		const params = new URLSearchParams({ appName, appType });
-		if (serviceId) {
-			params.append("serviceId", serviceId);
-		}
-		const wsUrl = `${protocol}//${window.location.host}/listen-docker-stats-monitoring?${params.toString()}`;
-		const ws = new WebSocket(wsUrl);
-
-		ws.onmessage = (e) => {
-			const value = JSON.parse(e.data);
-			if (!value) return;
-
-			const data = {
-				cpu: value.data.cpu ?? currentData.cpu,
-				memory: value.data.memory ?? currentData.memory,
-				block: value.data.block ?? currentData.block,
-				disk: value.data.disk ?? currentData.disk,
-				network: value.data.network ?? currentData.network,
-			};
-
-			setCurrentData(data);
-
-			const MAX_DATA_POINTS = 300;
-			setAccumulativeData((prevData) => ({
-				cpu: [...prevData.cpu, data.cpu].slice(-MAX_DATA_POINTS),
-				memory: [...prevData.memory, data.memory].slice(-MAX_DATA_POINTS),
-				block: [...prevData.block, data.block].slice(-MAX_DATA_POINTS),
-				network: [...prevData.network, data.network].slice(-MAX_DATA_POINTS),
-				disk: [...prevData.disk, data.disk].slice(-MAX_DATA_POINTS),
-			}));
-		};
-
-		ws.onclose = (e) => {
-			if (e.reason) {
-				toast.error(e.reason);
-			}
-		};
-
-		return () => ws.close();
-	}, [appName, serviceId]);
 
 	return (
 		<div className="rounded-xl bg-background flex flex-col gap-4">
