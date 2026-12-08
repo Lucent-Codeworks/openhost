@@ -1,5 +1,6 @@
 import {
 	Box,
+	ChevronRight,
 	Clock,
 	Container as ContainerIcon,
 	GitBranch,
@@ -7,6 +8,7 @@ import {
 	Link2,
 	Unplug,
 } from "lucide-react";
+import { useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import {
 	BuildType,
@@ -19,6 +21,11 @@ import {
 	GitlabIcon,
 } from "~/components/icons/data-tools-icons";
 import { Checkbox } from "~/components/ui/checkbox";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "~/components/ui/collapsible";
 import {
 	FormControl,
 	FormDescription,
@@ -38,6 +45,7 @@ import {
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 import { slugify } from "~/lib/slug";
+import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { type Choice, ChoiceTiles } from "../choice-tiles";
 import { Container } from "../container";
@@ -49,6 +57,7 @@ import {
 	type ApplicationForm,
 	buildsFromSource,
 	isHostedSource,
+	parseWatchPaths,
 	type Source,
 } from "./schema";
 
@@ -251,7 +260,90 @@ export const SourceStep = () => {
 			)}
 			{source === "git" && <GitSource />}
 			{source === "docker" && <DockerSource />}
+			{buildsFromSource(source) && <AdvancedSourceSettings />}
 		</div>
+	);
+};
+
+const AdvancedSourceSettings = () => {
+	const form = useFormContext<ApplicationForm>();
+	const advanced = useWatch({ control: form.control, name: "advanced" });
+	const hasError = !!form.formState.errors.advanced;
+	const [open, setOpen] = useState(
+		!!advanced.watchPaths.trim() || advanced.enableSubmodules,
+	);
+	return (
+		<Collapsible open={open || hasError} onOpenChange={setOpen}>
+			<Container disableContentPadding>
+				<CollapsibleTrigger asChild>
+					<button
+						type="button"
+						className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-bold hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					>
+						<ChevronRight
+							aria-hidden
+							className={cn(
+								"size-4 transition-transform",
+								(open || hasError) && "rotate-90",
+							)}
+						/>
+						Advanced settings
+						<span className="font-normal text-muted-foreground">
+							- watch paths and submodules
+						</span>
+					</button>
+				</CollapsibleTrigger>
+				<CollapsibleContent>
+					<div className="grid max-w-xl gap-4 border-t p-4">
+						<FormField
+							control={form.control}
+							name="advanced.watchPaths"
+							render={({ field }) => (
+								<FormItem>
+									<FormLabel>Watch paths</FormLabel>
+									<FormControl>
+										<Textarea
+											rows={3}
+											spellCheck={false}
+											className="font-mono text-xs"
+											placeholder={"apps/web/**\npackages/ui/**"}
+											{...field}
+										/>
+									</FormControl>
+									<FormDescription>
+										Only deploy automatically when a push changes a file
+										matching one of these patterns, one per line, relative to
+										the repository root. Leave empty to deploy on every push.
+									</FormDescription>
+									<FormMessage />
+								</FormItem>
+							)}
+						/>
+						<FormField
+							control={form.control}
+							name="advanced.enableSubmodules"
+							render={({ field }) => (
+								<FormItem className="flex flex-row items-center gap-3">
+									<FormControl>
+										<Switch
+											checked={field.value}
+											onCheckedChange={field.onChange}
+										/>
+									</FormControl>
+									<div>
+										<FormLabel>Clone submodules</FormLabel>
+										<FormDescription>
+											Fetch the repository's Git submodules too. Private
+											submodules must be reachable with the same credentials.
+										</FormDescription>
+									</div>
+								</FormItem>
+							)}
+						/>
+					</div>
+				</CollapsibleContent>
+			</Container>
+		</Collapsible>
 	);
 };
 
@@ -738,6 +830,25 @@ const SOURCE_LABEL: Record<Source, string> = {
 	later: "Not set up yet",
 };
 
+const advancedReview = (advanced: ApplicationForm["advanced"]) => {
+	const paths = parseWatchPaths(advanced.watchPaths);
+	return [
+		{
+			label: "Auto-deploy on",
+			value:
+				paths.length === 0 ? (
+					"Every push"
+				) : (
+					<span className="font-mono text-xs">{paths.join(", ")}</span>
+				),
+		},
+		{
+			label: "Submodules",
+			value: advanced.enableSubmodules ? "Cloned" : "Not cloned",
+		},
+	];
+};
+
 const countVariables = (env: string) =>
 	env.split("\n").filter((line) => /^\s*[^#\s][^=]*=/.test(line)).length;
 
@@ -784,6 +895,7 @@ export const ReviewStep = ({
 									{ label: "Repository", value: values.hosted.repository },
 									{ label: "Branch", value: values.hosted.branch },
 									{ label: "Build path", value: values.hosted.buildPath },
+									...advancedReview(values.advanced),
 								]
 							: []),
 						...(values.source === "git"
@@ -791,6 +903,7 @@ export const ReviewStep = ({
 									{ label: "Repository URL", value: values.git.url },
 									{ label: "Branch", value: values.git.branch },
 									{ label: "Build path", value: values.git.buildPath },
+									...advancedReview(values.advanced),
 								]
 							: []),
 						...(values.source === "docker"

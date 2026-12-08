@@ -63,6 +63,10 @@ export const makeApplicationSchema = ({
 				buildPath: text,
 				sshKeyId: text,
 			}),
+			advanced: z.object({
+				watchPaths: text,
+				enableSubmodules: z.boolean(),
+			}),
 			docker: z.object({
 				image: text,
 				registryUrl: text,
@@ -135,6 +139,18 @@ export const makeApplicationSchema = ({
 					"buildPath",
 				], "Start the path with /.");
 			}
+			if (buildsFromSource(values.source)) {
+				const leading = parseWatchPaths(values.advanced.watchPaths).find((p) =>
+					p.startsWith("/"),
+				);
+				// Changed files are matched as repository-relative paths, so a
+				// pattern starting with / never matches and auto-deploys would
+				// silently stop.
+				require(!leading, [
+					"advanced",
+					"watchPaths",
+				], `Remove the leading / from ${leading}; patterns are relative to the repository root.`);
+			}
 			if (values.source === "docker") {
 				require(!!values.docker.image.trim(), [
 					"docker",
@@ -177,6 +193,7 @@ export const applicationDefaults = (slug: string): ApplicationForm => ({
 		buildPath: "/",
 	},
 	git: { url: "", branch: "main", buildPath: "/", sshKeyId: "" },
+	advanced: { watchPaths: "", enableSubmodules: false },
 	docker: { image: "", registryUrl: "", username: "", password: "" },
 	build: {
 		type: BuildType.nixpacks,
@@ -206,6 +223,7 @@ export const STEP_FIELDS = {
 		"git.branch",
 		"git.buildPath",
 		"docker.image",
+		"advanced.watchPaths",
 	],
 	build: ["build"],
 	networking: ["domain.mode", "domain.host", "domain.port", "env"],
@@ -213,3 +231,9 @@ export const STEP_FIELDS = {
 
 export const buildsFromSource = (source: Source) =>
 	source !== "docker" && source !== "later";
+
+export const parseWatchPaths = (value: string) =>
+	value
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);

@@ -17,6 +17,7 @@ import {
 	type HostedSource,
 	isHostedSource,
 	makeApplicationSchema,
+	parseWatchPaths,
 	STEP_FIELDS,
 } from "./schema";
 import {
@@ -93,8 +94,13 @@ export const CreateApplicationWizard = () => {
 		provider: HostedSource,
 		applicationId: string,
 		hosted: ApplicationForm["hosted"],
+		advanced: ApplicationForm["advanced"],
 	) => {
-		const shared = { applicationId, watchPaths: [], enableSubmodules: false };
+		const shared = {
+			applicationId,
+			watchPaths: parseWatchPaths(advanced.watchPaths),
+			enableSubmodules: advanced.enableSubmodules,
+		};
 		switch (provider) {
 			case "github":
 				return saveGithub.mutateAsync({
@@ -190,7 +196,12 @@ export const CreateApplicationWizard = () => {
 		if (isHostedSource(values.source)) {
 			const provider = values.source;
 			await attempt("Source", () =>
-				saveHostedSource(provider, applicationId, values.hosted),
+				saveHostedSource(
+					provider,
+					applicationId,
+					values.hosted,
+					values.advanced,
+				),
 			);
 		}
 		if (values.source === "git") {
@@ -201,8 +212,8 @@ export const CreateApplicationWizard = () => {
 					customGitBranch: values.git.branch,
 					customGitBuildPath: values.git.buildPath,
 					customGitSSHKeyId: values.git.sshKeyId || null,
-					watchPaths: [],
-					enableSubmodules: false,
+					watchPaths: parseWatchPaths(values.advanced.watchPaths),
+					enableSubmodules: values.advanced.enableSubmodules,
 				}),
 			);
 		}
