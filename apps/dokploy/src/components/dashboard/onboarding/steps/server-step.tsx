@@ -1,28 +1,21 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import Form from "@cloudscape-design/components/form";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import copy from "copy-to-clipboard";
-import {
-	CheckCircle2,
-	CopyIcon,
-	InfoIcon,
-	Loader2,
-	XCircle,
-} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
+import { StatusIndicator } from "~/components/console/status-indicator";
+import { RhfInput } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
+import { ScreenHeading } from "../cloud/screen-heading";
 
 const schema = z.object({
 	name: z.string().min(1, "Name is required"),
@@ -31,41 +24,20 @@ const schema = z.object({
 		.min(1, "IP address is required")
 		.refine((value) => !/\s/.test(value), "IP address cannot contain spaces"),
 });
+
 type Schema = z.infer<typeof schema>;
 
 interface Props {
 	onNext: () => void;
-	/** Drops the onboarding wizard's display serif for callers (e.g. the
-	 * post-checkout welcome modal) that want the app's regular typography. */
+	/** Uses a plain heading, for callers such as the post-checkout welcome modal. */
 	plainTitle?: boolean;
 }
 
-const StatusRow = ({
-	label,
-	ok,
-	pending,
-}: {
-	label: string;
-	ok?: boolean;
-	pending?: boolean;
-}) => (
-	<div className="flex items-center gap-2 text-sm">
-		{ok ? (
-			<CheckCircle2 className="size-4 text-green-600 dark:text-green-500 shrink-0" />
-		) : pending ? (
-			<Loader2 className="size-4 text-muted-foreground shrink-0 animate-spin" />
-		) : (
-			<XCircle className="size-4 text-muted-foreground shrink-0" />
-		)}
-		<span className={ok ? "" : "text-muted-foreground"}>{label}</span>
-	</div>
+const CheckRow = ({ label, ok }: { label: string; ok?: boolean }) => (
+	<StatusIndicator type={ok ? "success" : "pending"}>{label}</StatusIndicator>
 );
 
 export const ServerStep = ({ onNext, plainTitle }: Props) => {
-	const titleClassName = plainTitle
-		? "text-xl font-semibold tracking-tight"
-		: "font-fraunces text-4xl sm:text-5xl leading-[1.05] tracking-tight";
-
 	const { data: sshKeys, refetch: refetchSSHKeys } = api.sshKey.all.useQuery();
 	const generateSSHKey = api.sshKey.generate.useMutation();
 	const createSSHKey = api.sshKey.create.useMutation();
@@ -143,9 +115,10 @@ export const ServerStep = ({ onNext, plainTitle }: Props) => {
 		if (!isSettingUp) return;
 		const timeout = setTimeout(() => {
 			setIsSettingUp(false);
-			toast.error(
-				"Setup is taking too long — check the server is reachable, then try again.",
-			);
+			notify("error", {
+				header: "Setup is taking too long",
+				content: "Check the server is reachable, then try again.",
+			});
 		}, 120_000);
 		return () => clearTimeout(timeout);
 	}, [isSettingUp]);
@@ -162,7 +135,7 @@ export const ServerStep = ({ onNext, plainTitle }: Props) => {
 			},
 			onError(error) {
 				setIsSettingUp(false);
-				toast.error("Error setting up the server");
+				notify("error", { header: "Couldn't set up the server" });
 				console.error(error);
 			},
 		},
@@ -175,7 +148,10 @@ export const ServerStep = ({ onNext, plainTitle }: Props) => {
 
 	const onSubmit = async (data: Schema) => {
 		if (!cloudSSHKey) {
-			toast.error("Still generating your SSH key, try again in a moment");
+			notify("info", {
+				header: "Still generating your SSH key",
+				content: "Try again in a moment.",
+			});
 			return;
 		}
 		try {
@@ -191,171 +167,144 @@ export const ServerStep = ({ onNext, plainTitle }: Props) => {
 			});
 			setCreatedServerId(server.serverId);
 		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error creating the server",
-			);
+			notify("error", {
+				header: "Couldn't connect the server",
+				content: error instanceof Error ? error.message : undefined,
+			});
 		}
 	};
 
+	const authorizeCommand = cloudSSHKey
+		? `echo "${cloudSSHKey.publicKey}" >> ~/.ssh/authorized_keys`
+		: "";
+	const description =
+		"openhost deploys to servers you own. Get one from any VPS provider (Hetzner, DigitalOcean, Hostinger…) and paste its IP below.";
+
 	return (
-		<div className="flex flex-col gap-10">
-			<div className="flex flex-col gap-4">
-				<span className="font-mono text-xs uppercase tracking-[0.2em] text-primary">
-					Infrastructure
-				</span>
-				<h1 className={titleClassName}>Connect a server.</h1>
-				<p className="text-muted-foreground text-lg max-w-md leading-relaxed">
-					Dokploy deploys to servers you own. Buy one from any VPS provider
-					(Hetzner, DigitalOcean, Hostinger...) and paste its IP below.
-				</p>
-				<div className="flex items-start gap-2.5 rounded-lg border p-3 max-w-md">
-					<InfoIcon className="size-4 text-muted-foreground shrink-0 mt-0.5" />
-					<div className="flex flex-col gap-0.5">
-						<span className="text-sm font-medium">Requirements</span>
-						<span className="text-sm text-muted-foreground">
-							To ensure a smooth experience with Dokploy, your server should
-							have at least 1GB of RAM and 30GB of disk space.
-						</span>
-					</div>
-				</div>
-			</div>
+		<SpaceBetween size="xl">
+			{plainTitle ? (
+				<Header variant="h2" description={description}>
+					Connect a server
+				</Header>
+			) : (
+				<ScreenHeading eyebrow="Infrastructure" title="Connect a server.">
+					{description}
+				</ScreenHeading>
+			)}
+			<Alert type="info" header="Requirements">
+				Your server should have at least 1 GB of RAM and 30 GB of disk space.
+			</Alert>
 
 			{!createdServerId ? (
-				<div className="flex flex-col gap-4 max-w-sm">
-					{canCreateMoreServers === false && (
-						<AlertBlock type="warning">
-							You'll need a plan before connecting a server — go back to the
-							"Pick a plan" step.
-						</AlertBlock>
-					)}
-					<div className="flex flex-col gap-2 rounded-lg border p-3">
-						<span className="text-xs font-medium text-muted-foreground">
-							1. Run this on your server to authorize Dokploy
-						</span>
-						<div className="flex items-center gap-2">
-							<code className="flex-1 min-w-0 truncate rounded bg-muted px-2 py-1.5 text-xs">
-								{cloudSSHKey
-									? `echo "${cloudSSHKey.publicKey}" >> ~/.ssh/authorized_keys`
-									: "Generating..."}
-							</code>
-							{cloudSSHKey && (
-								<button
-									type="button"
-									onClick={() => {
-										copy(
-											`echo "${cloudSSHKey.publicKey}" >> ~/.ssh/authorized_keys`,
-										);
-										toast.success("Copied to clipboard");
-									}}
-								>
-									<CopyIcon className="size-4 text-muted-foreground" />
-								</button>
-							)}
-						</div>
-					</div>
-
-					<Form {...form}>
-						<form
-							onSubmit={form.handleSubmit(onSubmit)}
-							className="flex flex-col gap-4"
-						>
-							<FormField
-								control={form.control}
-								name="name"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Server name</FormLabel>
-										<FormControl>
-											<Input placeholder="My First Server" {...field} />
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-							<FormField
-								control={form.control}
-								name="ipAddress"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>2. IP address</FormLabel>
-										<FormControl>
-											<Input placeholder="192.168.1.100" {...field} />
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
+				<form onSubmit={form.handleSubmit(onSubmit)}>
+					<Form
+						actions={
 							<Button
-								type="submit"
-								isLoading={isCreating}
+								variant="primary"
+								formAction="submit"
+								loading={isCreating}
 								disabled={!cloudSSHKey || canCreateMoreServers === false}
-								className="mt-2"
 							>
 								Connect server
 							</Button>
-						</form>
+						}
+					>
+						<SpaceBetween size="l">
+							{canCreateMoreServers === false && (
+								<Alert type="warning">
+									You'll need a plan before connecting a server. Go back to the
+									"Pick a plan" step.
+								</Alert>
+							)}
+							<FormField
+								label="1. Authorize openhost on your server"
+								description="Run this command on the server as root."
+								stretch
+							>
+								{cloudSSHKey ? (
+									<CopyToClipboard
+										variant="inline"
+										textToCopy={authorizeCommand}
+										copySuccessText="Command copied"
+										copyErrorText="Couldn't copy the command"
+									/>
+								) : (
+									<StatusIndicator type="loading">
+										Generating an SSH key
+									</StatusIndicator>
+								)}
+							</FormField>
+							<RhfInput
+								control={form.control}
+								name="ipAddress"
+								label="2. IP address"
+								placeholder="192.168.1.100"
+							/>
+							<RhfInput
+								control={form.control}
+								name="name"
+								label="Server name"
+								placeholder="My First Server"
+							/>
+						</SpaceBetween>
 					</Form>
-				</div>
+				</form>
 			) : (
-				<div className="flex flex-col gap-4 w-full max-w-sm">
-					<div className="flex flex-col gap-3 rounded-lg border p-4">
+				<SpaceBetween size="l">
+					<Container header={<Header variant="h3">Server checks</Header>}>
 						{isSettingUp ? (
-							<div className="flex items-center justify-center gap-3 py-4 text-sm text-muted-foreground">
-								<Loader2 className="size-4 animate-spin shrink-0" />
-								Setting up your server – installing Docker and dependencies…
-							</div>
+							<StatusIndicator type="loading">
+								Setting up your server: installing Docker and dependencies
+							</StatusIndicator>
 						) : isValidating && !validation ? (
-							<div className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
-								<Loader2 className="size-4 animate-spin" />
-								Checking your server...
-							</div>
+							<StatusIndicator type="loading">
+								Checking your server
+							</StatusIndicator>
 						) : (
-							<>
-								<StatusRow
+							<SpaceBetween size="xs">
+								<CheckRow
 									label="Docker installed"
 									ok={validation?.docker?.enabled}
-									pending={!validation?.docker?.enabled && !isReady}
 								/>
-								<StatusRow
-									label="Dokploy network created"
+								<CheckRow
+									label="Network created"
 									ok={validation?.isDokployNetworkInstalled}
-									pending={!validation?.isDokployNetworkInstalled && !isReady}
 								/>
-							</>
+							</SpaceBetween>
 						)}
-					</div>
+					</Container>
 					{!isReady && !isSettingUp && (
-						<AlertBlock type="info">
-							Setup runs after the server boots and this page checks for it
-							automatically. You can retry setup, or use "Skip for now" above to
-							continue and come back to this later.
-						</AlertBlock>
+						<Alert type="info">
+							Setup runs after the server boots, and this page checks for it
+							automatically. You can retry setup, or skip for now and come back
+							to this later.
+						</Alert>
 					)}
-					<div className="flex gap-2">
-						<Button
-							variant="secondary"
-							className="flex-1"
-							isLoading={isValidating || isSettingUp}
-							onClick={() => {
-								if (!isReady && !isSettingUp) {
-									setIsSettingUp(true);
-								} else {
-									refetchValidation();
-								}
-							}}
-						>
-							{!isReady && !isSettingUp ? "Retry setup" : "Check now"}
-						</Button>
-						<Button
-							className="flex-1"
-							disabled={!isReady || isSettingUp}
-							onClick={onNext}
-						>
-							Continue
-						</Button>
-					</div>
-				</div>
+					<Box float="right">
+						<SpaceBetween direction="horizontal" size="xs">
+							<Button
+								loading={isValidating || isSettingUp}
+								onClick={() => {
+									if (!isReady && !isSettingUp) {
+										setIsSettingUp(true);
+									} else {
+										refetchValidation();
+									}
+								}}
+							>
+								{!isReady && !isSettingUp ? "Retry setup" : "Check now"}
+							</Button>
+							<Button
+								variant="primary"
+								disabled={!isReady || isSettingUp}
+								onClick={onNext}
+							>
+								Continue
+							</Button>
+						</SpaceBetween>
+					</Box>
+				</SpaceBetween>
 			)}
-		</div>
+		</SpaceBetween>
 	);
 };

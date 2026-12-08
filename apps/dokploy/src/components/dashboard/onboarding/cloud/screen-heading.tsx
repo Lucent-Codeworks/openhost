@@ -1,3 +1,6 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
 import type { ReactNode } from "react";
 
 interface Props {
@@ -7,31 +10,18 @@ interface Props {
 }
 
 export const ScreenHeading = ({ eyebrow, title, children }: Props) => (
-	<div className="flex flex-col gap-4">
-		<span className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-primary">
+	<div>
+		<Box variant="small" color="text-status-info" fontWeight="bold">
 			{eyebrow}
-		</span>
-		<h1
-			className={
-				"font-fraunces text-4xl sm:text-5xl leading-[1.05] tracking-tight"
-			}
-		>
+		</Box>
+		<Header variant="h1" description={children}>
 			{title}
-		</h1>
-		{children && (
-			<p className="text-muted-foreground text-lg max-w-lg leading-relaxed">
-				{children}
-			</p>
-		)}
+		</Header>
 	</div>
 );
 
 export const BackLink = ({ onClick }: { onClick: () => void }) => (
-	<button
-		type="button"
-		onClick={onClick}
-		className="w-fit font-mono text-[11px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
-	>
-		← Back
-	</button>
+	<Button variant="link" iconName="angle-left" onClick={onClick}>
+		Back
+	</Button>
 );
