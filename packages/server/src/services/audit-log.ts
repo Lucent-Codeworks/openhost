@@ -130,8 +130,6 @@ export const exportAuditLogsCsv = async (filters: AuditLogFilters) => {
 	return { csv: lines.join("\n"), count: rows.length };
 };
 
-export const AUDIT_LOG_MAX_RETENTION_DAYS = 3650;
-
 export const getAuditLogRetention = async (organizationId: string) => {
 	const org = await db.query.organization.findFirst({
 		where: eq(organization.id, organizationId),

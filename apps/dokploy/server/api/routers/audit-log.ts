@@ -1,6 +1,5 @@
 import {
 	AUDIT_LOG_EXPORT_LIMIT,
-	AUDIT_LOG_MAX_RETENTION_DAYS,
 	exportAuditLogsCsv,
 	findAuditLogs,
 	getAuditLogRetention,
@@ -14,6 +13,8 @@ import {
 	withPermission,
 } from "@/server/api/trpc";
 import { audit } from "@/server/api/utils/audit";
+
+const MAX_RETENTION_DAYS = 3650;
 
 const filtersSchema = z.object({
 	action: z.enum(AUDIT_ACTIONS).optional(),
@@ -62,7 +63,7 @@ export const auditLogRouter = createTRPCRouter({
 					.number()
 					.int()
 					.min(1)
-					.max(AUDIT_LOG_MAX_RETENTION_DAYS)
+					.max(MAX_RETENTION_DAYS)
 					.nullable(),
 			}),
 		)
