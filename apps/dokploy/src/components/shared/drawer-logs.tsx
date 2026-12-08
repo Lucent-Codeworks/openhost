@@ -1,11 +1,8 @@
-import { Loader2 } from "lucide-react";
-import {
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetHeader,
-	SheetTitle,
-} from "~/components/ui/sheet";
+import Box from "@cloudscape-design/components/box";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import type { LogLine } from "../dashboard/docker/logs/utils";
 import { VirtualLogList } from "../dashboard/docker/logs/virtual-log-list";
 
@@ -13,31 +10,26 @@ interface Props {
 	isOpen: boolean;
 	onClose: () => void;
 	filteredLogs: LogLine[];
+	title?: string;
 }
 
-export const DrawerLogs = ({ isOpen, onClose, filteredLogs }: Props) => {
-	return (
-		<Sheet
-			open={!!isOpen}
-			onOpenChange={() => {
-				onClose();
-			}}
-		>
-			<SheetContent className="w-full sm:max-w-[740px]! flex flex-col">
-				<SheetHeader>
-					<SheetTitle>Deployment Logs</SheetTitle>
-					<SheetDescription>Details of the request log entry.</SheetDescription>
-				</SheetHeader>
-				<VirtualLogList
-					logs={filteredLogs}
-					noTimestamp
-					className="h-[720px] bg-[#fafafa] dark:bg-[#050506]"
-				>
-					<div className="flex justify-center items-center h-full text-muted-foreground">
-						<Loader2 className="h-6 w-6 animate-spin" />
-					</div>
-				</VirtualLogList>
-			</SheetContent>
-		</Sheet>
-	);
-};
+export const DrawerLogs = ({
+	isOpen,
+	onClose,
+	filteredLogs,
+	title = "Deployment logs",
+}: Props) => (
+	<Modal
+		visible={isOpen}
+		onDismiss={onClose}
+		size="large"
+		header={<Header>{title}</Header>}
+		footer={<ModalFooter onCancel={onClose} cancelLabel="Close" />}
+	>
+		<VirtualLogList logs={filteredLogs} noTimestamp className="h-[60vh]">
+			<Box textAlign="center" padding="xxl">
+				<StatusIndicator type="loading">Waiting for logs</StatusIndicator>
+			</Box>
+		</VirtualLogList>
+	</Modal>
+);
