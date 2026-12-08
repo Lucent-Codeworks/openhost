@@ -3,7 +3,7 @@ import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/stand
 import { useNavigate } from "@tanstack/react-router";
 import copy from "copy-to-clipboard";
 import { Copy, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -43,9 +43,11 @@ type DeleteCompose = z.infer<typeof deleteComposeSchema>;
 interface Props {
 	id: string;
 	type: ServiceType | "application";
+	/** Replaces the default icon button, e.g. with a menu item. */
+	children?: ReactNode;
 }
 
-export const DeleteService = ({ id, type }: Props) => {
+export const DeleteService = ({ id, type, children }: Props) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const canDelete = permissions?.service.delete ?? false;
 	const [isOpen, setIsOpen] = useState(false);
@@ -137,14 +139,16 @@ export const DeleteService = ({ id, type }: Props) => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-red-500/10 "
-					isLoading={isPending}
-				>
-					<Trash2 className="size-4 text-primary group-hover:text-red-500" />
-				</Button>
+				{children ?? (
+					<Button
+						variant="ghost"
+						size="icon"
+						className="group hover:bg-red-500/10 "
+						isLoading={isPending}
+					>
+						<Trash2 className="size-4 text-primary group-hover:text-red-500" />
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>

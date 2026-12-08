@@ -1,7 +1,7 @@
 import type { ServiceType } from "@dokploy/server/db/schema";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { ArrowRightLeft } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -49,9 +49,11 @@ interface Props {
 	id: string;
 	type: ServiceType;
 	serverId?: string | null;
+	/** Replaces the default icon button, e.g. with a menu item. */
+	children?: ReactNode;
 }
 
-export const TransferService = ({ id, type, serverId }: Props) => {
+export const TransferService = ({ id, type, serverId, children }: Props) => {
 	const utils = api.useUtils();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: servers } = api.server.withSSHKey.useQuery();
@@ -120,14 +122,16 @@ export const TransferService = ({ id, type, serverId }: Props) => {
 		<>
 			<Dialog open={isOpen} onOpenChange={setIsOpen}>
 				<DialogTrigger asChild>
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10"
-						isLoading={isTransferring}
-					>
-						<ArrowRightLeft className="size-4 text-primary group-hover:text-blue-500" />
-					</Button>
+					{children ?? (
+						<Button
+							variant="ghost"
+							size="icon"
+							className="group hover:bg-blue-500/10"
+							isLoading={isTransferring}
+						>
+							<ArrowRightLeft className="size-4 text-primary group-hover:text-blue-500" />
+						</Button>
+					)}
 				</DialogTrigger>
 				<DialogContent className="sm:max-w-lg">
 					<DialogHeader>

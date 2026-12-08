@@ -29,7 +29,8 @@ import { FilterBar, type FilterProperty } from "../filter-bar";
 import { PageHeader } from "../page-header";
 import { type ResourceColumn, ResourceTable } from "../resource-table";
 import { serviceLink } from "../service-link";
-import { StatusIndicator, type StatusType } from "../status-indicator";
+import { DEPLOY_STATUS as STATUS } from "../service-status";
+import { StatusIndicator } from "../status-indicator";
 import {
 	ComposeChildRows,
 	ComposeRuntime,
@@ -40,17 +41,6 @@ const ROUTE = "/dashboard/project/$projectId/environment/$environmentId/";
 
 // Services without a remote server run on the openhost host itself.
 const HOST_SERVER = "local";
-
-// "running" is set while a deploy is in progress, not while the service is up.
-const STATUS: Record<
-	NonNullable<EnvironmentService["status"]>,
-	{ type: StatusType; label: string; rank: number }
-> = {
-	error: { type: "error", label: "Failed", rank: 0 },
-	running: { type: "in-progress", label: "Deploying", rank: 1 },
-	done: { type: "success", label: "Deployed", rank: 2 },
-	idle: { type: "stopped", label: "Not deployed", rank: 3 },
-};
 
 const typeLabel = (type: EnvironmentService["type"]) =>
 	SERVICE_TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type;
