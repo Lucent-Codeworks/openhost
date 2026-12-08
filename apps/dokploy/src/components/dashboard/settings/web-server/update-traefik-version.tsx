@@ -1,35 +1,37 @@
-import {
-	AlertCircle,
-	AlertTriangle,
-	CheckCircle2,
-	Info,
-	Loader2,
-	RefreshCcw,
-} from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import { type ReactNode, useState } from "react";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
 import { api } from "~/utils/api";
 
 interface Props {
-	children?: React.ReactNode;
+	children?: ReactNode;
 	serverId?: string;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export const UpdateTraefikVersion = ({ children, serverId }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+export const UpdateTraefikVersion = ({
+	children,
+	serverId,
+	open,
+	onOpenChange,
+}: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const [isWaiting, setIsWaiting] = useState(false);
 	const utils = api.useUtils();
 
@@ -88,19 +90,20 @@ export const UpdateTraefikVersion = ({ children, serverId }: Props) => {
 			setIsWaiting(true);
 			const result = await waitForTraefik();
 			if (result.ok) {
-				toast.success("Traefik updated");
-			} else if (result.error) {
-				toast.error(`Traefik update failed: ${result.error}`);
+				notify("success", { header: "Traefik updated" });
 			} else {
-				toast.error(
-					`Traefik isn't running v${data?.recommendedVersion} yet. Check View Logs for errors.`,
-				);
+				notify("error", {
+					header: "Traefik update failed",
+					content:
+						result.error ??
+						`Traefik isn't running v${data?.recommendedVersion} yet. Check View logs for errors.`,
+				});
 			}
 		} catch (error) {
-			const errorMessage =
-				(error as Error)?.message ||
-				"Failed to update Traefik. Please try again.";
-			toast.error(errorMessage);
+			notify("error", {
+				header: "Couldn't update Traefik",
+				content: (error as Error)?.message,
+			});
 		} finally {
 			setIsWaiting(false);
 			refetch();
@@ -108,150 +111,132 @@ export const UpdateTraefikVersion = ({ children, serverId }: Props) => {
 	};
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>{children}</DialogTrigger>
-			<DialogContent className="sm:max-w-md">
-				<DialogHeader>
-					<DialogTitle>Traefik Update</DialogTitle>
-					<DialogDescription>
-						Compare the running Traefik with the version recommended by this
-						Dokploy release.
-					</DialogDescription>
-				</DialogHeader>
-
-				{isError && !isInProgress && (
-					<AlertBlock type="error" icon={<AlertTriangle className="size-4" />}>
-						{error?.message}
-					</AlertBlock>
-				)}
-
-				{isPending && !isError ? (
-					<div className="flex items-center justify-center text-muted-foreground py-4">
-						<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-						<span>Checking Traefik version</span>
-					</div>
-				) : (
-					data &&
-					(!isError || isInProgress) && (
-						<div className="space-y-4">
-							{data.versionStatus !== "not-found" && (
-								<div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-lg border p-4 text-sm">
-									<span className="text-muted-foreground">
-										Installed version
-									</span>
-									<span className="justify-self-end text-right font-medium break-all">
-										{data.currentVersion && data.versionStatus !== "custom"
-											? `v${data.currentVersion}`
-											: data.image}
-									</span>
-									<span className="text-muted-foreground">
-										Recommended version
-									</span>
-									<span className="justify-self-end font-medium">
-										v{data.recommendedVersion}
-									</span>
-								</div>
-							)}
-
-							{data.lastUpdateError && !isInProgress && (
-								<AlertBlock
-									type="error"
-									icon={<AlertTriangle className="size-4" />}
-								>
-									Last update failed: {data.lastUpdateError}
-								</AlertBlock>
-							)}
-							{data.versionStatus !== "not-found" &&
-								data.state !== "running" && (
-									<AlertBlock
-										type="error"
-										icon={<AlertTriangle className="size-4" />}
-									>
-										{data.state === "restarting"
-											? "Traefik keeps restarting, so your applications are unreachable. Check View Logs for the error."
-											: `Traefik is not running (${data.state ?? "unknown"}), so your applications are unreachable. Use Reload to start it${data.versionStatus === "outdated" ? ", then update it" : ""}.`}
-									</AlertBlock>
-								)}
-							{data.versionStatus === "outdated" && (
-								<AlertBlock
-									type="warning"
-									icon={<AlertCircle className="size-4" />}
-								>
-									Dokploy recommends Traefik v{data.recommendedVersion}.
-									Updating is optional and recreates the Traefik container, so
-									your applications may be unreachable for a few seconds. Env
-									variables and port mappings are kept.
-								</AlertBlock>
-							)}
-							{data.versionStatus === "up-to-date" &&
-								data.state === "running" && (
-									<AlertBlock
-										type="success"
-										icon={<CheckCircle2 className="size-4" />}
-									>
-										Traefik is on the version recommended by Dokploy.
-									</AlertBlock>
-								)}
-							{data.versionStatus === "newer" && (
-								<AlertBlock type="info" icon={<Info className="size-4" />}>
-									Traefik is newer than the version recommended by Dokploy. No
-									update needed.
-								</AlertBlock>
-							)}
-							{data.versionStatus === "custom" && (
-								<AlertBlock type="info" icon={<Info className="size-4" />}>
-									Traefik runs a custom image, so Dokploy won't update it.
-									Saving Traefik env or port mappings replaces it with the
-									official image.
-								</AlertBlock>
-							)}
-							{data.versionStatus === "unknown" && (
-								<AlertBlock
-									type="warning"
-									icon={<AlertCircle className="size-4" />}
-								>
-									Couldn't read a version from the Traefik image{" "}
-									<span className="font-mono">{data.image}</span>.
-								</AlertBlock>
-							)}
-							{data.versionStatus === "not-found" && (
-								<AlertBlock
-									type="error"
-									icon={<AlertTriangle className="size-4" />}
-								>
-									The dokploy-traefik container was not found on this server.
-								</AlertBlock>
-							)}
-						</div>
-					)
-				)}
-
-				<DialogFooter>
-					<Button
-						variant="outline"
-						onClick={() => refetch()}
-						isLoading={isFetching && !isPending && !isInProgress}
-						disabled={isInProgress}
-					>
-						<RefreshCcw className="h-4 w-4" />
-						Check again
-					</Button>
-					<Button
-						onClick={handleUpdate}
-						isLoading={isInProgress}
+		<>
+			{children && <Trigger onOpen={() => setIsOpen(true)}>{children}</Trigger>}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header="Traefik update"
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						cancelLabel="Close"
+						primaryLabel={
+							data?.versionStatus === "outdated"
+								? `Update to v${data.recommendedVersion}`
+								: "Update"
+						}
+						onPrimary={handleUpdate}
+						loading={isInProgress}
 						disabled={
 							data?.versionStatus !== "outdated" ||
 							data.state !== "running" ||
 							isError ||
 							isFetching
 						}
-					>
-						{data?.versionStatus === "outdated"
-							? `Update to v${data.recommendedVersion}`
-							: "Update"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+						extra={
+							<Button
+								iconName="refresh"
+								onClick={() => refetch()}
+								loading={isFetching && !isPending && !isInProgress}
+								disabled={isInProgress}
+							>
+								Check again
+							</Button>
+						}
+					/>
+				}
+			>
+				<SpaceBetween size="m">
+					<Box color="text-body-secondary">
+						Compares the running Traefik with the version this openhost release
+						recommends.
+					</Box>
+					{isError && !isInProgress && (
+						<AlertBlock type="error">{error?.message}</AlertBlock>
+					)}
+					{isPending && !isError ? (
+						<StatusIndicator type="loading">
+							Checking Traefik version
+						</StatusIndicator>
+					) : (
+						data &&
+						(!isError || isInProgress) && (
+							<>
+								{data.versionStatus !== "not-found" && (
+									<KeyValuePairs
+										columns={2}
+										items={[
+											{
+												label: "Installed version",
+												value:
+													data.currentVersion && data.versionStatus !== "custom"
+														? `v${data.currentVersion}`
+														: data.image,
+											},
+											{
+												label: "Recommended version",
+												value: `v${data.recommendedVersion}`,
+											},
+										]}
+									/>
+								)}
+								{data.lastUpdateError && !isInProgress && (
+									<AlertBlock type="error">
+										Last update failed: {data.lastUpdateError}
+									</AlertBlock>
+								)}
+								{data.versionStatus !== "not-found" &&
+									data.state !== "running" && (
+										<AlertBlock type="error">
+											{data.state === "restarting"
+												? "Traefik keeps restarting, so your applications are unreachable. Check View logs for the error."
+												: `Traefik is not running (${data.state ?? "unknown"}), so your applications are unreachable. Use Reload to start it${data.versionStatus === "outdated" ? ", then update it" : ""}.`}
+										</AlertBlock>
+									)}
+								{data.versionStatus === "outdated" && (
+									<AlertBlock type="warning">
+										openhost recommends Traefik v{data.recommendedVersion}.
+										Updating is optional and recreates the Traefik container, so
+										your applications may be unreachable for a few seconds. Env
+										variables and port mappings are kept.
+									</AlertBlock>
+								)}
+								{data.versionStatus === "up-to-date" &&
+									data.state === "running" && (
+										<AlertBlock type="success">
+											Traefik is on the recommended version.
+										</AlertBlock>
+									)}
+								{data.versionStatus === "newer" && (
+									<AlertBlock type="info">
+										Traefik is newer than the recommended version. No update
+										needed.
+									</AlertBlock>
+								)}
+								{data.versionStatus === "custom" && (
+									<AlertBlock type="info">
+										Traefik runs a custom image, so openhost won't update it.
+										Saving Traefik env or port mappings replaces it with the
+										official image.
+									</AlertBlock>
+								)}
+								{data.versionStatus === "unknown" && (
+									<AlertBlock type="warning">
+										Couldn't read a version from the Traefik image{" "}
+										<Box variant="code">{data.image}</Box>.
+									</AlertBlock>
+								)}
+								{data.versionStatus === "not-found" && (
+									<AlertBlock type="error">
+										The dokploy-traefik container was not found on this server.
+									</AlertBlock>
+								)}
+							</>
+						)
+					)}
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

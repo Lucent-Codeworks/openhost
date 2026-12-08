@@ -1,29 +1,15 @@
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { FileTerminal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfCustom } from "~/components/kit/rhf";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -31,138 +17,93 @@ interface Props {
 }
 
 const schema = z.object({
-	command: z.string().min(1, {
-		message: "Command is required",
-	}),
+	command: z.string().min(1, { message: "Command is required" }),
 });
 
 type Schema = z.infer<typeof schema>;
 
 export const EditScript = ({ serverId }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+	const [visible, setVisible] = useState(false);
 	const { data: server } = api.server.one.useQuery(
-		{
-			serverId,
-		},
-		{
-			enabled: !!serverId,
-		},
+		{ serverId },
+		{ enabled: !!serverId },
 	);
-
+	const { data: defaultCommand } = api.server.getDefaultCommand.useQuery(
+		{ serverId },
+		{ enabled: !!serverId },
+	);
 	const { mutateAsync, isPending } = api.server.update.useMutation();
 
-	const { data: defaultCommand } = api.server.getDefaultCommand.useQuery(
-		{
-			serverId,
-		},
-		{
-			enabled: !!serverId,
-		},
-	);
-
 	const form = useForm<Schema>({
-		defaultValues: {
-			command: "",
-		},
+		defaultValues: { command: "" },
 		resolver: zodResolver(schema),
 	});
 
 	useEffect(() => {
-		if (server) {
-			form.reset({
-				command: server.command || defaultCommand,
-			});
-		}
-	}, [server, defaultCommand]);
+		if (server) form.reset({ command: server.command || defaultCommand });
+	}, [server, defaultCommand, form]);
 
-	const onSubmit = async (formData: Schema) => {
-		if (server) {
-			await mutateAsync({
-				...server,
-				command: formData.command || "",
-				serverId,
-			})
-				.then((_data) => {
-					toast.success("Script modified successfully");
-				})
-				.catch(() => {
-					toast.error("Error modifying the script");
-				});
+	const onSubmit = form.handleSubmit(async ({ command }) => {
+		if (!server) return;
+		try {
+			await mutateAsync({ ...server, command, serverId });
+			notify("success", { header: "Setup script saved" });
+			setVisible(false);
+		} catch {
+			notify("error", { header: "Couldn't save the setup script" });
 		}
-	};
+	});
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button variant="outline">
-					Modify Script
-					<FileTerminal className="size-4 text-muted-foreground" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-5xl overflow-x-hidden">
-				<DialogHeader>
-					<DialogTitle>Modify Script</DialogTitle>
-					<DialogDescription>
-						Modify the script which install everything necessary to deploy
-						applications on your server,
-					</DialogDescription>
-
+		<>
+			<Button iconName="script" onClick={() => setVisible(true)}>
+				Modify script
+			</Button>
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="x-large"
+				header="Modify setup script"
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						primaryLabel="Save"
+						onPrimary={onSubmit}
+						loading={isPending}
+						extra={
+							<Button
+								onClick={() => form.reset({ command: defaultCommand || "" })}
+							>
+								Reset to default
+							</Button>
+						}
+					/>
+				}
+			>
+				<SpaceBetween size="m">
 					<AlertBlock type="warning">
-						We recommend not modifying this script unless you know what you are
-						doing.
+						This script installs everything the server needs to run deployments.
+						Only change it if you know what you are doing.
 					</AlertBlock>
-				</DialogHeader>
-				<div className="grid gap-4">
-					<Form {...form}>
-						<form
-							onSubmit={form.handleSubmit(onSubmit)}
-							id="hook-form-delete-application"
-							className="grid w-full gap-4"
-						>
-							<FormField
-								control={form.control}
-								name="command"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Command</FormLabel>
-										<FormControl className="max-h-[75vh] max-w-240 overflow-y-scroll overflow-x-hidden">
-											<CodeEditor
-												language="shell"
-												wrapperClassName="font-mono"
-												{...field}
-												placeholder={`
-set -e
-echo "Hello world"
-`}
-											/>
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-						</form>
-					</Form>
-				</div>
-				<DialogFooter className="flex justify-between w-full">
-					<Button
-						variant="secondary"
-						onClick={() => {
-							form.reset({
-								command: defaultCommand || "",
-							});
-						}}
-					>
-						Reset
-					</Button>
-					<Button
-						isLoading={isPending}
-						form="hook-form-delete-application"
-						type="submit"
-					>
-						Save
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					<RhfCustom
+						control={form.control}
+						name="command"
+						label="Command"
+						stretch
+						render={({ value, onChange }) => (
+							<div className="max-h-[65vh] overflow-y-auto">
+								<CodeEditor
+									language="shell"
+									wrapperClassName="font-mono"
+									value={value}
+									onChange={onChange}
+									placeholder={'set -e\necho "Hello world"'}
+								/>
+							</div>
+						)}
+					/>
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

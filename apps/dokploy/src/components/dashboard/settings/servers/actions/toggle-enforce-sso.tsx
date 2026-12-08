@@ -1,50 +1,31 @@
-import { HelpCircle } from "lucide-react";
-import { toast } from "sonner";
-import { Label } from "~/components/ui/label";
-import { Switch } from "~/components/ui/switch";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
+import Toggle from "@cloudscape-design/components/toggle";
+import { notify } from "~/components/console/notify";
 import { api } from "~/utils/api";
 
 export const ToggleEnforceSSO = () => {
 	const { data, refetch } = api.settings.getWebServerSettings.useQuery();
-	const { mutateAsync } = api.settings.updateEnforceSSO.useMutation();
-
-	const handleToggle = async (checked: boolean) => {
-		try {
-			await mutateAsync({ enforceSSO: checked });
-			await refetch();
-			toast.success("Enforce SSO updated");
-		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Error updating Enforce SSO",
-			);
-		}
-	};
+	const { mutateAsync, isPending } =
+		api.settings.updateEnforceSSO.useMutation();
 
 	return (
-		<div className="flex items-center gap-4">
-			<Switch checked={!!data?.enforceSSO} onCheckedChange={handleToggle} />
-			<TooltipProvider delayDuration={0}>
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<Label className="text-primary flex items-center gap-1.5 cursor-pointer">
-							Enforce SSO
-							<HelpCircle className="size-4 text-muted-foreground" />
-						</Label>
-					</TooltipTrigger>
-					<TooltipContent side="top" className="max-w-sm">
-						<p>
-							When enabled, the email/password login form is hidden and users
-							must sign in exclusively through SSO.
-						</p>
-					</TooltipContent>
-				</Tooltip>
-			</TooltipProvider>
-		</div>
+		<Toggle
+			checked={!!data?.enforceSSO}
+			disabled={isPending}
+			description="Hides the email and password form so users must sign in through SSO."
+			onChange={async ({ detail }) => {
+				try {
+					await mutateAsync({ enforceSSO: detail.checked });
+					await refetch();
+					notify("success", { header: "Enforce SSO updated" });
+				} catch (err) {
+					notify("error", {
+						header: "Couldn't update Enforce SSO",
+						content: err instanceof Error ? err.message : undefined,
+					});
+				}
+			}}
+		>
+			Enforce SSO
+		</Toggle>
 	);
 };
