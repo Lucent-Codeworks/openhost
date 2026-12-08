@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronsUpDown } from "lucide-react";
+import { ChevronDown, ChevronsUpDown } from "lucide-react";
 import { resetPostHog } from "~/components/shared/analytics";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import {
@@ -21,7 +21,11 @@ import { SidebarMenuButton } from "../ui/sidebar";
 
 const _AUTO_CHECK_UPDATES_INTERVAL_MINUTES = 7;
 
-export const UserNav = () => {
+export const UserNav = ({
+	variant = "sidebar",
+}: {
+	variant?: "sidebar" | "topbar";
+}) => {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const { data } = api.user.get.useQuery();
@@ -34,35 +38,61 @@ export const UserNav = () => {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<SidebarMenuButton
-					size="lg"
-					className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-				>
-					<Avatar className="h-8 w-8 rounded-lg">
-						<AvatarImage
-							className="object-cover"
-							src={data?.user?.image || ""}
-							alt={data?.user?.image || ""}
-						/>
-						<AvatarFallback className="rounded-lg">
-							{getFallbackAvatarInitials(
-								`${data?.user?.firstName} ${data?.user?.lastName}`.trim(),
-							)}
-						</AvatarFallback>
-					</Avatar>
-					<div className="grid flex-1 text-left text-sm leading-tight transition-opacity duration-200 ease-linear group-data-[collapsible=icon]:opacity-0">
-						<span className="truncate font-semibold group-data-[collapsible=icon]:text-clip">
-							Account
-						</span>
-						<span className="truncate text-xs group-data-[collapsible=icon]:text-clip">
-							{data?.user?.email}
-						</span>
-					</div>
-					<ChevronsUpDown className="ml-auto size-4 transition-opacity duration-200 ease-linear group-data-[collapsible=icon]:opacity-0" />
-				</SidebarMenuButton>
+				{variant === "topbar" ? (
+					<button
+						type="button"
+						className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-white/10 data-[state=open]:bg-white/10"
+						aria-label="Account"
+					>
+						<Avatar className="size-6 rounded-md">
+							<AvatarImage
+								className="object-cover"
+								src={data?.user?.image || ""}
+								alt={data?.user?.image || ""}
+							/>
+							<AvatarFallback className="rounded-md text-[10px] text-foreground">
+								{getFallbackAvatarInitials(
+									`${data?.user?.firstName} ${data?.user?.lastName}`.trim(),
+								)}
+							</AvatarFallback>
+						</Avatar>
+						<ChevronDown className="size-3.5 opacity-70" />
+					</button>
+				) : (
+					<SidebarMenuButton
+						size="lg"
+						className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+					>
+						<Avatar className="h-8 w-8 rounded-lg">
+							<AvatarImage
+								className="object-cover"
+								src={data?.user?.image || ""}
+								alt={data?.user?.image || ""}
+							/>
+							<AvatarFallback className="rounded-lg">
+								{getFallbackAvatarInitials(
+									`${data?.user?.firstName} ${data?.user?.lastName}`.trim(),
+								)}
+							</AvatarFallback>
+						</Avatar>
+						<div className="grid flex-1 text-left text-sm leading-tight transition-opacity duration-200 ease-linear group-data-[collapsible=icon]:opacity-0">
+							<span className="truncate font-semibold group-data-[collapsible=icon]:text-clip">
+								Account
+							</span>
+							<span className="truncate text-xs group-data-[collapsible=icon]:text-clip">
+								{data?.user?.email}
+							</span>
+						</div>
+						<ChevronsUpDown className="ml-auto size-4 transition-opacity duration-200 ease-linear group-data-[collapsible=icon]:opacity-0" />
+					</SidebarMenuButton>
+				)}
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
-				className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+				className={
+					variant === "topbar"
+						? "min-w-64 rounded-lg"
+						: "w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+				}
 				side="bottom"
 				align="end"
 				sideOffset={4}

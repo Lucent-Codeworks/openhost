@@ -33,15 +33,12 @@ import {
 	Server,
 	ShieldCheck,
 	Smartphone,
-	Star,
 	Tags,
-	Trash2,
 	User,
 	Users,
 	Vault,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import type { AppRouter } from "@/server/api/root";
 import { TruncateTooltip } from "~/components/shared/truncate-tooltip";
 import {
@@ -55,26 +52,6 @@ import {
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "~/components/ui/collapsible";
-import {
-	Command,
-	CommandEmpty,
-	CommandGroup,
-	CommandInput,
-	CommandItem,
-	CommandList,
-} from "~/components/ui/command";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import {
 	SIDEBAR_COOKIE_NAME,
@@ -96,16 +73,13 @@ import {
 	SidebarTrigger,
 	useSidebar,
 } from "~/components/ui/sidebar";
-import { authClient } from "~/lib/auth-client";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { NoServerBanner } from "../dashboard/billing/no-server-banner";
 import { TrialBanner } from "../dashboard/billing/trial-banner";
-import { AddOrganization } from "../dashboard/organization/handle-organization";
-import { DialogAction } from "../shared/dialog-action";
 import { Logo } from "../shared/logo";
-import { Button } from "../ui/button";
 import { TimeBadge } from "../ui/time-badge";
+import { InvitationsBell, OrganizationSwitcher } from "./organization-switcher";
 import { UpdateServerButton } from "./update-server";
 import { UserNav } from "./user-nav";
 
@@ -114,13 +88,13 @@ type AuthQueryOutput = inferRouterOutputs<AppRouter>["user"]["get"];
 type PermissionsOutput =
 	inferRouterOutputs<AppRouter>["user"]["getPermissions"];
 
-type EnabledOpts = {
+export type EnabledOpts = {
 	auth?: AuthQueryOutput;
 	permissions?: PermissionsOutput;
 	isCloud: boolean;
 };
 
-type SingleNavItem = {
+export type SingleNavItem = {
 	isSingle?: true;
 	title: string;
 	url: string;
@@ -132,7 +106,7 @@ type SingleNavItem = {
 // Consists of a single item or a group of items
 // If `isSingle` is true or undefined, the item is a single item
 // If `isSingle` is false, the item is a group of items
-type NavItem =
+export type NavItem =
 	| SingleNavItem
 	| {
 			isSingle: false;
@@ -144,7 +118,7 @@ type NavItem =
 
 // ExternalLink type
 // Represents an external link item (used for the help section)
-type ExternalLink = {
+export type ExternalLink = {
 	name: string;
 	url: string;
 	icon: React.ComponentType<{ className?: string }>;
@@ -467,7 +441,7 @@ const MENU: Menu = {
  * Creates a menu based on the current user's role and permissions
  * @returns a menu object with the home, settings, and help items
  */
-function createMenuForAuthUser(opts: {
+export function createMenuForAuthUser(opts: {
 	auth?: AuthQueryOutput;
 	permissions?: PermissionsOutput;
 	isCloud: boolean;
@@ -500,7 +474,7 @@ function createMenuForAuthUser(opts: {
  * Determines if an item url is active based on the current pathname
  * @returns true if the item url is active, false otherwise
  */
-function isActiveRoute(opts: {
+export function isActiveRoute(opts: {
 	/** The url of the item. Usually obtained from `item.url` */
 	itemUrl: string;
 	/** The current pathname. Usually obtained from the router state */
@@ -525,7 +499,7 @@ function isActiveRoute(opts: {
  * Finds the active nav item based on the current pathname
  * @returns the active nav item with `SingleNavItem` type or undefined if none is active
  */
-function findActiveNavItem(
+export function findActiveNavItem(
 	navItems: NavItem[],
 	pathname: string,
 ): SingleNavItem | undefined {
@@ -559,129 +533,9 @@ function LogoWrapper() {
 }
 
 function SidebarLogo() {
-	const { state } = useSidebar();
-	const { data: isCloud } = api.settings.isCloud.useQuery();
-	const { data: user } = api.user.get.useQuery();
-	const { data: session } = api.user.session.useQuery();
-	const {
-		data: organizations,
-		refetch,
-		isLoading,
-	} = api.organization.all.useQuery();
-	const { mutateAsync: deleteOrganization, isPending: isRemoving } =
-		api.organization.delete.useMutation();
-	const { mutateAsync: setDefaultOrganization, isPending: isSettingDefault } =
-		api.organization.setDefault.useMutation();
 	const { isMobile } = useSidebar();
+	const { isLoading } = api.organization.all.useQuery();
 	const { data: activeOrganization } = api.organization.active.useQuery();
-
-	const { data: invitations, refetch: refetchInvitations } =
-		api.user.getInvitations.useQuery();
-	const { data: ownershipTransfer } = api.ownershipTransfer.incoming.useQuery(
-		undefined,
-		{ enabled: isCloud === false },
-	);
-	const pendingCount = (invitations?.length ?? 0) + (ownershipTransfer ? 1 : 0);
-
-	const [_activeTeam, setActiveTeam] = useState<
-		typeof activeOrganization | null
-	>(null);
-	const [organizationSelectorOpen, setOrganizationSelectorOpen] =
-		useState(false);
-
-	useEffect(() => {
-		if (activeOrganization) {
-			setActiveTeam(activeOrganization);
-		}
-	}, [activeOrganization]);
-
-	const renderNotificationBell = (buttonClassName?: string) => (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className={cn("relative", buttonClassName)}
-				>
-					<Bell className="size-4" />
-					{pendingCount > 0 && (
-						<span className="absolute top-0 right-0 flex size-4 items-center justify-center rounded-full bg-blue-500 text-xs text-white">
-							{pendingCount}
-						</span>
-					)}
-				</Button>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start" side={"right"} className="w-80">
-				<DropdownMenuLabel>Pending Invitations</DropdownMenuLabel>
-				<div className="flex flex-col gap-2">
-					{ownershipTransfer && (
-						<DropdownMenuItem
-							asChild
-							className="flex flex-col items-start gap-1 p-3"
-						>
-							<Link to="/ownership-transfer">
-								<div className="font-medium">Instance ownership transfer</div>
-								<div className="text-xs text-muted-foreground break-words">
-									From: {ownershipTransfer.fromUser.email}
-								</div>
-								<div className="text-xs text-muted-foreground">
-									Expires:{" "}
-									{new Date(ownershipTransfer.expiresAt).toLocaleString()}
-								</div>
-							</Link>
-						</DropdownMenuItem>
-					)}
-					{invitations && invitations.length > 0 ? (
-						invitations.map((invitation) => (
-							<div key={invitation.id} className="flex flex-col gap-2">
-								<DropdownMenuItem
-									className="flex flex-col items-start gap-1 p-3"
-									onSelect={(e) => e.preventDefault()}
-								>
-									<div className="font-medium">
-										{invitation?.organization?.name}
-									</div>
-									<div className="text-xs text-muted-foreground">
-										Expires: {new Date(invitation.expiresAt).toLocaleString()}
-									</div>
-									<div className="text-xs text-muted-foreground">
-										Role: {invitation.role}
-									</div>
-								</DropdownMenuItem>
-								<DialogAction
-									title="Accept Invitation"
-									description="Are you sure you want to accept this invitation?"
-									type="default"
-									onClick={async () => {
-										const { error } =
-											await authClient.organization.acceptInvitation({
-												invitationId: invitation.id,
-											});
-
-										if (error) {
-											toast.error(
-												error.message || "Error accepting invitation",
-											);
-										} else {
-											toast.success("Invitation accepted successfully");
-											await refetchInvitations();
-											await refetch();
-										}
-									}}
-								>
-									<Button size="sm" variant="secondary">
-										Accept Invitation
-									</Button>
-								</DialogAction>
-							</div>
-						))
-					) : pendingCount === 0 ? (
-						<DropdownMenuItem disabled>No pending invitations</DropdownMenuItem>
-					) : null}
-				</div>
-			</DropdownMenuContent>
-		</DropdownMenu>
-	);
 
 	return (
 		<>
@@ -692,201 +546,46 @@ function SidebarLogo() {
 			) : (
 				<SidebarMenu className="gap-0">
 					<div className="flex items-center">
-						{/* Organization Logo and Selector */}
 						<SidebarMenuItem className="min-w-0 flex-1">
 							{/* pl-1 keeps the 24px logo box on the same axis as the 16px nav icons in both states. */}
-							<Popover
-								open={organizationSelectorOpen}
-								onOpenChange={setOrganizationSelectorOpen}
-							>
-								<PopoverTrigger asChild>
-									<SidebarMenuButton
-										size="lg"
-										className="pl-1 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:p-1!"
-									>
-										<div className="flex min-w-0 flex-1 items-center gap-2">
-											<div className="flex size-6 shrink-0 items-center justify-center rounded-sm border">
-												<Logo
-													className="size-5 transition-all group-data-[collapsible=icon]:size-4"
-													logoUrl={activeOrganization?.logo || undefined}
+							<OrganizationSwitcher side={isMobile ? "bottom" : "right"}>
+								<SidebarMenuButton
+									size="lg"
+									className="pl-1 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:p-1!"
+								>
+									<div className="flex min-w-0 flex-1 items-center gap-2">
+										<div className="flex size-6 shrink-0 items-center justify-center rounded-sm border">
+											<Logo
+												className="size-5 transition-all group-data-[collapsible=icon]:size-4"
+												logoUrl={activeOrganization?.logo || undefined}
+											/>
+										</div>
+										<div className="flex flex-col items-start min-w-0 flex-1 transition-opacity duration-200 ease-linear group-data-[collapsible=icon]:opacity-0">
+											<div className="flex items-center gap-1.5 min-w-0 w-full">
+												<TruncateTooltip
+													text={
+														activeOrganization?.name ?? "Select Organization"
+													}
+													className="text-sm font-medium"
 												/>
 											</div>
-											<div className="flex flex-col items-start min-w-0 flex-1 transition-opacity duration-200 ease-linear group-data-[collapsible=icon]:opacity-0">
-												<div className="flex items-center gap-1.5 min-w-0 w-full">
-													<TruncateTooltip
-														text={
-															activeOrganization?.name ?? "Select Organization"
-														}
-														className="text-sm font-medium"
-													/>
-												</div>
-											</div>
 										</div>
-										<ChevronsUpDown className="ml-auto shrink-0 transition-opacity duration-200 ease-linear group-data-[collapsible=icon]:opacity-0" />
-									</SidebarMenuButton>
-								</PopoverTrigger>
-								<PopoverContent
-									className="w-96 p-0"
-									align="start"
-									side={isMobile ? "bottom" : "right"}
-									sideOffset={4}
-								>
-									<Command>
-										<CommandInput
-											placeholder="Search organizations..."
-											className="h-9"
-										/>
-										<CommandList className="max-h-[min(60vh,24rem)]">
-											<CommandEmpty>No organizations found.</CommandEmpty>
-											<CommandGroup heading="Organizations">
-												{organizations?.map((org) => {
-													const isDefault =
-														org.members?.[0]?.isDefault ?? false;
-													return (
-														<CommandItem
-															key={org.id}
-															value={org.name}
-															onSelect={async () => {
-																setOrganizationSelectorOpen(false);
-																await authClient.organization.setActive({
-																	organizationId: org.id,
-																});
-																window.location.reload();
-															}}
-															className="flex items-center justify-between gap-1"
-														>
-															<div className="flex min-w-0 flex-1 items-center gap-2">
-																<div className="flex size-6 shrink-0 items-center justify-center rounded-sm border">
-																	<Logo
-																		className={cn(
-																			"transition-all",
-																			state === "collapsed"
-																				? "size-4"
-																				: "size-5",
-																		)}
-																		logoUrl={org.logo ?? undefined}
-																	/>
-																</div>
-																<span className="truncate">{org.name}</span>
-															</div>
-
-															<div
-																className="flex shrink-0 items-center gap-2"
-																onClick={(e) => e.stopPropagation()}
-																onKeyDown={(e) => e.stopPropagation()}
-															>
-																<Button
-																	variant="ghost"
-																	size="icon"
-																	className={cn(
-																		"group",
-																		isDefault
-																			? "hover:bg-yellow-500/10"
-																			: "hover:bg-blue-500/10",
-																	)}
-																	isLoading={isSettingDefault && !isDefault}
-																	disabled={isDefault}
-																	onClick={async (e) => {
-																		if (isDefault) return;
-																		e.stopPropagation();
-																		await setDefaultOrganization({
-																			organizationId: org.id,
-																		})
-																			.then(() => {
-																				refetch();
-																				toast.success(
-																					"Default organization updated",
-																				);
-																			})
-																			.catch((error) => {
-																				toast.error(
-																					error?.message ||
-																						"Error setting default organization",
-																				);
-																			});
-																	}}
-																	title={
-																		isDefault
-																			? "Default organization"
-																			: "Set as default"
-																	}
-																>
-																	{isDefault ? (
-																		<Star
-																			fill="#eab308"
-																			stroke="#eab308"
-																			className="size-4 text-yellow-500"
-																		/>
-																	) : (
-																		<Star
-																			fill="none"
-																			stroke="currentColor"
-																			className="size-4 text-gray-400 group-hover:text-blue-500 transition-colors"
-																		/>
-																	)}
-																</Button>
-																{org.ownerId === session?.user?.id && (
-																	<>
-																		<AddOrganization organizationId={org.id} />
-																		<DialogAction
-																			title="Delete Organization"
-																			description="Are you sure you want to delete this organization?"
-																			type="destructive"
-																			onClick={async () => {
-																				await deleteOrganization({
-																					organizationId: org.id,
-																				})
-																					.then(() => {
-																						refetch();
-																						toast.success(
-																							"Organization deleted successfully",
-																						);
-																					})
-																					.catch((error) => {
-																						toast.error(
-																							error?.message ||
-																								"Error deleting organization",
-																						);
-																					});
-																			}}
-																		>
-																			<Button
-																				variant="ghost"
-																				size="icon"
-																				className="group hover:bg-red-500/10"
-																				isLoading={isRemoving}
-																			>
-																				<Trash2 className="size-4 text-primary group-hover:text-red-500" />
-																			</Button>
-																		</DialogAction>
-																	</>
-																)}
-															</div>
-														</CommandItem>
-													);
-												})}
-											</CommandGroup>
-										</CommandList>
-										{(isCloud || user?.isInstanceOwner) && (
-											<div className="border-t p-1">
-												<AddOrganization />
-											</div>
-										)}
-									</Command>
-								</PopoverContent>
-							</Popover>
+									</div>
+									<ChevronsUpDown className="ml-auto shrink-0 transition-opacity duration-200 ease-linear group-data-[collapsible=icon]:opacity-0" />
+								</SidebarMenuButton>
+							</OrganizationSwitcher>
 						</SidebarMenuItem>
 
 						{/* Expanded slot: the bell shrinks out of the row while the sidebar collapses. Visibility is transitioned so it stays visible until the animation ends. */}
 						<SidebarMenuItem className="ml-2 w-10 shrink-0 transition-[width,margin,opacity,visibility] duration-200 ease-linear group-data-[collapsible=icon]:invisible group-data-[collapsible=icon]:ml-0 group-data-[collapsible=icon]:w-0 group-data-[collapsible=icon]:overflow-hidden group-data-[collapsible=icon]:opacity-0">
-							{renderNotificationBell()}
+							<InvitationsBell />
 						</SidebarMenuItem>
 					</div>
 
 					{/* Collapsed slot: the bell row grows under the logo instead of jumping into place. */}
 					<SidebarMenuItem className="invisible grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,margin,opacity,visibility] duration-200 ease-linear group-data-[collapsible=icon]:visible group-data-[collapsible=icon]:mt-2 group-data-[collapsible=icon]:grid-rows-[1fr] group-data-[collapsible=icon]:opacity-100">
 						<div className="min-h-0 overflow-hidden">
-							{renderNotificationBell("size-8 p-1.5")}
+							<InvitationsBell buttonClassName="size-8 p-1.5" />
 						</div>
 					</SidebarMenuItem>
 				</SidebarMenu>

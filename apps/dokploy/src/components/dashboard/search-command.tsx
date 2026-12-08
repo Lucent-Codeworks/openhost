@@ -51,6 +51,11 @@ const extractAllServicesFromProject = (project: any): SearchServices[] => {
 	return allServices;
 };
 
+const OPEN_SEARCH_EVENT = "openhost:open-search";
+
+export const openSearchCommand = () =>
+	window.dispatchEvent(new Event(OPEN_SEARCH_EVENT));
+
 export const SearchCommand = () => {
 	const navigate = useNavigate();
 	const [open, setOpen] = React.useState(false);
@@ -72,8 +77,14 @@ export const SearchCommand = () => {
 			}
 		};
 
+		const openFromEvent = () => setOpen(true);
+
 		document.addEventListener("keydown", down);
-		return () => document.removeEventListener("keydown", down);
+		window.addEventListener(OPEN_SEARCH_EVENT, openFromEvent);
+		return () => {
+			document.removeEventListener("keydown", down);
+			window.removeEventListener(OPEN_SEARCH_EVENT, openFromEvent);
+		};
 	}, []);
 
 	return (
