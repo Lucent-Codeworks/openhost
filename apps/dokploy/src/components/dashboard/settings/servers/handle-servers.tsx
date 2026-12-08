@@ -1,93 +1,109 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import ExpandableSection from "@cloudscape-design/components/expandable-section";
+import Link from "@cloudscape-design/components/link";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Tabs from "@cloudscape-design/components/tabs";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Link } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { useFollow } from "~/components/console/use-follow";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import {
+	RhfInput,
+	RhfSelect,
+	RhfTextarea,
+	RhfToggle,
+} from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
-import { Textarea } from "~/components/ui/textarea";
 import { api } from "~/utils/api";
 import { ConnectServer, useConnectServer } from "./connect-server";
 import { SetupServer } from "./setup-server";
 
 const Schema = z.object({
-	name: z.string().min(1, {
-		message: "Name is required",
-	}),
+	name: z.string().min(1, { message: "Name is required" }),
 	description: z.string().optional(),
-	ipAddress: z.string().min(1, {
-		message: "IP Address is required",
-	}),
+	ipAddress: z.string().min(1, { message: "IP address is required" }),
 	port: z.number().optional(),
 	username: z.string().optional(),
-	sshKeyId: z.string().min(1, {
-		message: "SSH Key is required",
-	}),
+	sshKeyId: z.string().min(1, { message: "SSH key is required" }),
 	serverType: z.enum(["deploy", "build"]).default("deploy"),
 	enableDockerCleanup: z.boolean().default(true),
 });
 
 type Schema = z.infer<typeof Schema>;
 
+const serverTypeOptions = [
+	{ value: "deploy", label: "Deploy server" },
+	{ value: "build", label: "Build server" },
+];
+
+const PROVIDERS = [
+	{
+		name: "Hostinger",
+		note: "20% discount",
+		href: "https://www.hostinger.com/vps-hosting?REFERRALCODE=1SIUMAURICI97",
+	},
+	{
+		name: "American Cloud",
+		note: "$20 credits",
+		href: "https://app.americancloud.com/register?ref=dokploy",
+	},
+	{
+		name: "DigitalOcean",
+		note: "$200 credits",
+		href: "https://m.do.co/c/db24efd43f35",
+	},
+	{
+		name: "Hetzner",
+		note: "€20 credits",
+		href: "https://hetzner.cloud/?ref=vou4fhxJ1W2D",
+	},
+	{ name: "Vultr", href: "https://www.vultr.com/?ref=9679828" },
+	{ name: "Linode", href: "https://www.linode.com/pricing/#compute-shared" },
+];
+
 interface Props {
 	serverId?: string;
-	children?: React.ReactNode;
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const HandleServers = ({ serverId, children }: Props) => {
+export const HandleServers = ({
+	serverId,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
+	const follow = useFollow();
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	const [tab, setTab] = useState("command");
 	const [setupServerId, setSetupServerId] = useState<string | null>(null);
 	const connectSession = useConnectServer();
 	const { data: canCreateMoreServers, refetch } =
 		api.stripe.canCreateMoreServers.useQuery();
 
 	const { data, refetch: refetchServer } = api.server.one.useQuery(
-		{
-			serverId: serverId || "",
-		},
-		{
-			enabled: !!serverId,
-		},
+		{ serverId: serverId || "" },
+		{ enabled: !!serverId },
 	);
-
 	const { data: sshKeys } = api.sshKey.all.useQuery();
 	const { mutateAsync, error, isPending, isError } = serverId
 		? api.server.update.useMutation()
 		: api.server.create.useMutation();
+
 	const form = useForm({
 		defaultValues: {
 			description: "",
@@ -96,7 +112,7 @@ export const HandleServers = ({ serverId, children }: Props) => {
 			port: 22,
 			username: "root",
 			sshKeyId: "",
-			serverType: "deploy",
+			serverType: "deploy" as "deploy" | "build",
 			enableDockerCleanup: true,
 		},
 		resolver: zodResolver(Schema),
@@ -113,392 +129,217 @@ export const HandleServers = ({ serverId, children }: Props) => {
 			serverType: data?.serverType || "deploy",
 			enableDockerCleanup: data?.enableDockerCleanup ?? true,
 		});
-	}, [form, form.reset, form.formState.isSubmitSuccessful, data]);
+	}, [form, data]);
 
 	useEffect(() => {
-		refetch();
-	}, [isOpen]);
+		if (isOpen) refetch();
+	}, [isOpen, refetch]);
 
-	const onSubmit = async (data: Schema) => {
-		await mutateAsync({
-			name: data.name,
-			description: data.description || "",
-			ipAddress: data.ipAddress?.trim() || "",
-			port: data.port || 22,
-			username: data.username || "root",
-			sshKeyId: data.sshKeyId || "",
-			serverType: data.serverType || "deploy",
-			enableDockerCleanup: data.enableDockerCleanup,
-			serverId: serverId || "",
-		})
-			.then(async (_data) => {
-				await utils.server.all.invalidate();
-				refetchServer();
-				toast.success(serverId ? "Server Updated" : "Server Created");
-				setIsOpen(false);
-			})
-			.catch(() => {
-				toast.error(
-					serverId ? "Error updating a server" : "Error creating a server",
-				);
+	const serverType = form.watch("serverType");
+	const blocked = !canCreateMoreServers && !serverId;
+
+	const onSubmit = form.handleSubmit(async (values) => {
+		try {
+			await mutateAsync({
+				name: values.name,
+				description: values.description || "",
+				ipAddress: values.ipAddress?.trim() || "",
+				port: values.port || 22,
+				username: values.username || "root",
+				sshKeyId: values.sshKeyId || "",
+				serverType: values.serverType || "deploy",
+				enableDockerCleanup: values.enableDockerCleanup,
+				serverId: serverId || "",
 			});
-	};
+			await utils.server.all.invalidate();
+			refetchServer();
+			notify("success", {
+				header: serverId ? "Server updated" : "Server created",
+			});
+			setIsOpen(false);
+		} catch {
+			notify("error", {
+				header: serverId
+					? "Couldn't update the server"
+					: "Couldn't create the server",
+			});
+		}
+	});
 
 	const manualForm = (
-		<>
-			{!canCreateMoreServers && (
-				<AlertBlock type="warning" className="mt-4">
-					You cannot create more servers,{" "}
-					<Link to="/dashboard/settings/billing" className="text-primary">
-						Please upgrade your plan
-					</Link>
-				</AlertBlock>
-			)}
-			{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-			<Form {...form}>
-				<form
-					id="hook-form-add-server"
-					onSubmit={form.handleSubmit(onSubmit)}
-					className="grid w-full gap-4"
-				>
-					<div className="flex flex-col gap-4 ">
-						<FormField
-							control={form.control}
-							name="name"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Name</FormLabel>
-									<FormControl>
-										<Input placeholder="Hostinger Server" {...field} />
-									</FormControl>
-
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-					</div>
-					<FormField
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				onSubmit();
+			}}
+		>
+			<SpaceBetween size="l">
+				{blocked && (
+					<AlertBlock type="warning">
+						You can't add more servers on your plan.{" "}
+						<Link href="/dashboard/settings/billing" onFollow={follow}>
+							Upgrade your plan
+						</Link>
+					</AlertBlock>
+				)}
+				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
+				<RhfInput
+					control={form.control}
+					name="name"
+					label="Name"
+					placeholder="Hostinger server"
+				/>
+				<RhfTextarea
+					control={form.control}
+					name="description"
+					label="Description"
+					optional
+					placeholder="This server is for databases..."
+					rows={2}
+				/>
+				<RhfSelect
+					control={form.control}
+					name="serverType"
+					label="Server type"
+					options={serverTypeOptions}
+					description={
+						serverType === "build"
+							? "Dedicated to building applications, offloading that work from deploy servers. Build servers don't appear in deployment options."
+							: "Runs your applications, databases and services."
+					}
+				/>
+				<RhfSelect
+					control={form.control}
+					name="sshKeyId"
+					label="SSH key"
+					placeholder="Choose an SSH key"
+					options={(sshKeys ?? []).map((k) => ({
+						value: k.sshKeyId,
+						label: k.name,
+					}))}
+				/>
+				<ColumnLayout columns={2}>
+					<RhfInput
 						control={form.control}
-						name="description"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Description</FormLabel>
-								<FormControl>
-									<Textarea
-										placeholder="This server is for databases..."
-										className="resize-none"
-										{...field}
-									/>
-								</FormControl>
-
-								<FormMessage />
-							</FormItem>
-						)}
+						name="ipAddress"
+						label="IP address"
+						placeholder="192.168.1.100"
 					/>
-					<FormField
+					<RhfInput
 						control={form.control}
-						name="serverType"
-						render={({ field }) => {
-							const serverTypeValue = form.watch("serverType");
-							return (
-								<FormItem>
-									<FormLabel>Server Type</FormLabel>
-									<Select
-										onValueChange={field.onChange}
-										defaultValue={field.value}
-									>
-										<SelectTrigger>
-											<SelectValue placeholder="Select a server type" />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectGroup>
-												<SelectItem value="deploy">Deploy Server</SelectItem>
-												<SelectItem value="build">Build Server</SelectItem>
-												<SelectLabel>Server Type</SelectLabel>
-											</SelectGroup>
-										</SelectContent>
-									</Select>
-									<FormMessage />
-									{serverTypeValue === "deploy" && (
-										<AlertBlock type="info" className="mt-2">
-											Deploy servers are used to run your applications,
-											databases, and services. They handle the deployment and
-											execution of your projects.
-										</AlertBlock>
-									)}
-									{serverTypeValue === "build" && (
-										<AlertBlock type="info" className="mt-2">
-											Build servers are dedicated to building your applications.
-											They handle the compilation and build process, offloading
-											this work from your deployment servers. Build servers
-											won't appear in deployment options.
-										</AlertBlock>
-									)}
-								</FormItem>
-							);
-						}}
+						name="port"
+						type="number"
+						label="Port"
+						placeholder="22"
 					/>
-					<FormField
-						control={form.control}
-						name="sshKeyId"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Select a SSH Key</FormLabel>
-								<Select
-									onValueChange={field.onChange}
-									defaultValue={field.value}
-								>
-									<SelectTrigger>
-										<SelectValue placeholder="Select a SSH Key" />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectGroup>
-											{sshKeys?.map((sshKey) => (
-												<SelectItem
-													key={sshKey.sshKeyId}
-													value={sshKey.sshKeyId}
-												>
-													{sshKey.name}
-												</SelectItem>
-											))}
-											<SelectLabel>Registries ({sshKeys?.length})</SelectLabel>
-										</SelectGroup>
-									</SelectContent>
-								</Select>
-								<FormMessage />
-							</FormItem>
-						)}
-					/>
-					<div className="grid grid-cols-2 gap-4">
-						<FormField
-							control={form.control}
-							name="ipAddress"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>IP Address</FormLabel>
-									<FormControl>
-										<Input placeholder="192.168.1.100" {...field} />
-									</FormControl>
-
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-						<FormField
-							control={form.control}
-							name="port"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Port</FormLabel>
-									<FormControl>
-										<Input
-											placeholder="22"
-											{...field}
-											onChange={(e) => {
-												const value = e.target.value;
-												if (value === "") {
-													field.onChange(0);
-												} else {
-													const number = Number.parseInt(value, 10);
-													if (!Number.isNaN(number)) {
-														field.onChange(number);
-													}
-												}
-											}}
-										/>
-									</FormControl>
-
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-					</div>
-
-					<FormField
-						control={form.control}
-						name="username"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Username</FormLabel>
-								<FormControl>
-									<Input placeholder="root" {...field} />
-								</FormControl>
-								<FormDescription>
-									Use &quot;root&quot; or a non-root user with passwordless sudo
-									access.
-								</FormDescription>
-								<FormMessage />
-							</FormItem>
-						)}
-					/>
-					<FormField
-						control={form.control}
-						name="enableDockerCleanup"
-						render={({ field }) => (
-							<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
-								<div className="space-y-0.5">
-									<FormLabel>Enable Docker Cleanup</FormLabel>
-									<FormDescription>
-										Automatically prune unused Docker images daily. Keeps disk
-										usage in check on this remote server.
-									</FormDescription>
-								</div>
-								<FormControl>
-									<Switch
-										checked={field.value}
-										onCheckedChange={field.onChange}
-									/>
-								</FormControl>
-							</FormItem>
-						)}
-					/>
-				</form>
-
-				<DialogFooter>
-					<Button
-						isLoading={isPending}
-						disabled={!canCreateMoreServers && !serverId}
-						form="hook-form-add-server"
-						type="submit"
-					>
-						{serverId ? "Update" : "Create"}
-					</Button>
-				</DialogFooter>
-			</Form>
-		</>
+				</ColumnLayout>
+				<RhfInput
+					control={form.control}
+					name="username"
+					label="Username"
+					placeholder="root"
+					description="Use root or a non-root user with passwordless sudo."
+				/>
+				<RhfToggle
+					control={form.control}
+					name="enableDockerCleanup"
+					label="Daily Docker cleanup"
+					description="Prune unused Docker images daily to keep disk usage in check."
+				/>
+			</SpaceBetween>
+		</form>
 	);
+
+	const showFooterSubmit = !!serverId || tab === "manual";
 
 	return (
 		<>
-			<Dialog open={isOpen} onOpenChange={setIsOpen}>
-				{children ? (
-					<DialogTrigger asChild>{children}</DialogTrigger>
-				) : serverId ? (
-					<DialogTrigger asChild>
-						<DropdownMenuItem
-							className="w-full cursor-pointer "
-							onSelect={(e) => {
-								e.preventDefault();
-							}}
-						>
-							Edit Server
-						</DropdownMenuItem>
-					</DialogTrigger>
-				) : (
-					<DialogTrigger asChild>
-						<Button className="cursor-pointer space-x-3">
-							<PlusIcon className="h-4 w-4" />
-							Create Server
-						</Button>
-					</DialogTrigger>
-				)}
-				<DialogContent
-					className="sm:max-w-3xl "
-					onCloseAutoFocus={(e) => e.preventDefault()}
-				>
-					<DialogHeader>
-						<DialogTitle>{serverId ? "Edit" : "Create"} Server</DialogTitle>
-						<DialogDescription>
-							{serverId ? "Edit" : "Create"} a server to deploy your
-							applications remotely.
-						</DialogDescription>
-					</DialogHeader>
-					<div>
-						<p className="text-primary text-sm font-medium">
-							You may need to purchase or rent a Virtual Private Server (VPS) to
-							proceed. We recommend using one of these heavily tested providers:
-						</p>
-						<ul className="list-inside list-disc pl-4 text-sm text-muted-foreground mt-4">
-							<li>
-								<a
-									href="https://www.hostinger.com/vps-hosting?REFERRALCODE=1SIUMAURICI97"
-									className="text-link underline"
-								>
-									Hostinger - Get 20% Discount
-								</a>
-							</li>
-							<li>
-								<a
-									href=" https://app.americancloud.com/register?ref=dokploy"
-									className="text-link underline"
-								>
-									American Cloud - Get $20 Credits
-								</a>
-							</li>
-							<li>
-								<a
-									href="https://m.do.co/c/db24efd43f35"
-									className="text-link underline"
-								>
-									DigitalOcean - Get $200 Credits
-								</a>
-							</li>
-							<li>
-								<a
-									href="https://hetzner.cloud/?ref=vou4fhxJ1W2D"
-									className="text-link underline"
-								>
-									Hetzner - Get €20 Credits
-								</a>
-							</li>
-							<li>
-								<a
-									href="https://www.vultr.com/?ref=9679828"
-									className="text-link underline"
-								>
-									Vultr
-								</a>
-							</li>
-							<li>
-								<a
-									href="https://www.linode.com/es/pricing/#compute-shared"
-									className="text-link underline"
-								>
-									Linode
-								</a>
-							</li>
-						</ul>
-						<AlertBlock className="mt-4 px-4">
-							You are free to use whatever provider, but we recommend to use one
-							of the above, to avoid issues.
-						</AlertBlock>
-					</div>
+			{children ? (
+				<Trigger onOpen={() => setIsOpen(true)}>{children}</Trigger>
+			) : (
+				!serverId &&
+				open === undefined && (
+					<Button variant="primary" onClick={() => setIsOpen(true)}>
+						Add server
+					</Button>
+				)
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				size="large"
+				header={serverId ? "Edit server" : "Add server"}
+				footer={
+					showFooterSubmit && (
+						<ModalFooter
+							onCancel={() => setIsOpen(false)}
+							primaryLabel={serverId ? "Save" : "Create"}
+							onPrimary={onSubmit}
+							loading={isPending}
+							disabled={blocked}
+						/>
+					)
+				}
+			>
+				<SpaceBetween size="l">
+					{!serverId && (
+						<ExpandableSection headerText="Need a server?" variant="footer">
+							<SpaceBetween size="xs">
+								<Box>
+									Any VPS provider works. These are well tested with openhost:
+								</Box>
+								<ColumnLayout columns={2} variant="text-grid">
+									{PROVIDERS.map((p) => (
+										<Box key={p.name}>
+											<Link external href={p.href}>
+												{p.name}
+											</Link>
+											{p.note && (
+												<Box variant="small" display="inline">
+													{" "}
+													{p.note}
+												</Box>
+											)}
+										</Box>
+									))}
+								</ColumnLayout>
+							</SpaceBetween>
+						</ExpandableSection>
+					)}
 					{serverId ? (
 						manualForm
 					) : (
-						<Tabs defaultValue="command">
-							<TabsList className="grid w-full grid-cols-2">
-								<TabsTrigger value="command">Run a command</TabsTrigger>
-								<TabsTrigger value="manual">Manual (SSH)</TabsTrigger>
-							</TabsList>
-							<TabsContent
-								value="command"
-								forceMount
-								className="pt-2 data-[state=inactive]:hidden"
-							>
-								<ConnectServer
-									session={connectSession}
-									onClose={() => setIsOpen(false)}
-									onCompleteSetup={(id) => {
-										setIsOpen(false);
-										setSetupServerId(id);
-									}}
-								/>
-							</TabsContent>
-							<TabsContent value="manual" className="grid gap-4 pt-2">
-								{manualForm}
-							</TabsContent>
-						</Tabs>
+						<Tabs
+							activeTabId={tab}
+							onChange={({ detail }) => setTab(detail.activeTabId)}
+							tabs={[
+								{
+									id: "command",
+									label: "Run a command",
+									content: (
+										<ConnectServer
+											session={connectSession}
+											onClose={() => setIsOpen(false)}
+											onCompleteSetup={(id) => {
+												setIsOpen(false);
+												setSetupServerId(id);
+											}}
+										/>
+									),
+								},
+								{ id: "manual", label: "Manual (SSH)", content: manualForm },
+							]}
+						/>
 					)}
-				</DialogContent>
-			</Dialog>
+				</SpaceBetween>
+			</Modal>
 			{setupServerId && (
 				<SetupServer
 					serverId={setupServerId}
 					open
 					defaultTab="deployments"
-					onOpenChange={(open) => {
-						if (!open) {
+					onOpenChange={(next) => {
+						if (!next) {
 							setSetupServerId(null);
 							utils.server.all.invalidate();
 						}

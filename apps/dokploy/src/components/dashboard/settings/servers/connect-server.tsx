@@ -1,34 +1,28 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Link } from "@tanstack/react-router";
-import copy from "copy-to-clipboard";
-import { CheckCircle2, CopyIcon, Loader2, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { useFollow } from "~/components/console/use-follow";
+import {
+	RhfInput,
+	RhfSelect,
+	RhfTextarea,
+	RhfToggle,
+} from "~/components/kit/rhf";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
-import { Textarea } from "~/components/ui/textarea";
 import { api } from "~/utils/api";
+
+const serverTypeOptions = [
+	{ value: "deploy", label: "Deploy server" },
+	{ value: "build", label: "Build server" },
+];
 
 const Schema = z.object({
 	name: z.string().trim().min(1, { message: "Name is required" }).max(100),
@@ -66,7 +60,7 @@ export const useConnectServer = () => {
 
 	useEffect(() => {
 		if (connected) {
-			toast.success("Server connected");
+			notify("success", { header: "Server connected" });
 			utils.server.all.invalidate();
 			utils.stripe.canCreateMoreServers.invalidate();
 			utils.sshKey.all.invalidate();
@@ -84,6 +78,7 @@ interface Props {
 
 export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 	const { pending, setPending, connected } = session;
+	const follow = useFollow();
 	const { data: canCreateMoreServers } =
 		api.stripe.canCreateMoreServers.useQuery();
 	const { mutateAsync, isPending, error, isError } =
@@ -93,7 +88,7 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 		defaultValues: {
 			name: "",
 			description: "",
-			serverType: "deploy",
+			serverType: "deploy" as "deploy" | "build",
 			enableDockerCleanup: true,
 			runSetup: false,
 		},
@@ -118,233 +113,144 @@ export const ConnectServer = ({ session, onCompleteSetup, onClose }: Props) => {
 		});
 	};
 
+	const serverType = form.watch("serverType");
+
 	if (pending && connected) {
 		return (
-			<div className="flex flex-col gap-4">
-				<div className="flex items-start gap-3 rounded-lg border p-4">
-					<CheckCircle2 className="mt-0.5 h-5 w-5 text-green-500" />
-					<div className="flex flex-col gap-1 text-sm">
-						<span className="font-medium">
-							{connected.name} is connected ({connected.ipAddress})
-						</span>
-						<span className="text-muted-foreground">
-							{pending.runSetup
-								? "Dokploy is installing Docker, Traefik and the rest of the server requirements. This takes a few minutes."
-								: "Complete the setup to install Docker, Traefik and the rest of the server requirements. If the IP address is not right, fix it with Edit Server first."}
-						</span>
-					</div>
-				</div>
-				<div className="flex justify-end gap-2">
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							setPending(null);
-							onClose();
-						}}
-					>
-						Close
-					</Button>
-					{!pending.runSetup && (
+			<SpaceBetween size="l">
+				<AlertBlock
+					type="success"
+					header={`${connected.name} is connected (${connected.ipAddress})`}
+				>
+					{pending.runSetup
+						? "openhost is installing Docker, Traefik and the rest of the server requirements. This takes a few minutes."
+						: "Complete the setup to install Docker, Traefik and the rest of the server requirements. If the IP address is wrong, fix it with Edit server first."}
+				</AlertBlock>
+				<Box float="right">
+					<SpaceBetween direction="horizontal" size="xs">
 						<Button
-							type="button"
+							variant="link"
 							onClick={() => {
 								setPending(null);
-								onCompleteSetup(connected.serverId);
+								onClose();
 							}}
 						>
-							Complete setup <Settings className="size-4" />
+							Close
 						</Button>
-					)}
-				</div>
-			</div>
+						{!pending.runSetup && (
+							<Button
+								variant="primary"
+								onClick={() => {
+									setPending(null);
+									onCompleteSetup(connected.serverId);
+								}}
+							>
+								Complete setup
+							</Button>
+						)}
+					</SpaceBetween>
+				</Box>
+			</SpaceBetween>
 		);
 	}
 
 	if (pending) {
 		return (
-			<div className="flex flex-col gap-4">
-				<div className="flex flex-col gap-2 text-sm">
-					<span>
-						Run this command on your server as root. It adds Dokploy&apos;s SSH
-						key and registers the server
-						{pending.runSetup ? ", then Dokploy installs its requirements" : ""}
-						. It works once and expires in 1 hour.
-					</span>
-					<div className="flex items-start justify-between gap-2 rounded-lg bg-muted p-3 font-mono text-xs break-all">
-						<span>{pending.command}</span>
-						<button
-							type="button"
-							aria-label="Copy command"
-							onClick={() => {
-								copy(pending.command);
-								toast.success("Copied to clipboard");
-							}}
-						>
-							<CopyIcon className="h-4 w-4 shrink-0 cursor-pointer" />
-						</button>
-					</div>
-				</div>
+			<SpaceBetween size="l">
+				<Box>
+					Run this command on your server as root. It adds openhost&apos;s SSH
+					key and registers the server
+					{pending.runSetup ? ", then installs the requirements" : ""}. It works
+					once and expires in 1 hour.
+				</Box>
+				<CopyToClipboard
+					variant="inline"
+					textToCopy={pending.command}
+					copySuccessText="Command copied"
+					copyErrorText="Couldn't copy the command"
+				/>
 				{isExpired(pending) ? (
 					<AlertBlock type="warning">
 						This command expired. Start over to generate a new one.
 					</AlertBlock>
 				) : (
-					<div className="flex items-center gap-3 rounded-lg border p-4 text-sm">
-						<Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-						<div className="flex flex-col">
-							<span className="font-medium">Waiting for your server…</span>
-							<span className="text-muted-foreground">
-								This updates by itself when the command runs.
-							</span>
-						</div>
-					</div>
+					<StatusIndicator type="loading">
+						Waiting for your server. This updates by itself when the command
+						runs.
+					</StatusIndicator>
 				)}
-				<button
-					type="button"
-					className="self-start text-sm text-muted-foreground underline"
-					onClick={() => setPending(null)}
-				>
+				<Button variant="inline-link" onClick={() => setPending(null)}>
 					Start over
-				</button>
-			</div>
+				</Button>
+			</SpaceBetween>
 		);
 	}
 
 	return (
-		<Form {...form}>
-			{canCreateMoreServers === false && (
-				<AlertBlock type="warning">
-					You cannot create more servers,{" "}
-					<Link to="/dashboard/settings/billing" className="text-primary">
-						Please upgrade your plan
-					</Link>
-				</AlertBlock>
-			)}
-			{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-			<form
-				id="hook-form-connect-server"
-				onSubmit={form.handleSubmit(onSubmit)}
-				className="grid w-full gap-4"
-			>
-				<FormField
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				form.handleSubmit(onSubmit)();
+			}}
+		>
+			<SpaceBetween size="l">
+				{canCreateMoreServers === false && (
+					<AlertBlock type="warning">
+						You can't add more servers on your plan.{" "}
+						<Link href="/dashboard/settings/billing" onFollow={follow}>
+							Upgrade your plan
+						</Link>
+					</AlertBlock>
+				)}
+				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
+				<RhfInput
 					control={form.control}
 					name="name"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Name</FormLabel>
-							<FormControl>
-								<Input placeholder="Hostinger Server" {...field} />
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Name"
+					placeholder="Hostinger server"
 				/>
-				<FormField
+				<RhfTextarea
 					control={form.control}
 					name="description"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Description</FormLabel>
-							<FormControl>
-								<Textarea
-									placeholder="This server is for databases..."
-									className="resize-none"
-									maxLength={200}
-									{...field}
-								/>
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Description"
+					optional
+					placeholder="This server is for databases..."
+					rows={2}
 				/>
-				<FormField
+				<RhfSelect
 					control={form.control}
 					name="serverType"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Server Type</FormLabel>
-							<Select onValueChange={field.onChange} defaultValue={field.value}>
-								<SelectTrigger>
-									<SelectValue placeholder="Select a server type" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectGroup>
-										<SelectItem value="deploy">Deploy Server</SelectItem>
-										<SelectItem value="build">Build Server</SelectItem>
-									</SelectGroup>
-								</SelectContent>
-							</Select>
-							<FormMessage />
-							{field.value === "deploy" ? (
-								<AlertBlock type="info" className="mt-2">
-									Deploy servers are used to run your applications, databases,
-									and services. They handle the deployment and execution of your
-									projects.
-								</AlertBlock>
-							) : (
-								<AlertBlock type="info" className="mt-2">
-									Build servers are dedicated to building your applications.
-									They handle the compilation and build process, offloading this
-									work from your deployment servers. Build servers won't appear
-									in deployment options.
-								</AlertBlock>
-							)}
-						</FormItem>
-					)}
+					label="Server type"
+					options={serverTypeOptions}
+					description={
+						serverType === "build"
+							? "Dedicated to building applications, offloading that work from deploy servers. Build servers don't appear in deployment options."
+							: "Runs your applications, databases and services."
+					}
 				/>
-				<FormField
+				<RhfToggle
 					control={form.control}
 					name="enableDockerCleanup"
-					render={({ field }) => (
-						<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
-							<div className="space-y-0.5">
-								<FormLabel>Enable Docker Cleanup</FormLabel>
-								<FormDescription>
-									Automatically prune unused Docker images daily. Keeps disk
-									usage in check on this remote server.
-								</FormDescription>
-							</div>
-							<FormControl>
-								<Switch
-									checked={field.value}
-									onCheckedChange={field.onChange}
-								/>
-							</FormControl>
-						</FormItem>
-					)}
+					label="Daily Docker cleanup"
+					description="Prune unused Docker images daily to keep disk usage in check."
 				/>
-				<FormField
+				<RhfToggle
 					control={form.control}
 					name="runSetup"
-					render={({ field }) => (
-						<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
-							<div className="space-y-0.5">
-								<FormLabel>Run the server setup</FormLabel>
-								<FormDescription>
-									Dokploy installs Docker, Traefik and the rest of the server
-									requirements as soon as the server connects.
-								</FormDescription>
-							</div>
-							<FormControl>
-								<Switch
-									checked={field.value}
-									onCheckedChange={field.onChange}
-								/>
-							</FormControl>
-						</FormItem>
-					)}
+					label="Run the server setup"
+					description="Install Docker, Traefik and the rest of the requirements as soon as the server connects."
 				/>
-				<div className="flex justify-end">
+				<Box float="right">
 					<Button
-						type="submit"
-						isLoading={isPending}
+						variant="primary"
+						formAction="submit"
+						loading={isPending}
 						disabled={!canCreateMoreServers}
 					>
 						Generate command
 					</Button>
-				</div>
-			</form>
-		</Form>
+				</Box>
+			</SpaceBetween>
+		</form>
 	);
 };

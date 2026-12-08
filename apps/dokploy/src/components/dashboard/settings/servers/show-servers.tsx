@@ -1,37 +1,21 @@
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Box from "@cloudscape-design/components/box";
+import ButtonDropdown, {
+	type ButtonDropdownProps,
+} from "@cloudscape-design/components/button-dropdown";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import Pagination from "@cloudscape-design/components/pagination";
+import Popover from "@cloudscape-design/components/popover";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { format } from "date-fns";
-import {
-	Activity,
-	BarChartHorizontalBigIcon,
-	Clock,
-	Key,
-	Loader2,
-	Network,
-	Pencil,
-	ServerIcon,
-	Settings,
-	ShieldCheck,
-	Terminal,
-	Trash2,
-	User,
-} from "lucide-react";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
-import { cn } from "~/lib/utils";
-import { api } from "~/utils/api";
+import { useState } from "react";
+import { api, type RouterOutputs } from "~/utils/api";
 import { TerminalModal } from "../web-server/terminal-modal";
 import { ShowServerActions } from "./actions/show-server-actions";
 import { ToggleRemoteServersOnly } from "./actions/toggle-remote-servers-only";
@@ -42,371 +26,256 @@ import { SetupServer } from "./setup-server";
 import { ShowMonitoringModal } from "./show-monitoring-modal";
 import { WelcomeSubscription } from "./welcome-stripe/welcome-subscription";
 
+type Server = RouterOutputs["server"]["all"][number];
+type Dialog =
+	| "setup"
+	| "terminal"
+	| "security"
+	| "edit"
+	| "actions"
+	| "monitoring"
+	| "delete";
+
+const Empty = ({ children }: { children: string }) => (
+	<Box textAlign="center" color="inherit" padding="s">
+		{children}
+	</Box>
+);
+
 export const ShowServers = () => {
 	const navigate = useNavigate();
 	const { success, terminal } = useSearch({ strict: false });
-	const { data, refetch, isPending } = api.server.all.useQuery();
+	const { data, isPending } = api.server.all.useQuery();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
-	const { data: canCreateMoreServers } =
-		api.stripe.canCreateMoreServers.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data: auth } = api.user.get.useQuery();
 
+	const servers = data ?? [];
+	const [selectedId, setSelectedId] = useState<string | null>(terminal ?? null);
+	const [dialog, setDialog] = useState<Dialog | null>(
+		terminal ? "terminal" : null,
+	);
+	const selected = servers.find((s) => s.serverId === selectedId) ?? null;
+
+	const { items, collectionProps, filterProps, paginationProps } =
+		useCollection(servers, {
+			filtering: {
+				filteringFunction: (s, text) => {
+					const term = text.trim().toLowerCase();
+					return (
+						s.name.toLowerCase().includes(term) || s.ipAddress.includes(term)
+					);
+				},
+				empty: <Empty>No servers yet. Add one to deploy remotely.</Empty>,
+				noMatch: <Empty>No matches</Empty>,
+			},
+			pagination: { pageSize: 20 },
+			sorting: { defaultState: { sortingColumn: { sortingField: "name" } } },
+		});
+
+	const controlled = (kind: Dialog) => ({
+		open: dialog === kind,
+		onOpenChange: (open: boolean) => setDialog(open ? kind : null),
+	});
+
+	const active = selected?.serverStatus === "active";
+	const hasKey = !!selected?.sshKeyId;
+	const isBuild = selected?.serverType === "build";
+	const actionItems: ButtonDropdownProps.Items = [
+		{ id: "setup", text: "Set up server", disabled: !active },
+		{ id: "edit", text: "Edit" },
+		{
+			id: "terminal",
+			text: "Terminal",
+			disabled: !active || !hasKey || !permissions?.server.terminal,
+		},
+		{
+			id: "security",
+			text: "Security",
+			disabled: !active || !hasKey || !permissions?.server.read,
+		},
+		{
+			id: "actions",
+			text: "Web server actions",
+			disabled: !active || !hasKey || isBuild,
+		},
+		...(isCloud
+			? [
+					{
+						id: "monitoring",
+						text: "Monitoring",
+						disabled: !active || !hasKey || isBuild,
+					},
+				]
+			: []),
+		{
+			id: "delete",
+			text: "Delete",
+			disabled: !permissions?.server.delete,
+		},
+	];
+
+	const canManageSettings =
+		!isCloud && (auth?.role === "owner" || auth?.role === "admin");
+
 	return (
-		<div className="w-full">
+		<SpaceBetween size="l">
 			{success && isCloud && <WelcomeSubscription />}
-			<Card className="h-full  p-1.5 sm:p-2.5 rounded-xl  max-w-5xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md ">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<ServerIcon className="size-6 text-muted-foreground self-center" />
-							Servers
-						</CardTitle>
-						<CardDescription>
-							Add servers to deploy your applications remotely.
-						</CardDescription>
-						{!isCloud && (auth?.role === "owner" || auth?.role === "admin") && (
-							<div className="pt-2">
-								<ToggleRemoteServersOnly />
-							</div>
-						)}
+			{canManageSettings && (
+				<Container header={<Header variant="h2">Server policy</Header>}>
+					<ToggleRemoteServersOnly />
+				</Container>
+			)}
+			<Table
+				{...collectionProps}
+				variant="full-page"
+				loading={isPending}
+				loadingText="Loading servers"
+				items={items}
+				trackBy="serverId"
+				selectionType="single"
+				selectedItems={selected ? [selected] : []}
+				onSelectionChange={({ detail }) =>
+					setSelectedId(detail.selectedItems[0]?.serverId ?? null)
+				}
+				header={
+					<Header
+						variant="awsui-h1-sticky"
+						counter={`(${servers.length})`}
+						description="Servers your applications, databases and builds run on."
+						info={
+							isCloud && (
+								<Link
+									variant="info"
+									onFollow={() =>
+										navigate({
+											to: "/dashboard/settings/servers",
+											search: { success: true },
+										})
+									}
+								>
+									Restart onboarding
+								</Link>
+							)
+						}
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<ButtonDropdown
+									disabled={!selected}
+									items={actionItems}
+									onItemClick={({ detail }) => setDialog(detail.id as Dialog)}
+								>
+									Actions
+								</ButtonDropdown>
+								{permissions?.server.create && <HandleServers />}
+							</SpaceBetween>
+						}
+					>
+						Servers
+					</Header>
+				}
+				filter={
+					<TextFilter
+						{...filterProps}
+						filteringPlaceholder="Find servers by name or IP"
+					/>
+				}
+				pagination={<Pagination {...paginationProps} />}
+				columnDefinitions={[
+					{
+						id: "name",
+						header: "Name",
+						cell: (s) => s.name,
+						sortingField: "name",
+						isRowHeader: true,
+					},
+					...(isCloud
+						? [
+								{
+									id: "status",
+									header: "Status",
+									cell: (s: Server) =>
+										s.serverStatus === "active" ? (
+											<StatusIndicator type="success">Active</StatusIndicator>
+										) : (
+											<Popover
+												size="medium"
+												header="Server deactivated"
+												content="This server is deactivated because of an unpaid invoice. Pay it to reactivate the server, or contact support if you think this is a mistake."
+											>
+												<StatusIndicator type="error">
+													{s.serverStatus}
+												</StatusIndicator>
+											</Popover>
+										),
+								},
+							]
+						: []),
+					{
+						id: "type",
+						header: "Type",
+						cell: (s) => (s.serverType === "build" ? "Build" : "Deploy"),
+						sortingField: "serverType",
+					},
+					{
+						id: "address",
+						header: "Address",
+						cell: (s) => (
+							<Box variant="code">
+								{s.ipAddress}:{s.port}
+							</Box>
+						),
+					},
+					{ id: "user", header: "User", cell: (s) => s.username },
+					{
+						id: "key",
+						header: "SSH key",
+						cell: (s) =>
+							s.sshKeyId ? (
+								<StatusIndicator type="success">Attached</StatusIndicator>
+							) : (
+								<StatusIndicator type="stopped">None</StatusIndicator>
+							),
+					},
+					{
+						id: "created",
+						header: "Created",
+						cell: (s) => format(new Date(s.createdAt), "PPp"),
+						sortingField: "createdAt",
+					},
+				]}
+			/>
 
-						{isCloud && (
-							<span
-								className="bg-linear-to-r cursor-pointer from-blue-600 via-green-500 to-indigo-400 inline-block text-transparent bg-clip-text text-sm"
-								onClick={() => {
-									navigate({
-										to: "/dashboard/settings/servers",
-										search: { success: true },
-									});
-								}}
-							>
-								Reset Onboarding
-							</span>
-						)}
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-2 py-8 border-t">
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<div
-								className={cn(
-									"flex flex-col gap-4 min-h-[25vh]",
-									data?.length === 0 && "items-center justify-center gap-3",
-								)}
-							>
-								{data?.length === 0 ? (
-									<>
-										<ServerIcon className="size-8 self-center text-muted-foreground" />
-										<span className="text-base text-muted-foreground">
-											Start adding servers to deploy your applications remotely.
-										</span>
-									</>
-								) : (
-									<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-										{data?.map((server) => {
-											const isActive = server.serverStatus === "active";
-											const isBuildServer = server.serverType === "build";
-											return (
-												<Card
-													key={server.serverId}
-													className="relative hover:shadow-lg transition-shadow flex flex-col bg-transparent"
-												>
-													<CardHeader className="pb-3">
-														<div className="flex items-start justify-between gap-2 min-w-0">
-															<div className="flex min-w-0 items-center gap-2">
-																<ServerIcon className="size-5 shrink-0 text-muted-foreground" />
-																<CardTitle
-																	className="text-lg truncate min-w-0"
-																	title={server.name}
-																>
-																	{server.name}
-																</CardTitle>
-															</div>
-														</div>
-														<TooltipProvider>
-															<div className="flex gap-2 mt-2 flex-wrap">
-																{isCloud && (
-																	<>
-																		{server.serverStatus === "active" ? (
-																			<Badge variant="default">
-																				{server.serverStatus}
-																			</Badge>
-																		) : (
-																			<Tooltip delayDuration={0}>
-																				<TooltipTrigger asChild>
-																					<span className="inline-block">
-																						<Badge
-																							variant="destructive"
-																							className="cursor-help"
-																						>
-																							{server.serverStatus}
-																						</Badge>
-																					</span>
-																				</TooltipTrigger>
-																				<TooltipContent
-																					className="max-w-xs"
-																					side="bottom"
-																				>
-																					<p className="text-sm">
-																						This server is deactivated due to
-																						lack of payment. Please pay your
-																						invoice to reactivate it. If you
-																						think this is an error, please
-																						contact support.
-																					</p>
-																				</TooltipContent>
-																			</Tooltip>
-																		)}
-																	</>
-																)}
-																<Badge
-																	variant={
-																		isBuildServer ? "secondary" : "default"
-																	}
-																>
-																	{server.serverType}
-																</Badge>
-															</div>
-														</TooltipProvider>
-													</CardHeader>
-													<CardContent className="space-y-3 flex-1 flex flex-col">
-														<div className="flex items-center gap-2 text-sm">
-															<Network className="size-4 text-muted-foreground" />
-															<span className="text-muted-foreground">IP:</span>
-															<Badge variant="outline">
-																{server.ipAddress}
-															</Badge>
-															<span className="text-muted-foreground">
-																Port:
-															</span>
-															<span className="font-medium">{server.port}</span>
-														</div>
-														<div className="flex items-center gap-2 text-sm">
-															<User className="size-4 text-muted-foreground" />
-															<span className="text-muted-foreground">
-																User:
-															</span>
-															<span className="font-medium">
-																{server.username}
-															</span>
-														</div>
-														<div className="flex items-center gap-2 text-sm">
-															<Key className="size-4 text-muted-foreground" />
-															<span className="text-muted-foreground">
-																SSH Key:
-															</span>
-															<span className="font-medium">
-																{server.sshKeyId ? "Yes" : "No"}
-															</span>
-														</div>
-														<div className="flex items-center gap-2 text-sm pt-2 border-t">
-															<Clock className="size-4 text-muted-foreground" />
-															<span className="text-xs text-muted-foreground">
-																Created{" "}
-																{format(new Date(server.createdAt), "PPp")}
-															</span>
-														</div>
-
-														{/* Compact Actions */}
-														{isActive && (
-															<div className="flex items-center  gap-2 pt-3 border-t mt-auto flex-wrap">
-																<div className="flex items-center gap-2 w-full">
-																	<Tooltip>
-																		<SetupServer serverId={server.serverId}>
-																			<TooltipTrigger asChild>
-																				<Button
-																					className="w-full cursor-pointer "
-																					size="sm"
-																				>
-																					Setup Server{" "}
-																					<Settings className="size-4" />
-																				</Button>
-																			</TooltipTrigger>
-																		</SetupServer>
-																		<TooltipContent
-																			className="max-w-xs"
-																			side="bottom"
-																		>
-																			<div className="space-y-1">
-																				<p className="font-semibold">
-																					Setup Server
-																				</p>
-																				<p className="text-xs text-muted-foreground">
-																					Configure and initialize your server
-																					with Docker, Traefik, and other
-																					essential services
-																				</p>
-																			</div>
-																		</TooltipContent>
-																	</Tooltip>
-																</div>
-
-																<TooltipProvider>
-																	{server.sshKeyId &&
-																		permissions?.server.terminal && (
-																			<Tooltip>
-																				<TerminalModal
-																					serverId={server.serverId}
-																					asButton={true}
-																					defaultOpen={
-																						terminal === server.serverId
-																					}
-																				>
-																					<TooltipTrigger asChild>
-																						<Button
-																							variant="outline"
-																							size="icon"
-																							className="h-9 w-9"
-																						>
-																							<Terminal className="h-4 w-4" />
-																						</Button>
-																					</TooltipTrigger>
-																				</TerminalModal>
-																				<TooltipContent>
-																					<p>Terminal</p>
-																				</TooltipContent>
-																			</Tooltip>
-																		)}
-
-																	{server.sshKeyId &&
-																		permissions?.server.read && (
-																			<Tooltip>
-																				<ShowServerSecurity
-																					serverId={server.serverId}
-																				>
-																					<TooltipTrigger asChild>
-																						<Button
-																							variant="outline"
-																							size="icon"
-																							className="h-9 w-9"
-																						>
-																							<ShieldCheck className="h-4 w-4" />
-																						</Button>
-																					</TooltipTrigger>
-																				</ShowServerSecurity>
-																				<TooltipContent>
-																					<p>Security</p>
-																				</TooltipContent>
-																			</Tooltip>
-																		)}
-
-																	<Tooltip>
-																		<HandleServers serverId={server.serverId}>
-																			<TooltipTrigger asChild>
-																				<Button
-																					variant="outline"
-																					size="icon"
-																					className="h-9 w-9"
-																				>
-																					<Pencil className="h-4 w-4" />
-																				</Button>
-																			</TooltipTrigger>
-																		</HandleServers>
-																		<TooltipContent>
-																			<p>Edit Server</p>
-																		</TooltipContent>
-																	</Tooltip>
-
-																	{server.sshKeyId && !isBuildServer && (
-																		<Tooltip>
-																			<ShowServerActions
-																				serverId={server.serverId}
-																			>
-																				<TooltipTrigger asChild>
-																					<Button
-																						variant="outline"
-																						size="icon"
-																						className="h-9 w-9"
-																					>
-																						<Activity className="h-4 w-4" />
-																					</Button>
-																				</TooltipTrigger>
-																			</ShowServerActions>
-																			<TooltipContent>
-																				<p>Web Server Actions</p>
-																			</TooltipContent>
-																		</Tooltip>
-																	)}
-
-																	{isCloud &&
-																		server.sshKeyId &&
-																		!isBuildServer && (
-																			<Tooltip>
-																				<ShowMonitoringModal
-																					url={`http://${server.ipAddress}:${server?.metricsConfig?.server?.port}/metrics`}
-																					token={
-																						server?.metricsConfig?.server?.token
-																					}
-																				>
-																					<TooltipTrigger asChild>
-																						<Button
-																							variant="outline"
-																							size="icon"
-																							className="h-9 w-9"
-																						>
-																							<BarChartHorizontalBigIcon className="h-4 w-4" />
-																						</Button>
-																					</TooltipTrigger>
-																				</ShowMonitoringModal>
-																				<TooltipContent>
-																					<p>Monitoring</p>
-																				</TooltipContent>
-																			</Tooltip>
-																		)}
-
-																	<div className="flex-1" />
-
-																	{permissions?.server.delete && (
-																		<Tooltip>
-																			<DeleteServerModal
-																				serverId={server.serverId}
-																				serverName={server.name}
-																			>
-																				<TooltipTrigger asChild>
-																					<Button
-																						variant="ghost"
-																						size="icon"
-																						className="h-9 w-9 text-destructive hover:text-destructive hover:bg-destructive/10"
-																					>
-																						<Trash2 className="h-4 w-4" />
-																					</Button>
-																				</TooltipTrigger>
-																			</DeleteServerModal>
-																			<TooltipContent>
-																				<p>Delete Server</p>
-																			</TooltipContent>
-																		</Tooltip>
-																	)}
-																</TooltipProvider>
-															</div>
-														)}
-													</CardContent>
-												</Card>
-											);
-										})}
-									</div>
-								)}
-								{/* Same tree position in both states so the open dialog survives the first server appearing. */}
-								{permissions?.server.create && (
-									<div
-										className={
-											data?.length === 0
-												? undefined
-												: "flex w-full justify-end mt-4"
-										}
-									>
-										<HandleServers />
-									</div>
-								)}
-							</div>
-						)}
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+			{selected && (
+				<>
+					<SetupServer serverId={selected.serverId} {...controlled("setup")} />
+					<HandleServers serverId={selected.serverId} {...controlled("edit")} />
+					<TerminalModal
+						serverId={selected.serverId}
+						{...controlled("terminal")}
+					/>
+					<ShowServerSecurity
+						serverId={selected.serverId}
+						{...controlled("security")}
+					/>
+					<ShowServerActions
+						serverId={selected.serverId}
+						{...controlled("actions")}
+					/>
+					{isCloud && (
+						<ShowMonitoringModal
+							url={`http://${selected.ipAddress}:${selected.metricsConfig?.server?.port}/metrics`}
+							token={selected.metricsConfig?.server?.token}
+							{...controlled("monitoring")}
+						/>
+					)}
+					<DeleteServerModal
+						serverId={selected.serverId}
+						serverName={selected.name}
+						{...controlled("delete")}
+					/>
+				</>
+			)}
+		</SpaceBetween>
 	);
 };
