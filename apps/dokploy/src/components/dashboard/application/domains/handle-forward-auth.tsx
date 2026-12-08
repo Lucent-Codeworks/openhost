@@ -139,9 +139,6 @@ interface Props {
 export const HandleForwardAuth = ({ domainId, applicationId }: Props) => {
 	const [isOpen, setIsOpen] = useState(false);
 
-	const { data: haveValidLicense } =
-		api.licenseKey.haveValidLicenseKey.useQuery();
-
 	const utils = api.useUtils();
 
 	const { data: status } = api.forwardAuth.status.useQuery(
@@ -158,10 +155,6 @@ export const HandleForwardAuth = ({ domainId, applicationId }: Props) => {
 		api.forwardAuth.enable.useMutation();
 	const { mutateAsync: disable, isPending: isDisabling } =
 		api.forwardAuth.disable.useMutation();
-
-	if (!haveValidLicense) {
-		return null;
-	}
 
 	const isEnabled = !!status?.enabled;
 	const isPending = isEnabling || isDisabling;
@@ -238,6 +231,19 @@ export const HandleForwardAuth = ({ domainId, applicationId }: Props) => {
 						</ol>
 					</div>
 				</AlertBlock>
+
+				{status && !status.enabled && !status.gateConfigured && (
+					<AlertBlock type="error">
+						Application authentication is not set up on this application's
+						server yet.
+					</AlertBlock>
+				)}
+				{status?.gateConfigured && !status.sharesBaseDomain && (
+					<AlertBlock type="error">
+						This domain is not under the base domain of {status.authDomain}, so
+						it cannot be protected.
+					</AlertBlock>
+				)}
 
 				<div className="flex items-center justify-between rounded-lg border p-4 mt-2">
 					<div className="flex flex-col">

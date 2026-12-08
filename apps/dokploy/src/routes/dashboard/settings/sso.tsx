@@ -1,9 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ToggleEnforceSSO } from "~/components/dashboard/settings/servers/actions/toggle-enforce-sso";
+import { ApplicationAuthSettings } from "~/components/dashboard/settings/sso/application-auth-settings";
 import { ScimSettings } from "~/components/dashboard/settings/sso/scim-settings";
 import { SSOSettings } from "~/components/dashboard/settings/sso/sso-settings";
-import { EnterpriseFeatureGate } from "~/components/proprietary/enterprise-feature-gate";
-import { ForwardAuthServers } from "~/components/proprietary/sso/forward-auth-servers";
 import {
 	Card,
 	CardContent,
@@ -45,16 +44,7 @@ function Page() {
 				</Card>
 				<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl mx-auto w-full">
 					<div className="rounded-xl bg-background shadow-md">
-						<EnterpriseFeatureGate
-							lockedProps={{
-								title: "Application Authentication",
-								description:
-									"Protect deployed applications behind an OIDC SSO gate (oauth2-proxy). Part of Dokploy Enterprise.",
-								ctaLabel: "Go to License",
-							}}
-						>
-							<ForwardAuthServers />
-						</EnterpriseFeatureGate>
+						<ApplicationAuthSettings />
 					</div>
 				</Card>
 				{!isCloud && (
