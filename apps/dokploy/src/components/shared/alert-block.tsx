@@ -1,4 +1,5 @@
 import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import { useSurface } from "~/lib/surface";
 import { cn } from "~/lib/utils";
 
 interface Props extends React.ComponentPropsWithoutRef<"div"> {
@@ -27,6 +28,21 @@ const iconMap = {
 	},
 };
 
+// The console's alert: neutral body, colour only on the edge and icon.
+const consoleMap = {
+	info: "border-l-info",
+	success: "border-l-success",
+	warning: "border-l-warning",
+	error: "border-l-destructive",
+};
+
+const consoleIconMap = {
+	info: "text-info",
+	success: "text-success",
+	warning: "text-warning",
+	error: "text-destructive",
+};
+
 export function AlertBlock({
 	type = "info",
 	icon,
@@ -35,20 +51,36 @@ export function AlertBlock({
 	...props
 }: Props) {
 	const { className: iconClassName, icon: Icon } = iconMap[type];
+	const isConsole = useSurface() === "console";
 	return (
 		<div
 			{...props}
 			className={cn(
 				"flex items-start flex-row gap-4 rounded-lg p-2",
-				iconClassName,
+				isConsole
+					? cn(
+							"gap-3 rounded-md border border-l-4 bg-card px-3 py-2",
+							consoleMap[type],
+						)
+					: iconClassName,
 				className,
 			)}
 		>
-			<div className="shrink-0 mt-0.5">
+			<div
+				className={cn(
+					"shrink-0 mt-0.5",
+					isConsole && cn("[&_svg]:size-4", consoleIconMap[type]),
+				)}
+			>
 				{icon || <Icon className="text-current" />}
 			</div>
 			<div className="flex-1 min-w-0">
-				<span className="text-sm text-current wrap-break-word overflow-wrap-anywhere whitespace-pre-wrap">
+				<span
+					className={cn(
+						"text-sm text-current wrap-break-word overflow-wrap-anywhere whitespace-pre-wrap",
+						isConsole && "text-foreground",
+					)}
+				>
 					{children}
 				</span>
 			</div>

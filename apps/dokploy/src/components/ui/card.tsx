@@ -1,5 +1,6 @@
 import type * as React from "react";
 
+import { useSurface } from "~/lib/surface";
 import { cn } from "~/lib/utils";
 
 function Card({
@@ -14,6 +15,8 @@ function Card({
 			className={cn(
 				"group/card flex flex-col rounded-xl bg-card text-sm text-card-foreground ring-1 ring-foreground/10 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
 				className,
+				useSurface() === "console" &&
+					"rounded-lg border bg-card shadow-xs ring-0 *:[img:first-child]:rounded-t-lg *:[img:last-child]:rounded-b-lg",
 			)}
 			{...props}
 		/>
@@ -26,7 +29,9 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 			data-slot="card-header"
 			className={cn(
 				"group/card-header @container/card-header grid auto-rows-min items-start gap-1.5 rounded-t-xl p-6 has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]",
+				useSurface() === "console" && "gap-0.5 px-4 py-3",
 				className,
+				useSurface() === "console" && "rounded-t-lg border-b",
 			)}
 			{...props}
 		/>
@@ -40,6 +45,8 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
 			className={cn(
 				"font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm",
 				className,
+				// Classic titles are sized per panel; console titles are uniform.
+				useSurface() === "console" && "text-lg leading-7 font-bold",
 			)}
 			{...props}
 		/>
@@ -73,7 +80,7 @@ function CardContent({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="card-content"
-			className={cn("p-6 pt-0", className)}
+			className={cn("p-6 pt-0", useSurface() === "console" && "p-4", className)}
 			{...props}
 		/>
 	);
@@ -83,7 +90,11 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="card-footer"
-			className={cn("flex items-center rounded-b-xl p-6 pt-0", className)}
+			className={cn(
+				"flex items-center rounded-b-xl p-6 pt-0",
+				useSurface() === "console" && "rounded-b-lg border-t px-4 py-3",
+				className,
+			)}
 			{...props}
 		/>
 	);
