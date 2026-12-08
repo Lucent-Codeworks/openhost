@@ -1,35 +1,25 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import {
 	STRONG_PASSWORD_MESSAGE,
 	STRONG_PASSWORD_REGEX,
 } from "@dokploy/server/utils/password-validation";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import {
-	createFileRoute,
-	Link,
-	redirect,
-	useNavigate,
-} from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { useFollow } from "~/components/console/use-follow";
+import { RhfInput } from "~/components/kit/rhf";
 import { OnboardingLayout } from "~/components/layouts/onboarding-layout";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Logo } from "~/components/shared/logo";
-import { Button } from "~/components/ui/button";
-import { CardContent, CardDescription, CardTitle } from "~/components/ui/card";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
 
-const loginSchema = z
+const schema = z
 	.object({
 		password: z
 			.string()
@@ -51,7 +41,7 @@ const loginSchema = z
 		path: ["confirmPassword"],
 	});
 
-type Login = z.infer<typeof loginSchema>;
+type FormValues = z.infer<typeof schema>;
 
 export const Route = createFileRoute("/reset-password")({
 	validateSearch: (search: Record<string, unknown>): { token?: string } => ({
@@ -77,125 +67,72 @@ function ResetPasswordPage() {
 }
 
 function ResetPassword() {
-	const { token: tokenResetPassword } = Route.useSearch();
-	const [token, setToken] = useState<string | null>(tokenResetPassword ?? null);
-	const [isLoading, setIsLoading] = useState(false);
+	const { token } = Route.useSearch();
+	const follow = useFollow();
 	const [error, setError] = useState<string | null>(null);
 	const navigate = useNavigate();
-	const form = useForm<Login>({
-		defaultValues: {
-			password: "",
-			confirmPassword: "",
-		},
-		resolver: zodResolver(loginSchema),
+	const form = useForm<FormValues>({
+		defaultValues: { password: "", confirmPassword: "" },
+		resolver: zodResolver(schema),
 	});
 
-	useEffect(() => {
-		const token = new URLSearchParams(window.location.search).get("token");
-
-		if (token) {
-			setToken(token);
-		}
-	}, [token]);
-
-	useEffect(() => {
-		form.reset();
-	}, [form, form.reset, form.formState.isSubmitSuccessful]);
-
-	const onSubmit = async (values: Login) => {
-		setIsLoading(true);
+	const onSubmit = async (values: FormValues) => {
+		setError(null);
 		const { error } = await authClient.resetPassword({
 			newPassword: values.password,
-			token: token || "",
+			token: token ?? "",
 		});
-
 		if (error) {
 			setError(error.message || "An error occurred");
-		} else {
-			toast.success("Password reset successfully");
-			navigate({ to: "/" });
+			return;
 		}
-		setIsLoading(false);
+		notify("success", {
+			header: "Password reset. Sign in with your new password.",
+			keepOnNavigate: true,
+		});
+		navigate({ to: "/" });
 	};
+
 	return (
-		<div className="flex  h-screen w-full items-center justify-center ">
-			<div className="flex flex-col items-center gap-4 w-full">
-				<CardTitle className="text-2xl font-bold flex flex-row gap-2 items-center">
-					<Link to="/" className="flex flex-row items-center gap-2">
-						<Logo className="size-12" />
-					</Link>
-					Reset Password
-				</CardTitle>
-				<CardDescription>
-					Enter your email to reset your password
-				</CardDescription>
-
-				<div className="w-full">
-					<CardContent className="p-0">
-						{error && (
-							<AlertBlock type="error" className="my-2">
-								{error}
-							</AlertBlock>
-						)}
-						<Form {...form}>
-							<form
-								method="post"
-								onSubmit={form.handleSubmit(onSubmit)}
-								className="grid gap-4"
-							>
-								<div className="space-y-4">
-									<FormField
-										control={form.control}
-										name="password"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Password</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Password"
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-									<FormField
-										control={form.control}
-										name="confirmPassword"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Confirm Password</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Password"
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-
-									<Button
-										type="submit"
-										isLoading={isLoading}
-										className="w-full"
-									>
-										Confirm
-									</Button>
-								</div>
-
-								<div className="text-center text-sm flex gap-2 text-muted-foreground">
-									<Link to="/">Sign in</Link>
-								</div>
-							</form>
-						</Form>
-					</CardContent>
-				</div>
-			</div>
-		</div>
+		<Container
+			header={
+				<Header
+					variant="h1"
+					description="Choose a new password for your account."
+				>
+					Set a new password
+				</Header>
+			}
+			footer={
+				<Link href="/" onFollow={follow}>
+					Back to sign in
+				</Link>
+			}
+		>
+			<form method="post" onSubmit={form.handleSubmit(onSubmit)}>
+				<SpaceBetween size="m">
+					{error && <Alert type="error">{error}</Alert>}
+					<RhfInput
+						control={form.control}
+						name="password"
+						label="New password"
+						type="password"
+					/>
+					<RhfInput
+						control={form.control}
+						name="confirmPassword"
+						label="Confirm password"
+						type="password"
+					/>
+					<Button
+						variant="primary"
+						formAction="submit"
+						loading={form.formState.isSubmitting}
+					>
+						Reset password
+					</Button>
+				</SpaceBetween>
+			</form>
+		</Container>
 	);
 }

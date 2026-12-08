@@ -1,17 +1,12 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { useState } from "react";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
 
 const SEARCHABLE_FROM = 10;
-const VISIBLE_ROWS = 7;
-const LIST_MAX_HEIGHT = `calc(${VISIBLE_ROWS} * 2.25rem + ${VISIBLE_ROWS + 1}px)`;
 
 interface Props {
 	items: { id: string; label: string }[];
@@ -21,6 +16,7 @@ interface Props {
 }
 
 export const ViewAllDialog = ({ items, title, noun, triggerLabel }: Props) => {
+	const [open, setOpen] = useState(false);
 	const [search, setSearch] = useState("");
 
 	if (items.length === 0) {
@@ -32,56 +28,54 @@ export const ViewAllDialog = ({ items, title, noun, triggerLabel }: Props) => {
 		? items.filter((item) => item.label.toLowerCase().includes(query))
 		: items;
 
+	const close = () => {
+		setOpen(false);
+		setSearch("");
+	};
+
 	return (
-		<Dialog
-			onOpenChange={(open) => {
-				if (!open) setSearch("");
-			}}
-		>
-			<DialogTrigger asChild>
-				<button
-					type="button"
-					className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
-				>
-					{triggerLabel ?? `View all ${noun.other}`}
-				</button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-md">
-				<DialogHeader>
-					<DialogTitle>{title}</DialogTitle>
-					<DialogDescription>
-						{items.length === 1
-							? `1 ${noun.one}`
-							: `${items.length} ${noun.other}`}
-					</DialogDescription>
-				</DialogHeader>
-				{items.length > SEARCHABLE_FROM && (
-					<Input
-						value={search}
-						onChange={(event) => setSearch(event.target.value)}
-						placeholder={`Search ${noun.other}`}
-					/>
-				)}
-				<ul
-					className="divide-y overflow-y-auto rounded-md border"
-					style={{ maxHeight: LIST_MAX_HEIGHT }}
-				>
-					{filtered.map((item) => (
-						<li
-							key={item.id}
-							title={item.label}
-							className="h-9 truncate px-3 text-sm leading-9"
-						>
-							{item.label}
-						</li>
-					))}
-					{filtered.length === 0 && (
-						<li className="h-9 truncate px-3 text-sm leading-9 text-muted-foreground">
-							No {noun.other} match "{search.trim()}"
-						</li>
+		<>
+			<Button variant="inline-link" onClick={() => setOpen(true)}>
+				{triggerLabel ?? `View all ${noun.other}`}
+			</Button>
+			<Modal
+				visible={open}
+				onDismiss={close}
+				size="small"
+				header={
+					<Header
+						description={
+							items.length === 1
+								? `1 ${noun.one}`
+								: `${items.length} ${noun.other}`
+						}
+					>
+						{title}
+					</Header>
+				}
+			>
+				<SpaceBetween size="s">
+					{items.length > SEARCHABLE_FROM && (
+						<TextFilter
+							filteringText={search}
+							onChange={({ detail }) => setSearch(detail.filteringText)}
+							filteringPlaceholder={`Search ${noun.other}`}
+						/>
 					)}
-				</ul>
-			</DialogContent>
-		</Dialog>
+					<div className="max-h-72 overflow-y-auto">
+						{filtered.map((item) => (
+							<Box key={item.id} padding={{ vertical: "xxs" }}>
+								{item.label}
+							</Box>
+						))}
+						{filtered.length === 0 && (
+							<Box color="text-status-inactive">
+								No {noun.other} match "{search.trim()}"
+							</Box>
+						)}
+					</div>
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

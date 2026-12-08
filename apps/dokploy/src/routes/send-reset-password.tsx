@@ -1,46 +1,29 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { useFollow } from "~/components/console/use-follow";
+import { RhfInput } from "~/components/kit/rhf";
 import { OnboardingLayout } from "~/components/layouts/onboarding-layout";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Logo } from "~/components/shared/logo";
-import { Button } from "~/components/ui/button";
-import { CardContent, CardDescription, CardTitle } from "~/components/ui/card";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
 
-const loginSchema = z.object({
+const schema = z.object({
 	email: z
 		.string()
 		.trim()
-		.min(1, {
-			message: "Email is required",
-		})
-		.max(255, {
-			message: "Email must be at most 255 characters",
-		})
-		.email({
-			message: "Email must be a valid email",
-		}),
+		.min(1, { message: "Email is required" })
+		.max(255, { message: "Email must be at most 255 characters" })
+		.email({ message: "Email must be a valid email" }),
 });
 
-type Login = z.infer<typeof loginSchema>;
-
-type AuthResponse = {
-	is2FAEnabled: boolean;
-	authId: string;
-};
+type FormValues = z.infer<typeof schema>;
 
 export const Route = createFileRoute("/send-reset-password")({
 	beforeLoad: async ({ context }) => {
@@ -60,107 +43,68 @@ function SendResetPasswordPage() {
 }
 
 function SendResetPassword() {
-	const [temp, _setTemp] = useState<AuthResponse>({
-		is2FAEnabled: false,
-		authId: "",
-	});
-
+	const follow = useFollow();
 	const [error, setError] = useState<string | null>(null);
-	const [isLoading, setIsLoading] = useState(false);
-	const form = useForm<Login>({
-		defaultValues: {
-			email: "",
-		},
-		resolver: zodResolver(loginSchema),
+	const [sentTo, setSentTo] = useState<string | null>(null);
+	const form = useForm<FormValues>({
+		defaultValues: { email: "" },
+		resolver: zodResolver(schema),
 	});
 
-	useEffect(() => {
-		form.reset();
-	}, [form, form.reset, form.formState.isSubmitSuccessful]);
-
-	const onSubmit = async (values: Login) => {
-		setIsLoading(true);
+	const onSubmit = async (values: FormValues) => {
+		setError(null);
 		const { error } = await authClient.requestPasswordReset({
 			email: values.email,
 			redirectTo: "/reset-password",
 		});
 		if (error) {
 			setError(error.message || "An error occurred");
-			setIsLoading(false);
-		} else {
-			toast.success("Email sent", {
-				duration: 2000,
-			});
+			return;
 		}
-		setIsLoading(false);
+		setSentTo(values.email);
+		form.reset();
 	};
+
 	return (
-		<div className="flex w-full items-center justify-center ">
-			<div className="flex flex-col items-center gap-4 w-full">
-				<Link to="/" className="flex flex-row items-center gap-2">
-					<Logo />
-					<span className="font-medium text-sm">Dokploy</span>
+		<Container
+			header={
+				<Header
+					variant="h1"
+					description="Enter your email and we'll send you a link to reset your password."
+				>
+					Reset password
+				</Header>
+			}
+			footer={
+				<Link href="/" onFollow={follow}>
+					Back to sign in
 				</Link>
-				<CardTitle className="text-2xl font-bold">Reset Password</CardTitle>
-				<CardDescription>
-					Enter your email to reset your password
-				</CardDescription>
-
-				<div className="mx-auto w-full max-w-lg bg-transparent ">
-					<CardContent className="p-0">
-						{error && (
-							<AlertBlock type="error" className="my-2">
-								{error}
-							</AlertBlock>
-						)}
-						{!temp.is2FAEnabled ? (
-							<Form {...form}>
-								<form
-									method="post"
-									onSubmit={form.handleSubmit(onSubmit)}
-									className="grid gap-4"
-								>
-									<div className="space-y-4">
-										<FormField
-											control={form.control}
-											name="email"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>Email</FormLabel>
-													<FormControl>
-														<Input
-															placeholder="Email"
-															maxLength={255}
-															{...field}
-														/>
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-
-										<Button
-											type="submit"
-											isLoading={isLoading}
-											className="w-full"
-										>
-											Send Reset Link
-										</Button>
-									</div>
-								</form>
-							</Form>
-						) : null}
-
-						<div className="flex flex-row justify-between flex-wrap">
-							<div className="mt-4 text-center text-sm flex flex-row justify-center gap-2">
-								<Link className="hover:underline text-muted-foreground" to="/">
-									Login
-								</Link>
-							</div>
-						</div>
-					</CardContent>
-				</div>
-			</div>
-		</div>
+			}
+		>
+			<form method="post" onSubmit={form.handleSubmit(onSubmit)}>
+				<SpaceBetween size="m">
+					{error && <Alert type="error">{error}</Alert>}
+					{sentTo && (
+						<Alert type="success">
+							If an account exists for {sentTo}, a reset link is on its way.
+						</Alert>
+					)}
+					<RhfInput
+						control={form.control}
+						name="email"
+						label="Email"
+						type="email"
+						placeholder="you@example.com"
+					/>
+					<Button
+						variant="primary"
+						formAction="submit"
+						loading={form.formState.isSubmitting}
+					>
+						Send reset link
+					</Button>
+				</SpaceBetween>
+			</form>
+		</Container>
 	);
 }

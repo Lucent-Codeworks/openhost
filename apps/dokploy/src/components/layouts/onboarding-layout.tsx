@@ -2,6 +2,7 @@ import Box from "@cloudscape-design/components/box";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { Link } from "@tanstack/react-router";
 import type React from "react";
+import { Flashbar } from "../console/flashbar";
 import { Logo } from "../shared/logo";
 
 /** Centred column for the signed-out screens: sign in, register, invitations. */
@@ -21,6 +22,7 @@ export const OnboardingLayout = ({
 						</Box>
 					</Link>
 				</Box>
+				<Flashbar />
 				{children}
 			</SpaceBetween>
 		</div>

@@ -17,7 +17,6 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SendResetPasswordRouteImport } from './routes/send-reset-password'
 import { Route as SwaggerRouteImport } from './routes/swagger'
-import { Route as AcceptInvitationAcceptInvitationRouteImport } from './routes/accept-invitation/$acceptInvitation'
 import { Route as DashboardDeploymentsRouteImport } from './routes/dashboard/deployments'
 import { Route as DashboardDockerRouteImport } from './routes/dashboard/docker'
 import { Route as DashboardHomeRouteImport } from './routes/dashboard/home'
@@ -105,12 +104,6 @@ const SwaggerRoute = SwaggerRouteImport.update({
   path: '/swagger',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AcceptInvitationAcceptInvitationRoute =
-  AcceptInvitationAcceptInvitationRouteImport.update({
-    id: '/accept-invitation/$acceptInvitation',
-    path: '/accept-invitation/$acceptInvitation',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const DashboardDeploymentsRoute = DashboardDeploymentsRouteImport.update({
   id: '/deployments',
   path: '/deployments',
@@ -398,7 +391,6 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
-  '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
   '/dashboard/deployments': typeof DashboardDeploymentsRoute
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/home': typeof DashboardHomeRoute
@@ -455,7 +447,6 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
-  '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
   '/dashboard/deployments': typeof DashboardDeploymentsRoute
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/home': typeof DashboardHomeRoute
@@ -513,7 +504,6 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
-  '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
   '/dashboard/deployments': typeof DashboardDeploymentsRoute
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/home': typeof DashboardHomeRoute
@@ -572,7 +562,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-reset-password'
     | '/swagger'
-    | '/accept-invitation/$acceptInvitation'
     | '/dashboard/deployments'
     | '/dashboard/docker'
     | '/dashboard/home'
@@ -629,7 +618,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-reset-password'
     | '/swagger'
-    | '/accept-invitation/$acceptInvitation'
     | '/dashboard/deployments'
     | '/dashboard/docker'
     | '/dashboard/home'
@@ -686,7 +674,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-reset-password'
     | '/swagger'
-    | '/accept-invitation/$acceptInvitation'
     | '/dashboard/deployments'
     | '/dashboard/docker'
     | '/dashboard/home'
@@ -744,7 +731,6 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SendResetPasswordRoute: typeof SendResetPasswordRoute
   SwaggerRoute: typeof SwaggerRoute
-  AcceptInvitationAcceptInvitationRoute: typeof AcceptInvitationAcceptInvitationRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -803,13 +789,6 @@ declare module '@tanstack/react-router' {
       path: '/swagger'
       fullPath: '/swagger'
       preLoaderRoute: typeof SwaggerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/accept-invitation/$acceptInvitation': {
-      id: '/accept-invitation/$acceptInvitation'
-      path: '/accept-invitation/$acceptInvitation'
-      fullPath: '/accept-invitation/$acceptInvitation'
-      preLoaderRoute: typeof AcceptInvitationAcceptInvitationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard/deployments': {
@@ -1260,7 +1239,6 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SendResetPasswordRoute: SendResetPasswordRoute,
   SwaggerRoute: SwaggerRoute,
-  AcceptInvitationAcceptInvitationRoute: AcceptInvitationAcceptInvitationRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
