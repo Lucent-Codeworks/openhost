@@ -13,9 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { openSearchCommand } from "~/components/dashboard/search-command";
 import { resetPostHog } from "~/components/shared/analytics";
 import { authClient } from "~/lib/auth-client";
-import { setUiMode } from "~/lib/ui-mode";
 import { api } from "~/utils/api";
-import { useConsoleMenu } from "./console-menu";
 import { notify } from "./notify";
 import { ServicesPanel } from "./services-menu";
 import { useFollow } from "./use-follow";
@@ -85,7 +83,6 @@ export const TopBar = () => {
 	const { data: user } = api.user.get.useQuery();
 	const { data: activeOrganization } = api.organization.active.useQuery();
 	const { data: organizations } = api.organization.all.useQuery();
-	const { help } = useConsoleMenu();
 	const { invitations, ownershipTransfer, accept } = useInvitations();
 	const [pending, setPending] = useState<Invitation | null>(null);
 	const [servicesOpen, setServicesOpen] = useState(false);
@@ -148,31 +145,32 @@ export const TopBar = () => {
 		},
 		{
 			type: "menu-dropdown",
-			iconName: "support",
-			ariaLabel: "Help",
-			title: "Help",
-			items: help.map((item) => ({
-				id: item.name,
-				text: item.name,
-				href: item.url,
-				external: true,
-				externalIconAriaLabel: "(opens in a new tab)",
-			})),
-		},
-		{
-			type: "menu-dropdown",
 			text: activeOrganization?.name ?? "Organization",
 			title: "Switch organization",
+			onItemFollow,
 			onItemClick: async ({ detail }) => {
-				if (detail.id === activeOrganization?.id) return;
+				if (detail.id === "manage" || detail.id === activeOrganization?.id) {
+					return;
+				}
 				await authClient.organization.setActive({ organizationId: detail.id });
 				window.location.reload();
 			},
-			items: (organizations ?? []).map((org) => ({
-				id: org.id,
-				text: org.name,
-				iconName: org.id === activeOrganization?.id ? "check" : undefined,
-			})),
+			items: [
+				{
+					id: "organizations",
+					text: "Organizations",
+					items: (organizations ?? []).map((org) => ({
+						id: org.id,
+						text: org.name,
+						iconName: org.id === activeOrganization?.id ? "check" : undefined,
+					})),
+				},
+				{
+					id: "manage",
+					text: "Manage organizations",
+					href: "/dashboard/settings/organizations",
+				},
+			],
 		},
 		{
 			type: "menu-dropdown",
@@ -183,8 +181,6 @@ export const TopBar = () => {
 			onItemClick: async ({ detail }) => {
 				if (detail.id.startsWith("theme-")) {
 					setTheme(detail.id.slice("theme-".length));
-				} else if (detail.id === "classic") {
-					setUiMode("classic");
 				} else if (detail.id === "signout") {
 					await authClient.signOut();
 					resetPostHog();
@@ -219,7 +215,6 @@ export const TopBar = () => {
 						checked: (theme ?? "system") === mode,
 					})),
 				},
-				{ id: "classic", text: "Switch to classic UI" },
 				{ id: "signout", text: "Sign out" },
 			],
 		},

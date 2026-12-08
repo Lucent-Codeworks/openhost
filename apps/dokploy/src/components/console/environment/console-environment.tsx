@@ -15,7 +15,6 @@ import {
 } from "~/components/dashboard/project/environment-services";
 import { EnvironmentVariables } from "~/components/dashboard/project/environment-variables";
 import { ProjectEnvironment } from "~/components/dashboard/projects/project-environment";
-import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { DateTooltip } from "~/components/shared/date-tooltip";
 import {
 	SERVICE_TYPE_OPTIONS,
@@ -280,7 +279,6 @@ export const ConsoleEnvironment = () => {
 
 	return (
 		<>
-			<AdvanceBreadcrumb />
 			<div className="flex w-full flex-col gap-4">
 				<PageHeader
 					title={

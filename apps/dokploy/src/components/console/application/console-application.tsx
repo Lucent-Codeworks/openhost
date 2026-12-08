@@ -5,7 +5,6 @@ import {
 	useSearch,
 } from "@tanstack/react-router";
 import { ShowIconSettings } from "~/components/dashboard/application/icon/show-icon-settings";
-import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { UseKeyboardNav } from "~/hooks/use-keyboard-nav";
@@ -47,7 +46,6 @@ export const ConsoleApplication = () => {
 	if (!application) {
 		return (
 			<>
-				<AdvanceBreadcrumb />
 				<div className="flex flex-col gap-4">
 					<Skeleton className="h-10 w-72" />
 					<Skeleton className="h-36 w-full" />
@@ -102,7 +100,6 @@ export const ConsoleApplication = () => {
 	return (
 		<div className="pb-10">
 			<UseKeyboardNav forPage="application" />
-			<AdvanceBreadcrumb />
 			<div className="flex w-full flex-col gap-4">
 				<PageHeader
 					title={

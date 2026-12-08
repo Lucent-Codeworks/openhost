@@ -1,357 +1,225 @@
+import FileUpload from "@cloudscape-design/components/file-upload";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-
-import { PenBoxIcon, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
 import { Logo } from "~/components/shared/logo";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Dropzone } from "~/components/ui/dropzone";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
 import { api } from "~/utils/api";
 import { resizeImage } from "~/utils/image-processing";
 import { sanitizeSvg } from "~/utils/sanitize-svg";
 
 const organizationSchema = z.object({
-	name: z.string().min(1, {
-		message: "Organization name is required",
-	}),
+	name: z.string().min(1, { message: "Organization name is required" }),
 	logo: z.string().optional(),
 });
 
 type OrganizationFormValues = z.infer<typeof organizationSchema>;
 
+const ALLOWED_TYPES = [
+	"image/jpeg",
+	"image/jpg",
+	"image/png",
+	"image/svg+xml",
+	"image/webp",
+];
+const ALLOWED_EXTENSIONS = ["jpg", "jpeg", "png", "svg", "webp"];
+
 interface Props {
+	/** Edits this organization; omit to create one. */
 	organizationId?: string;
-	children?: React.ReactNode;
-	open?: boolean;
-	onOpenChange?: (open: boolean) => void;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
-export function AddOrganization({
+export function OrganizationModal({
 	organizationId,
-	open: controlledOpen,
-	onOpenChange: controlledOnOpenChange,
+	open,
+	onOpenChange,
 }: Props) {
-	const [internalOpen, setInternalOpen] = useState(false);
-	const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+	const [file, setFile] = useState<File[]>([]);
 	const [isUploading, setIsUploading] = useState(false);
+	// Bumped on every new upload or close, so a slow resize of an earlier file
+	// can't overwrite the logo picked after it.
 	const uploadCounter = useRef(0);
-	const isControlled = controlledOpen !== undefined;
-	const open = isControlled ? controlledOpen : internalOpen;
-	const setOpen = isControlled
-		? controlledOnOpenChange || (() => {})
-		: setInternalOpen;
 	const utils = api.useUtils();
 	const { data: organization } = api.organization.one.useQuery(
-		{
-			organizationId: organizationId ?? "",
-		},
-		{
-			enabled: !!organizationId,
-			refetchOnWindowFocus: false,
-		},
+		{ organizationId: organizationId ?? "" },
+		{ enabled: !!organizationId && open, refetchOnWindowFocus: false },
 	);
-	const { mutateAsync, isPending } = organizationId
-		? api.organization.update.useMutation()
-		: api.organization.create.useMutation();
+	const create = api.organization.create.useMutation();
+	const update = api.organization.update.useMutation();
+	const isPending = create.isPending || update.isPending;
 
 	const form = useForm<OrganizationFormValues>({
 		resolver: zodResolver(organizationSchema),
-		defaultValues: {
-			name: "",
-			logo: "",
-		},
+		defaultValues: { name: "", logo: "" },
 	});
+	const logo = form.watch("logo");
 
 	useEffect(() => {
-		if (organization) {
-			uploadCounter.current++;
-			setIsUploading(false);
-			form.reset({
-				name: organization.name,
-				logo: organization.logo || "",
-			});
-			setUploadedFileName(null);
-		}
-	}, [organization, form]);
+		if (!open) return;
+		form.reset({
+			name: organization?.name ?? "",
+			logo: organization?.logo ?? "",
+		});
+		setFile([]);
+	}, [open, organization, form]);
+
+	const close = () => {
+		uploadCounter.current++;
+		setIsUploading(false);
+		onOpenChange(false);
+	};
 
 	const onSubmit = async (values: OrganizationFormValues) => {
 		if (isUploading) return;
-		await mutateAsync({
-			name: values.name,
-			logo: values.logo,
-			organizationId: organizationId ?? "",
-		})
-			.then(() => {
-				form.reset();
-				setUploadedFileName(null);
-				toast.success(
-					`Organization ${organizationId ? "updated" : "created"} successfully`,
-				);
-				utils.organization.all.invalidate();
-				if (organizationId) {
-					utils.organization.one.invalidate({ organizationId });
-					utils.organization.active.invalidate();
-				}
-				setOpen(false);
-			})
-			.catch((error) => {
-				console.error(error);
-				toast.error(
-					error?.message ??
-						`Failed to ${organizationId ? "update" : "create"} organization`,
-				);
+		try {
+			if (organizationId) {
+				await update.mutateAsync({
+					organizationId,
+					name: values.name,
+					logo: values.logo,
+				});
+			} else {
+				await create.mutateAsync({ name: values.name, logo: values.logo });
+			}
+			notify("success", {
+				header: organizationId
+					? "Organization updated"
+					: `Organization ${values.name} created`,
 			});
+			await utils.organization.all.invalidate();
+			if (organizationId) {
+				await utils.organization.one.invalidate({ organizationId });
+				await utils.organization.active.invalidate();
+			}
+			close();
+		} catch (error) {
+			notify("error", {
+				header: organizationId
+					? "Couldn't update the organization"
+					: "Couldn't create the organization",
+				content: error instanceof Error ? error.message : undefined,
+			});
+		}
 	};
 
-	const handleFileUpload = async (files: FileList | null) => {
-		if (!files || files.length === 0) return;
-		const file = files[0];
-		if (!file) return;
-
-		const currentUploadId = ++uploadCounter.current;
-		setIsUploading(true);
-
-		const allowedTypes = [
-			"image/jpeg",
-			"image/jpg",
-			"image/png",
-			"image/svg+xml",
-			"image/webp",
-		];
-		const fileExtension = file.name.split(".").pop()?.toLowerCase();
-		const allowedExtensions = ["jpg", "jpeg", "png", "svg", "webp"];
-
+	const handleFile = async (picked: File | undefined) => {
+		setFile(picked ? [picked] : []);
+		if (!picked) return;
+		const uploadId = ++uploadCounter.current;
+		const extension = picked.name.split(".").pop()?.toLowerCase() ?? "";
 		if (
-			!allowedTypes.includes(file.type) &&
-			!allowedExtensions.includes(fileExtension || "")
+			!ALLOWED_TYPES.includes(picked.type) &&
+			!ALLOWED_EXTENSIONS.includes(extension)
 		) {
-			toast.error("Only JPG, JPEG, PNG, WEBP, and SVG files are allowed");
-			setIsUploading(false);
+			form.setError("logo", {
+				message: "Only JPG, PNG, WEBP and SVG files are allowed",
+			});
 			return;
 		}
-
-		if (file.size > 2 * 1024 * 1024) {
-			toast.error("Image size must be less than 2MB");
-			setIsUploading(false);
+		if (picked.size > 2 * 1024 * 1024) {
+			form.setError("logo", { message: "The image must be smaller than 2 MB" });
 			return;
 		}
-
-		const isSvg = file.type === "image/svg+xml" || fileExtension === "svg";
-
-		if (isSvg) {
-			try {
-				const text = await file.text();
-				const sanitizedDataUrl = sanitizeSvg(text);
-				if (currentUploadId !== uploadCounter.current) return;
-				if (!sanitizedDataUrl) {
-					toast.error("Invalid SVG file");
-					return;
-				}
-				form.setValue("logo", sanitizedDataUrl);
-				form.trigger("logo");
-				setUploadedFileName(file.name);
-			} catch (error) {
-				if (currentUploadId === uploadCounter.current) {
-					toast.error("Error processing SVG");
-				}
-			} finally {
-				if (currentUploadId === uploadCounter.current) {
-					setIsUploading(false);
-				}
-			}
-			return;
-		}
-
-		// Resize raster images to max 256x256 and convert to WebP to save space
+		setIsUploading(true);
 		try {
-			const resizedDataUrl = await resizeImage(file, 256);
-			if (currentUploadId !== uploadCounter.current) return;
-			form.setValue("logo", resizedDataUrl);
-			form.trigger("logo");
-			setUploadedFileName(file.name);
-		} catch (error) {
-			if (currentUploadId === uploadCounter.current) {
-				toast.error("Error processing image");
+			const isSvg = picked.type === "image/svg+xml" || extension === "svg";
+			const dataUrl = isSvg
+				? sanitizeSvg(await picked.text())
+				: // Raster logos are shrunk to 256px WebP so they stay small in the database.
+					await resizeImage(picked, 256);
+			if (uploadId !== uploadCounter.current) return;
+			if (!dataUrl) {
+				form.setError("logo", { message: "That SVG file isn't valid" });
+				return;
+			}
+			form.setValue("logo", dataUrl, { shouldValidate: true });
+		} catch {
+			if (uploadId === uploadCounter.current) {
+				form.setError("logo", { message: "Couldn't process that image" });
 			}
 		} finally {
-			if (currentUploadId === uploadCounter.current) {
-				setIsUploading(false);
-			}
+			if (uploadId === uploadCounter.current) setIsUploading(false);
 		}
 	};
 
 	return (
-		<Dialog
-			open={open}
-			onOpenChange={(val) => {
-				if (!val) {
-					uploadCounter.current++;
-					setIsUploading(false);
-				}
-				setOpen(val);
-			}}
+		<Modal
+			visible={open}
+			onDismiss={close}
+			header={
+				<Header
+					description={
+						organizationId
+							? "Change the organization's name and logo."
+							: "Create a new organization to manage your projects."
+					}
+				>
+					{organizationId ? "Edit organization" : "Create organization"}
+				</Header>
+			}
+			footer={
+				<ModalFooter
+					onCancel={close}
+					primaryLabel={organizationId ? "Save changes" : "Create organization"}
+					onPrimary={form.handleSubmit(onSubmit)}
+					loading={isPending}
+					disabled={isUploading}
+				/>
+			}
 		>
-			<DialogTrigger asChild>
-				{organizationId ? (
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10"
-						title="Edit organization"
+			<form onSubmit={form.handleSubmit(onSubmit)}>
+				<SpaceBetween size="m">
+					<RhfInput control={form.control} name="name" label="Name" />
+					<RhfInput
+						control={form.control}
+						name="logo"
+						label="Logo URL"
+						optional
+						placeholder="https://example.com/logo.png"
+						description="Paste an image URL or upload a file below."
+					/>
+					<FormField
+						label="Upload a logo"
+						constraintText="JPG, PNG, WEBP or SVG, up to 2 MB."
 					>
-						<PenBoxIcon className="size-3.5 text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<button
-						type="button"
-						className="flex w-full items-center gap-2 rounded-md p-2 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-					>
-						<div className="flex size-6 items-center justify-center rounded-md border bg-background">
-							<Plus className="size-4" />
-						</div>
-						<div className="font-medium text-muted-foreground">
-							Add organization
-						</div>
-					</button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-[425px]">
-				<DialogHeader>
-					<DialogTitle>
-						{organizationId ? "Update organization" : "Add organization"}
-					</DialogTitle>
-					<DialogDescription>
-						{organizationId
-							? "Update the organization name and logo"
-							: "Create a new organization to manage your projects."}
-					</DialogDescription>
-				</DialogHeader>
-				<Form {...form}>
-					<form
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid gap-4 py-4"
-					>
-						<FormField
-							control={form.control}
-							name="name"
-							render={({ field }) => (
-								<FormItem className="items-center gap-4">
-									<div className="flex items-center justify-between">
-										<FormLabel className="text-right">Name</FormLabel>
-									</div>
-									<FormControl>
-										<Input
-											placeholder="Organization name"
-											{...field}
-											className="col-span-3"
-										/>
-									</FormControl>
-									<FormMessage className="" />
-								</FormItem>
-							)}
-						/>
-						<FormField
-							control={form.control}
-							name="logo"
-							render={({ field }) => {
-								const isDataUrl = field.value?.startsWith("data:");
-								const displayValue = isDataUrl
-									? uploadedFileName || "Uploaded image"
-									: field.value || "";
-
-								return (
-									<FormItem className="gap-4">
-										<FormLabel className="text-right">
-											Logo URL or Upload
-										</FormLabel>
-										<FormControl>
-											<div className="col-span-3 flex flex-col gap-3">
-												<div className="flex items-center gap-3">
-													<div className="flex size-10 shrink-0 items-center justify-center rounded-md border bg-muted/50 overflow-hidden">
-														{field.value ? (
-															// biome-ignore lint/performance/noImgElement: user uploaded logo preview
-															<img
-																src={field.value}
-																alt="Logo preview"
-																className="size-full object-cover"
-															/>
-														) : (
-															<Logo className="size-7" />
-														)}
-													</div>
-													<div className="relative flex-1">
-														<Input
-															placeholder="https://example.com/logo.png"
-															{...field}
-															value={displayValue}
-															readOnly={isDataUrl}
-															onChange={(e) => {
-																uploadCounter.current++;
-																setIsUploading(false);
-																field.onChange(e);
-																if (isDataUrl) setUploadedFileName(null);
-															}}
-															className="w-full pr-8"
-														/>
-														{field.value && (
-															<button
-																type="button"
-																onClick={() => {
-																	uploadCounter.current++;
-																	setIsUploading(false);
-																	form.setValue("logo", "");
-																	setUploadedFileName(null);
-																}}
-																className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-															>
-																<X className="size-4" />
-															</button>
-														)}
-													</div>
-												</div>
-												<Dropzone
-													dropMessage="Drag & drop a logo or click to upload"
-													accept=".jpg,.jpeg,.png,.svg,.webp,image/jpeg,image/png,image/svg+xml,image/webp"
-													onChange={handleFileUpload}
-													classNameWrapper="border-2 border-dashed border-border hover:border-primary bg-muted/30 hover:bg-muted/50 transition-all rounded-lg"
-													classNameContent="h-32"
-												/>
-											</div>
-										</FormControl>
-										<FormMessage className="col-span-3 col-start-2" />
-									</FormItem>
-								);
-							}}
-						/>
-						<DialogFooter>
-							<Button type="submit" isLoading={isPending || isUploading}>
-								{organizationId ? "Update organization" : "Create organization"}
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+						<SpaceBetween direction="horizontal" size="s" alignItems="center">
+							<div className="flex size-10 items-center justify-center">
+								{logo ? (
+									// biome-ignore lint/performance/noImgElement: user uploaded logo preview
+									<img
+										src={logo}
+										alt="Logo preview"
+										className="size-10 object-contain"
+									/>
+								) : (
+									<Logo className="size-8" />
+								)}
+							</div>
+							<FileUpload
+								value={file}
+								onChange={({ detail }) => void handleFile(detail.value[0])}
+								accept=".jpg,.jpeg,.png,.svg,.webp"
+								i18nStrings={{
+									uploadButtonText: () => "Choose file",
+									dropzoneText: () => "Drop a file to upload",
+									removeFileAriaLabel: () => "Remove file",
+									errorIconAriaLabel: "Error",
+									warningIconAriaLabel: "Warning",
+								}}
+							/>
+						</SpaceBetween>
+					</FormField>
+				</SpaceBetween>
+			</form>
+		</Modal>
 	);
 }

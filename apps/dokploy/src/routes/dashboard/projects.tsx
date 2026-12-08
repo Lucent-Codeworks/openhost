@@ -1,7 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ConsoleProjects } from "~/components/console/projects/console-projects";
-import { ShowProjects } from "~/components/dashboard/projects/show";
-import { useUiMode } from "~/lib/ui-mode";
 
 export const Route = createFileRoute("/dashboard/projects")({
 	validateSearch: (
@@ -19,10 +17,5 @@ export const Route = createFileRoute("/dashboard/projects")({
 			context.trpc.user.get.prefetch(),
 		]);
 	},
-	component: Dashboard,
+	component: ConsoleProjects,
 });
-
-function Dashboard() {
-	const [uiMode] = useUiMode();
-	return uiMode === "console" ? <ConsoleProjects /> : <ShowProjects />;
-}

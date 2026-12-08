@@ -30,7 +30,6 @@ import { ComposeFreeMonitoring } from "~/components/dashboard/monitoring/free/co
 import { ComposePaidMonitoring } from "~/components/dashboard/monitoring/paid/container/show-paid-compose-monitoring";
 import { AssignComposeNetworks } from "~/components/dashboard/networks/assign-compose-networks";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
-import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { StatusTooltip } from "~/components/shared/status-tooltip";
 import { Badge } from "~/components/ui/badge";
 import {
@@ -102,7 +101,6 @@ function Service() {
 	return (
 		<div className="pb-10">
 			<UseKeyboardNav forPage="compose" />
-			<AdvanceBreadcrumb />
 			<div className="w-full">
 				<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl w-full">
 					<div className="rounded-xl bg-background shadow-md ">

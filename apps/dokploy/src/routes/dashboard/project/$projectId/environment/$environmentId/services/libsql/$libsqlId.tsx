@@ -20,7 +20,6 @@ import { ContainerPaidMonitoring } from "~/components/dashboard/monitoring/paid/
 import { ShowDatabaseAdvancedSettings } from "~/components/dashboard/shared/show-database-advanced-settings";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { LibsqlIcon } from "~/components/icons/data-tools-icons";
-import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { StatusTooltip } from "~/components/shared/status-tooltip";
 import { Badge } from "~/components/ui/badge";
 import {
@@ -83,7 +82,6 @@ function Libsql() {
 	return (
 		<div className="pb-10">
 			<UseKeyboardNav forPage="libsql" />
-			<AdvanceBreadcrumb />
 
 			<div className="flex flex-col gap-4">
 				<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl w-full">

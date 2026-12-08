@@ -20,7 +20,6 @@ import { ContainerPaidMonitoring } from "~/components/dashboard/monitoring/paid/
 import { ShowDatabaseAdvancedSettings } from "~/components/dashboard/shared/show-database-advanced-settings";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { MongodbIcon } from "~/components/icons/data-tools-icons";
-import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { StatusTooltip } from "~/components/shared/status-tooltip";
 import { Badge } from "~/components/ui/badge";
 import {
@@ -93,7 +92,6 @@ function Mongo() {
 	return (
 		<div className="pb-10">
 			<UseKeyboardNav forPage="mongodb" />
-			<AdvanceBreadcrumb />
 			<div className="w-full">
 				<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl w-full">
 					<div className="rounded-xl bg-background shadow-md ">

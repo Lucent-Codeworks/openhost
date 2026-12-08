@@ -17,7 +17,6 @@ import { Toaster } from "~/components/ui/sonner";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { fetchDocumentProps } from "~/lib/api-fetch";
 import type { DocumentProps } from "~/lib/endpoints";
-import { uiModeScript } from "~/lib/ui-mode";
 import type { RouterContext } from "~/router";
 import appCss from "../styles.css?url";
 
@@ -59,9 +58,13 @@ const Providers = ({ children }: { children: ReactNode }) => {
 };
 
 const RootDocument = ({ children }: { children: ReactNode }) => (
-	<html lang="en" className="font-sans" suppressHydrationWarning>
+	<html
+		lang="en"
+		className="font-sans"
+		data-ui="console"
+		suppressHydrationWarning
+	>
 		<head>
-			<script dangerouslySetInnerHTML={{ __html: uiModeScript }} />
 			<HeadContent />
 		</head>
 		<body className="flex h-full w-full flex-col font-sans">

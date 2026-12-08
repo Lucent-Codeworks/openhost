@@ -2,7 +2,6 @@ import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/stand
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { Form } from "~/components/ui/form";
 import { slugify } from "~/lib/slug";
 import { api } from "~/utils/api";
@@ -260,7 +259,6 @@ export const CreateApplicationWizard = () => {
 
 	return (
 		<>
-			<AdvanceBreadcrumb />
 			<div className="flex w-full flex-col gap-4">
 				<PageHeader
 					title="Create application"

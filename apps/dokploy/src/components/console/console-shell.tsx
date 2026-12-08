@@ -9,13 +9,12 @@ import { SurfaceContext } from "~/lib/surface";
 import { api } from "~/utils/api";
 import { NoServerBanner } from "../dashboard/billing/no-server-banner";
 import { TrialBanner } from "../dashboard/billing/trial-banner";
-import { findActiveNavItem } from "../layouts/side";
+import { findActiveNavItem, useConsoleMenu } from "./console-menu";
+import { ConsoleNav } from "./console-nav";
 import {
 	extractServicesFromEnvironment,
 	SERVICE_QUERY_KEYS,
-} from "../shared/advance-breadcrumb";
-import { useConsoleMenu } from "./console-menu";
-import { ConsoleNav } from "./console-nav";
+} from "./environment-services";
 import { clearFlashesOnNavigate, Flashbar } from "./flashbar";
 import { serviceHref } from "./service-link";
 import { TopBar } from "./top-bar";

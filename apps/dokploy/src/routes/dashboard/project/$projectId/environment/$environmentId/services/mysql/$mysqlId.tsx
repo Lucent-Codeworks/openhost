@@ -20,7 +20,6 @@ import { UpdateMysql } from "~/components/dashboard/mysql/update-mysql";
 import { ShowDatabaseAdvancedSettings } from "~/components/dashboard/shared/show-database-advanced-settings";
 import { TransferService } from "~/components/dashboard/shared/transfer-service";
 import { MysqlIcon } from "~/components/icons/data-tools-icons";
-import { AdvanceBreadcrumb } from "~/components/shared/advance-breadcrumb";
 import { StatusTooltip } from "~/components/shared/status-tooltip";
 import { Badge } from "~/components/ui/badge";
 import {
@@ -92,7 +91,6 @@ function MySql() {
 	return (
 		<div className="pb-10">
 			<UseKeyboardNav forPage="mysql" />
-			<AdvanceBreadcrumb />
 			<div className="flex flex-col gap-4">
 				<div className="w-full">
 					<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl w-full">

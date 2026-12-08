@@ -40,6 +40,7 @@ import { Route as DashboardSettingsGitProvidersRouteImport } from './routes/dash
 import { Route as DashboardSettingsInvoicesRouteImport } from './routes/dashboard/settings/invoices'
 import { Route as DashboardSettingsLogsAndMetricsRouteImport } from './routes/dashboard/settings/logs-and-metrics'
 import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
+import { Route as DashboardSettingsOrganizationsRouteImport } from './routes/dashboard/settings/organizations'
 import { Route as DashboardSettingsProfileRouteImport } from './routes/dashboard/settings/profile'
 import { Route as DashboardSettingsRegistryRouteImport } from './routes/dashboard/settings/registry'
 import { Route as DashboardSettingsSecretsRouteImport } from './routes/dashboard/settings/secrets'
@@ -229,6 +230,12 @@ const DashboardSettingsNotificationsRoute =
     path: '/settings/notifications',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardSettingsOrganizationsRoute =
+  DashboardSettingsOrganizationsRouteImport.update({
+    id: '/settings/organizations',
+    path: '/settings/organizations',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
 const DashboardSettingsProfileRoute =
   DashboardSettingsProfileRouteImport.update({
     id: '/settings/profile',
@@ -413,6 +420,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/invoices': typeof DashboardSettingsInvoicesRoute
   '/dashboard/settings/logs-and-metrics': typeof DashboardSettingsLogsAndMetricsRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/organizations': typeof DashboardSettingsOrganizationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
@@ -469,6 +477,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/invoices': typeof DashboardSettingsInvoicesRoute
   '/dashboard/settings/logs-and-metrics': typeof DashboardSettingsLogsAndMetricsRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/organizations': typeof DashboardSettingsOrganizationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
@@ -526,6 +535,7 @@ export interface FileRoutesById {
   '/dashboard/settings/invoices': typeof DashboardSettingsInvoicesRoute
   '/dashboard/settings/logs-and-metrics': typeof DashboardSettingsLogsAndMetricsRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/organizations': typeof DashboardSettingsOrganizationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
@@ -584,6 +594,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/invoices'
     | '/dashboard/settings/logs-and-metrics'
     | '/dashboard/settings/notifications'
+    | '/dashboard/settings/organizations'
     | '/dashboard/settings/profile'
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
@@ -640,6 +651,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/invoices'
     | '/dashboard/settings/logs-and-metrics'
     | '/dashboard/settings/notifications'
+    | '/dashboard/settings/organizations'
     | '/dashboard/settings/profile'
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
@@ -696,6 +708,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/invoices'
     | '/dashboard/settings/logs-and-metrics'
     | '/dashboard/settings/notifications'
+    | '/dashboard/settings/organizations'
     | '/dashboard/settings/profile'
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
@@ -952,6 +965,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsNotificationsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/settings/organizations': {
+      id: '/dashboard/settings/organizations'
+      path: '/settings/organizations'
+      fullPath: '/dashboard/settings/organizations'
+      preLoaderRoute: typeof DashboardSettingsOrganizationsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/settings/profile': {
       id: '/dashboard/settings/profile'
       path: '/settings/profile'
@@ -1139,6 +1159,7 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsInvoicesRoute: typeof DashboardSettingsInvoicesRoute
   DashboardSettingsLogsAndMetricsRoute: typeof DashboardSettingsLogsAndMetricsRoute
   DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRoute
+  DashboardSettingsOrganizationsRoute: typeof DashboardSettingsOrganizationsRoute
   DashboardSettingsProfileRoute: typeof DashboardSettingsProfileRoute
   DashboardSettingsRegistryRoute: typeof DashboardSettingsRegistryRoute
   DashboardSettingsSecretsRoute: typeof DashboardSettingsSecretsRoute
@@ -1188,6 +1209,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsInvoicesRoute: DashboardSettingsInvoicesRoute,
   DashboardSettingsLogsAndMetricsRoute: DashboardSettingsLogsAndMetricsRoute,
   DashboardSettingsNotificationsRoute: DashboardSettingsNotificationsRoute,
+  DashboardSettingsOrganizationsRoute: DashboardSettingsOrganizationsRoute,
   DashboardSettingsProfileRoute: DashboardSettingsProfileRoute,
   DashboardSettingsRegistryRoute: DashboardSettingsRegistryRoute,
   DashboardSettingsSecretsRoute: DashboardSettingsSecretsRoute,

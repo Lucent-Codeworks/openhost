@@ -4,10 +4,14 @@ import SideNavigation, {
 } from "@cloudscape-design/components/side-navigation";
 import { useParams, useRouterState } from "@tanstack/react-router";
 import { api } from "~/utils/api";
-import { isActiveRoute, type SingleNavItem } from "../layouts/side";
 import { UpdateServerButton } from "../layouts/update-server";
-import { extractServicesFromEnvironment } from "../shared/advance-breadcrumb";
-import { groupNavItems, useConsoleMenu } from "./console-menu";
+import {
+	groupNavItems,
+	isActiveRoute,
+	type SingleNavItem,
+	useConsoleMenu,
+} from "./console-menu";
+import { extractServicesFromEnvironment } from "./environment-services";
 import { useFavorites } from "./favorites";
 import { serviceHref } from "./service-link";
 import { useFollow } from "./use-follow";

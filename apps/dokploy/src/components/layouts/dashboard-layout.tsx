@@ -1,11 +1,9 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { useUiMode } from "~/lib/ui-mode";
 import { api } from "~/utils/api";
 import { ConsoleShell } from "../console/console-shell";
 import { ImpersonationBar } from "../dashboard/impersonation/impersonation-bar";
 import { useHubSpotChat } from "../shared/analytics";
-import Page from "./side";
 
 const PAGES_WITHOUT_PLAN = [
 	"/dashboard/settings/billing",
@@ -19,7 +17,6 @@ interface Props {
 
 export const DashboardLayout = ({ children, metaName }: Props) => {
 	const navigate = useNavigate();
-	const [uiMode] = useUiMode();
 	const pathname = useRouterState({
 		select: (s) => (s.resolvedLocation ?? s.location).pathname,
 	});
@@ -54,12 +51,8 @@ export const DashboardLayout = ({ children, metaName }: Props) => {
 
 	return (
 		<>
-			{metaName && <title>{metaName} | Dokploy</title>}
-			{uiMode === "console" ? (
-				<ConsoleShell>{children}</ConsoleShell>
-			) : (
-				<Page>{children}</Page>
-			)}
+			{metaName && <title>{`${metaName} | openhost`}</title>}
+			<ConsoleShell>{children}</ConsoleShell>
 			{haveRootAccess === true && <ImpersonationBar />}
 		</>
 	);

@@ -13,7 +13,7 @@ import {
 	spaceScaledL,
 } from "@cloudscape-design/design-tokens";
 import { useEffect, useRef, useState } from "react";
-import type { SingleNavItem } from "../layouts/side";
+import type { SingleNavItem } from "./console-menu";
 import { groupNavItems, useConsoleMenu } from "./console-menu";
 import { useFavorites } from "./favorites";
 import { useFollow } from "./use-follow";
