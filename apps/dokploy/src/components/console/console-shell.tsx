@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -31,8 +31,9 @@ const readSidebarCookie = () => {
 };
 
 export const ConsoleShell = ({ children }: { children: ReactNode }) => {
-	const [open, setOpen] = useState(true);
-	useEffect(() => setOpen(readSidebarCookie()), []);
+	// The shell only mounts on the client (the UI mode is read from the DOM),
+	// so the cookie can be read up front instead of after a first paint.
+	const [open, setOpen] = useState(readSidebarCookie);
 
 	const pathname = useRouterState({
 		select: (s) => (s.resolvedLocation ?? s.location).pathname,
@@ -84,7 +85,11 @@ export const ConsoleShell = ({ children }: { children: ReactNode }) => {
 						{!isCloud && <TimeBadge />}
 					</header>
 				)}
-				<div className="flex w-full flex-col p-2 pt-0 sm:p-4 sm:pt-0">
+				<div
+					id="main-content"
+					tabIndex={-1}
+					className="flex w-full flex-col p-2 pt-0 outline-none sm:p-4 sm:pt-0"
+				>
 					{children}
 				</div>
 			</SidebarInset>

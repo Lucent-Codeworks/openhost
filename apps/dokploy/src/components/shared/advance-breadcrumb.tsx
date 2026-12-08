@@ -27,7 +27,7 @@ type ProjectItem = RouterOutputs["project"]["all"][number];
 type ProjectEnvironment = ProjectItem["environments"][number];
 type EnvironmentDetails = RouterOutputs["environment"]["one"];
 
-type ServiceItem = {
+export type ServiceItem = {
 	id: string;
 	name: string;
 	type: ServiceType;
@@ -73,7 +73,7 @@ const SERVICE_COLLECTION_KEYS = [
 	"libsql",
 ] as const satisfies ReadonlyArray<keyof ServiceCollections>;
 
-const SERVICE_QUERY_KEYS = [
+export const SERVICE_QUERY_KEYS = [
 	"applicationId",
 	"composeId",
 	"postgresId",
@@ -102,7 +102,7 @@ const mapServices = <T extends NamedService>(
 		icon: item.icon ?? null,
 	}));
 
-const extractServicesFromEnvironment = (
+export const extractServicesFromEnvironment = (
 	environment: EnvironmentDetails | null | undefined,
 ): ServiceItem[] => {
 	if (!environment) return [];

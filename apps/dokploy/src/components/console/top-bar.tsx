@@ -38,6 +38,12 @@ export const TopBar = () => {
 
 	return (
 		<header className="fixed inset-x-0 top-0 z-30 flex h-10 items-center gap-1 bg-topbar px-2 text-topbar-foreground sm:gap-2 sm:px-3">
+			<a
+				href="#main-content"
+				className="sr-only rounded-md bg-background px-3 py-1.5 text-sm text-foreground focus:not-sr-only focus:absolute focus:left-2 focus:top-1.5 focus:z-50"
+			>
+				Skip to content
+			</a>
 			<SidebarTrigger className={cn(topBarIconButton, "md:hidden")} />
 			<Link
 				to="/dashboard/home"
