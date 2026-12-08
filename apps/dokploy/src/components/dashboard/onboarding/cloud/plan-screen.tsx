@@ -1,17 +1,23 @@
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import SegmentedControl from "@cloudscape-design/components/segmented-control";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { loadStripe } from "@stripe/stripe-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { CheckIcon, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
+import { StatusIndicator } from "~/components/console/status-indicator";
 import {
 	calculatePriceHobby,
 	calculatePriceStartup,
 	STARTUP_SERVERS_INCLUDED,
 } from "~/components/dashboard/settings/billing/show-billing";
 import { resetPostHog } from "~/components/shared/analytics";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { api } from "~/utils/api";
 import { OtherOrganizations } from "./other-organizations";
@@ -56,24 +62,6 @@ const CONNECT_PLANS: {
 	},
 ];
 
-const ENTERPRISE_FEATURES = [
-	"SSO (OIDC and SAML)",
-	"SCIM",
-	"Audit logs",
-	"Custom roles",
-	"Unlimited servers",
-	"MSA and SLA",
-	"White labeling",
-	"Priority support",
-];
-
-const CUSTOMER_LOGOS = [
-	{ name: "iFood", src: "/customers/ifood.webp" },
-	{ name: "Bandwidth", src: "/customers/bandwidth.webp" },
-	{ name: "VNG", src: "/customers/vng.webp" },
-	{ name: "Group-IB", src: "/customers/groupib.webp" },
-];
-
 export const PlanScreen = () => {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
@@ -109,7 +97,7 @@ export const PlanScreen = () => {
 			});
 			await stripe?.redirectToCheckout({ sessionId: session.sessionId });
 		} catch {
-			toast.error("Error starting checkout");
+			notify("error", { header: "Couldn't start checkout" });
 			setLoading(null);
 		}
 	};
@@ -122,52 +110,51 @@ export const PlanScreen = () => {
 	};
 
 	const signOutLink = (
-		<button
-			type="button"
-			onClick={signOut}
-			className="w-fit text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
-		>
-			Sign out
-		</button>
+		<Box>
+			<Button variant="link" onClick={signOut}>
+				Sign out
+			</Button>
+		</Box>
 	);
 
 	if (status && !canManageBilling) {
 		return (
-			<section className="flex flex-col gap-10">
+			<SpaceBetween size="xl">
 				<ScreenHeading eyebrow="Billing" title="This organization has no plan.">
-					Ask the owner or an admin to choose a plan in Settings → Billing.
+					Ask the owner or an admin to choose a plan in Settings, Billing.
 				</ScreenHeading>
 				<OtherOrganizations />
 				{signOutLink}
-			</section>
+			</SpaceBetween>
 		);
 	}
 
 	return (
-		<section className="flex flex-col gap-8">
+		<SpaceBetween size="xl">
 			<ScreenHeading eyebrow="Get started" title="Choose a plan" />
-
-			<div className="flex flex-col gap-6 rounded-2xl border p-6">
-				<div className="flex flex-wrap items-center justify-between gap-4">
-					<span className="font-medium">Plan</span>
-					<div className="flex rounded-lg border p-1">
-						<Button
-							size="sm"
-							variant={isAnnual ? "ghost" : "secondary"}
-							onClick={() => setIsAnnual(false)}
-						>
-							Monthly
-						</Button>
-						<Button
-							size="sm"
-							variant={isAnnual ? "secondary" : "ghost"}
-							onClick={() => setIsAnnual(true)}
-						>
-							Yearly (20% off)
-						</Button>
-					</div>
-				</div>
-				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+			<Container
+				header={
+					<Header
+						variant="h2"
+						actions={
+							<SegmentedControl
+								label="Billing interval"
+								selectedId={isAnnual ? "year" : "month"}
+								onChange={({ detail }) =>
+									setIsAnnual(detail.selectedId === "year")
+								}
+								options={[
+									{ id: "month", text: "Monthly" },
+									{ id: "year", text: "Yearly (20% off)" },
+								]}
+							/>
+						}
+					>
+						Plan
+					</Header>
+				}
+			>
+				<ColumnLayout columns={2}>
 					{CONNECT_PLANS.map((plan) => {
 						const price =
 							plan.tier === "hobby"
@@ -178,112 +165,58 @@ export const PlanScreen = () => {
 								? products?.hobbyProductId
 								: products?.startupProductId;
 						return (
-							<div
+							<Container
 								key={plan.tier}
-								className="flex flex-col justify-between gap-6 rounded-2xl border p-6"
+								fitHeight
+								header={
+									<Header
+										variant="h3"
+										description={plan.description}
+										info={
+											plan.recommended ? (
+												<Badge color="green">Recommended</Badge>
+											) : undefined
+										}
+									>
+										{plan.name}
+									</Header>
+								}
+								footer={
+									<Button
+										variant={plan.recommended ? "primary" : "normal"}
+										fullWidth
+										loading={loading === plan.tier}
+										disabled={
+											(loading !== null && loading !== plan.tier) || !productId
+										}
+										onClick={() => handleConnectCheckout(plan.tier)}
+									>
+										Subscribe
+									</Button>
+								}
 							>
-								<div className="flex flex-col gap-1">
-									<div className="flex items-center gap-2">
-										<span className="font-medium">{plan.name}</span>
-										{plan.recommended && (
-											<span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white">
-												Recommended
-											</span>
-										)}
-									</div>
-									<span className="text-sm text-muted-foreground">
-										{plan.description}
-									</span>
-									<span className="mt-3 text-3xl font-semibold tabular-nums">
+								<SpaceBetween size="s">
+									<Box variant="h1" tagOverride="p">
 										${price.toFixed(2)}
-										<span className="text-sm font-normal text-muted-foreground">
+										<Box variant="span" color="text-body-secondary">
 											{isAnnual ? " /yr" : " /mo"}
-										</span>
-									</span>
-									<ul className="mt-3 flex flex-col gap-1.5">
+										</Box>
+									</Box>
+									<SpaceBetween size="xxs">
 										{plan.features.map((feature) => (
-											<li
-												key={feature}
-												className="flex items-center gap-2 text-sm text-muted-foreground"
-											>
-												<CheckIcon className="size-3.5 shrink-0" />
+											<StatusIndicator key={feature} type="success">
 												{feature}
-											</li>
+											</StatusIndicator>
 										))}
-									</ul>
-								</div>
-								<Button
-									isLoading={loading === plan.tier}
-									disabled={loading !== null || !productId}
-									onClick={() => handleConnectCheckout(plan.tier)}
-								>
-									Subscribe
-								</Button>
-							</div>
+									</SpaceBetween>
+								</SpaceBetween>
+							</Container>
 						);
 					})}
-				</div>
-			</div>
-
-			<div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
-				<span className="text-sm text-muted-foreground">Used by teams at</span>
-				{CUSTOMER_LOGOS.map((logo) => (
-					<img
-						key={logo.name}
-						src={logo.src}
-						alt={logo.name}
-						className="h-6 w-auto opacity-70 invert dark:invert-0"
-					/>
-				))}
-			</div>
-
-			<div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5">
-				<div className="flex items-start gap-4">
-					<span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background">
-						<ShieldCheck className="size-5" />
-					</span>
-					<div className="flex flex-col gap-2">
-						<div className="flex items-center gap-2">
-							<span className="font-semibold">Enterprise</span>
-							<Badge variant="outline">Cloud or self-hosted</Badge>
-						</div>
-						<span className="text-sm text-muted-foreground">
-							For teams that need security reviews, compliance and a contract.
-						</span>
-						<div className="flex flex-wrap gap-1.5">
-							{ENTERPRISE_FEATURES.map((feature) => (
-								<Badge key={feature} variant="secondary">
-									{feature}
-								</Badge>
-							))}
-						</div>
-					</div>
-				</div>
-				<Button variant="outline" asChild>
-					<a
-						href="https://dokploy.com/contact"
-						target="_blank"
-						rel="noreferrer"
-					>
-						Contact sales
-					</a>
-				</Button>
-			</div>
-
-			<p className="-mt-4 text-sm text-muted-foreground">
-				Agency or certified partner?{" "}
-				<a
-					href="https://dokploy.com/contact"
-					target="_blank"
-					rel="noreferrer"
-					className="font-medium text-foreground underline underline-offset-4"
-				>
-					Contact the partner team
-				</a>
-			</p>
-
+				</ColumnLayout>
+			</Container>
 			<OtherOrganizations />
 			{signOutLink}
-		</section>
+		</SpaceBetween>
 	);
 };
