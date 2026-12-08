@@ -14,7 +14,6 @@ import {
 	extractServicesFromEnvironment,
 	SERVICE_QUERY_KEYS,
 } from "../shared/advance-breadcrumb";
-import { useCloudscapeSetup } from "./cloudscape-setup";
 import { useConsoleMenu } from "./console-menu";
 import { ConsoleNav } from "./console-nav";
 import { clearFlashesOnNavigate, Flashbar } from "./flashbar";
@@ -74,7 +73,6 @@ const useBreadcrumbs = (pathname: string): BreadcrumbGroupProps.Item[] => {
 };
 
 export const ConsoleShell = ({ children }: { children: ReactNode }) => {
-	useCloudscapeSetup();
 	const follow = useFollow();
 	// The shell only mounts on the client (the UI mode is read from the DOM),
 	// so the cookie can be read up front instead of after a first paint.

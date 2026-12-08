@@ -1,9 +1,10 @@
-import { KeyRound } from "lucide-react";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { toast } from "sonner";
-import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
+import { notify } from "~/components/console/notify";
 import { authClient } from "~/lib/auth-client";
 
 interface Props {
@@ -17,8 +18,8 @@ export const SignInWithSSO = ({ enforce, children }: Props) => {
 	const [isLoading, setIsLoading] = useState(false);
 	const [showPassword, setShowPassword] = useState(false);
 
-	const onSubmit = async (event: FormEvent) => {
-		event.preventDefault();
+	const onSubmit = async (event?: FormEvent) => {
+		event?.preventDefault();
 		setIsLoading(true);
 		try {
 			const { data, error } = await authClient.signIn.sso({
@@ -27,84 +28,58 @@ export const SignInWithSSO = ({ enforce, children }: Props) => {
 				errorCallbackURL: "/",
 			});
 			if (error || !data?.url) {
-				toast.error(
-					error?.message === "No provider found for the issuer"
-						? "No SSO provider is set up for this email domain"
-						: error?.message || "Could not start SSO sign-in",
-				);
+				notify("error", {
+					header:
+						error?.message === "No provider found for the issuer"
+							? "No SSO provider is set up for this email domain"
+							: error?.message || "Couldn't start SSO sign-in",
+				});
 				setIsLoading(false);
 				return;
 			}
 			window.location.href = data.url;
 		} catch {
-			toast.error("Could not start SSO sign-in");
+			notify("error", { header: "Couldn't start SSO sign-in" });
 			setIsLoading(false);
 		}
 	};
 
 	if (!enforce && showPassword) {
 		return (
-			<div className="space-y-4">
+			<SpaceBetween size="m">
 				{children}
-				<Button
-					type="button"
-					variant="ghost"
-					className="w-full"
-					onClick={() => setShowPassword(false)}
-				>
-					<KeyRound className="size-4" />
+				<Button variant="link" onClick={() => setShowPassword(false)}>
 					Sign in with SSO instead
 				</Button>
-			</div>
+			</SpaceBetween>
 		);
 	}
 
 	return (
-		<div className="space-y-4">
-			<form onSubmit={onSubmit} className="space-y-4">
-				<div className="space-y-2">
-					<Label htmlFor="sso-email">Work email</Label>
+		<form onSubmit={onSubmit}>
+			<SpaceBetween size="m">
+				<FormField label="Work email">
 					<Input
-						id="sso-email"
 						type="email"
 						autoComplete="email"
 						placeholder="you@company.com"
-						required
 						value={email}
-						onChange={(e) => setEmail(e.target.value)}
+						onChange={({ detail }) => setEmail(detail.value)}
 					/>
-				</div>
-				<Button type="submit" className="w-full" isLoading={isLoading}>
-					<KeyRound className="size-4" />
+				</FormField>
+				<Button variant="primary" loading={isLoading} formAction="submit">
 					Continue with SSO
 				</Button>
-			</form>
-			{enforce ? (
-				<p className="text-center text-xs text-muted-foreground">
-					Your administrator requires signing in with SSO.
-				</p>
-			) : (
-				<>
-					<div className="relative">
-						<div className="absolute inset-0 flex items-center">
-							<span className="w-full border-t" />
-						</div>
-						<div className="relative flex justify-center text-xs uppercase">
-							<span className="bg-background px-2 text-muted-foreground">
-								or
-							</span>
-						</div>
-					</div>
-					<Button
-						type="button"
-						variant="outline"
-						className="w-full"
-						onClick={() => setShowPassword(true)}
-					>
+				{enforce ? (
+					<Box variant="small" color="text-body-secondary">
+						Your administrator requires signing in with SSO.
+					</Box>
+				) : (
+					<Button formAction="none" onClick={() => setShowPassword(true)}>
 						Sign in with password
 					</Button>
-				</>
-			)}
-		</div>
+				)}
+			</SpaceBetween>
+		</form>
 	);
 };

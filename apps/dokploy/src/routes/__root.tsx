@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { ThemeProvider } from "next-themes";
 import type { ReactNode } from "react";
+import { useCloudscapeSetup } from "~/components/console/cloudscape-setup";
 import { SearchCommand } from "~/components/dashboard/search-command";
 import { Analytics } from "~/components/shared/analytics";
 import { ErrorPage } from "~/components/shared/error-page";
@@ -21,7 +22,7 @@ import type { RouterContext } from "~/router";
 import appCss from "../styles.css?url";
 
 const DEFAULT_DESCRIPTION =
-	"The Open Source alternative to Netlify, Vercel, Heroku.";
+	"Deploy and run applications and databases on your own servers.";
 
 const NavigationProgress = () => {
 	const loading = useRouterState({ select: (s) => s.status === "pending" });
@@ -29,6 +30,11 @@ const NavigationProgress = () => {
 	return (
 		<div className="fixed inset-x-0 top-0 z-[9999] h-[3px] animate-pulse bg-primary" />
 	);
+};
+
+const CloudscapeSetup = () => {
+	useCloudscapeSetup();
+	return null;
 };
 
 const Providers = ({ children }: { children: ReactNode }) => {
@@ -40,6 +46,7 @@ const Providers = ({ children }: { children: ReactNode }) => {
 				enableSystem
 				disableTransitionOnChange
 			>
+				<CloudscapeSetup />
 				<NavigationProgress />
 				<Analytics />
 				<Toaster richColors />
