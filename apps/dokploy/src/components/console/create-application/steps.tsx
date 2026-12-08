@@ -276,7 +276,7 @@ const TRIGGER_CHOICES: Choice<"push" | "tag">[] = [
 		value: "tag",
 		label: "New tag",
 		description:
-			"Pushing a tag starts a deploy. The build still uses the branch's latest commit, not the tagged one.",
+			"Pushing a tag deploys the tagged commit. Manual deploys from the application's page build the branch above.",
 	},
 ];
 
