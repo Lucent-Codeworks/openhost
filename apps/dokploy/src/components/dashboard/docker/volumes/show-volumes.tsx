@@ -136,8 +136,7 @@ export const ShowVolumes = ({ serverId }: Props) => {
 		<>
 			<Table
 				{...collectionProps}
-				variant="full-page"
-				stickyHeader
+				variant="container"
 				selectionType="single"
 				loading={isLoading}
 				loadingText="Loading volumes"
@@ -145,7 +144,7 @@ export const ShowVolumes = ({ serverId }: Props) => {
 				trackBy="Name"
 				header={
 					<Header
-						variant="awsui-h1-sticky"
+						variant="h2"
 						counter={volumes ? `(${volumes.length})` : undefined}
 						description="Docker volumes on the selected server."
 						actions={

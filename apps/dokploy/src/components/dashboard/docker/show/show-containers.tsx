@@ -80,15 +80,14 @@ export const ShowContainers = ({ serverId }: Props) => {
 	return (
 		<Table
 			{...collectionProps}
-			variant="full-page"
-			stickyHeader
+			variant="container"
 			loading={isPending}
 			loadingText="Loading containers"
 			items={items}
 			trackBy="containerId"
 			header={
 				<Header
-					variant="awsui-h1-sticky"
+					variant="h2"
 					counter={data ? `(${data.length})` : undefined}
 					description="Every container on the server."
 					actions={
