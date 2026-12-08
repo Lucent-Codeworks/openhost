@@ -1,32 +1,14 @@
-import { Check, ChevronsUpDown, X } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Multiselect from "@cloudscape-design/components/multiselect";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Toggle from "@cloudscape-design/components/toggle";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Command,
-	CommandEmpty,
-	CommandGroup,
-	CommandInput,
-	CommandItem,
-	CommandList,
-} from "~/components/ui/command";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "~/components/ui/popover";
-import { Switch } from "~/components/ui/switch";
-import { cn } from "~/lib/utils";
+import { notify } from "~/components/console/notify";
 import { api } from "~/utils/api";
 
 type ServiceType =
@@ -44,7 +26,6 @@ interface Props {
 }
 
 export const AssignNetworks = ({ id, type }: Props) => {
-	const [open, setOpen] = useState(false);
 	const [selected, setSelected] = useState<string[]>([]);
 	const [detached, setDetached] = useState(false);
 
@@ -58,10 +39,11 @@ export const AssignNetworks = ({ id, type }: Props) => {
 		refetch,
 	} = useServiceNetworks(id, type);
 
-	const { data: networks } = api.network.all.useQuery(
-		{ serverId: serverId ?? undefined },
-		{ enabled: service !== undefined },
-	);
+	const { data: networks, isLoading: isLoadingNetworks } =
+		api.network.all.useQuery(
+			{ serverId: serverId ?? undefined },
+			{ enabled: service !== undefined },
+		);
 
 	const { data: applicationDomains } = api.domain.byApplicationId.useQuery(
 		{ applicationId: id },
@@ -74,24 +56,13 @@ export const AssignNetworks = ({ id, type }: Props) => {
 		setDetached(detachDokployNetwork ?? false);
 	}, [networkIds, detachDokployNetwork]);
 
-	const availableNetworks = (networks ?? []).filter(
-		(n) => n.driver === "overlay",
-	);
-	const selectedNetworks = availableNetworks.filter((n) =>
-		selected.includes(n.networkId),
-	);
+	const options = (networks ?? [])
+		.filter((n) => n.driver === "overlay")
+		.map((n) => ({ value: n.networkId, label: n.name, tags: [n.driver] }));
 	const isDirty =
 		selected.length !== (networkIds?.length ?? 0) ||
 		selected.some((networkId) => !networkIds?.includes(networkId)) ||
 		detached !== detachDokployNetwork;
-
-	const toggle = (networkId: string) => {
-		setSelected((prev) =>
-			prev.includes(networkId)
-				? prev.filter((id) => id !== networkId)
-				: [...prev, networkId],
-		);
-	};
 
 	const onSave = async () => {
 		try {
@@ -99,156 +70,86 @@ export const AssignNetworks = ({ id, type }: Props) => {
 				networkIds: selected,
 				detachDokployNetwork: detached,
 			});
-			toast.success("Networks updated. Redeploy the service to apply them.");
+			notify("success", {
+				header: "Networks updated",
+				content: "Redeploy the service to apply them.",
+			});
 			await refetch();
 		} catch (error) {
-			toast.error("Error updating networks", {
-				description: error instanceof Error ? error.message : "Unknown error",
+			notify("error", {
+				header: "Couldn't update the networks",
+				content: error instanceof Error ? error.message : "Unknown error",
 			});
 		}
 	};
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center justify-between flex-wrap gap-2">
-				<div className="flex flex-col gap-1">
-					<CardTitle className="text-xl">Networks</CardTitle>
-					<CardDescription>
-						Attach additional Docker networks to this service so it can reach
-						services on those networks. Takes effect on the next deploy.
-					</CardDescription>
-				</div>
-			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				<div className="flex flex-row items-start justify-between gap-3 rounded-lg border p-4">
-					<div className="space-y-1 pr-1">
-						<div className="flex items-center gap-2">
-							<span className="text-sm font-medium">
-								Detach from dokploy-network
-							</span>
-							<Badge variant="secondary">dokploy-network</Badge>
-						</div>
-						<p className="text-sm text-muted-foreground">
-							By default the service joins the shared dokploy-network. Detach it
-							to keep it reachable only through the networks you attach below.
-						</p>
-					</div>
-					<Switch checked={detached} onCheckedChange={setDetached} />
-				</div>
-
-				{detached && hasDomains && (
-					<AlertBlock type="warning">
-						Warning: this service has domains. Detaching it from dokploy-network
-						will break Traefik routing, and its domains will stop working.
-					</AlertBlock>
-				)}
-
-				{detached && !hasDomains && selected.length === 0 && (
-					<AlertBlock type="warning">
-						This service is detached from dokploy-network but has no other
-						network attached. It would be unreachable, so dokploy-network will
-						be kept until you attach a network below.
-					</AlertBlock>
-				)}
-
-				<Popover open={open} onOpenChange={setOpen}>
-					<PopoverTrigger asChild>
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description="Attach more Docker networks so this service can reach services on them. Takes effect on the next deploy."
+					actions={
 						<Button
-							variant="outline"
-							aria-expanded={open}
-							className="w-full justify-between"
+							variant="primary"
+							disabled={!isDirty}
+							loading={isUpdating}
+							onClick={onSave}
 						>
-							<span className="text-muted-foreground">
-								{selectedNetworks.length > 0
-									? `${selectedNetworks.length} network${
-											selectedNetworks.length > 1 ? "s" : ""
-										} selected`
-									: "Select networks..."}
-							</span>
-							<ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+							Save
 						</Button>
-					</PopoverTrigger>
-					<PopoverContent
-						className="w-[var(--radix-popover-trigger-width)] p-0"
-						align="start"
-					>
-						<Command>
-							<CommandInput placeholder="Search networks..." className="h-9" />
-							<CommandList className="max-h-60">
-								{availableNetworks.length === 0 ? (
-									<div className="py-6 text-center text-sm text-muted-foreground">
-										No overlay networks on this server.
-									</div>
-								) : (
-									<>
-										<CommandEmpty className="py-6 text-center text-sm text-muted-foreground">
-											No networks found.
-										</CommandEmpty>
-										<CommandGroup>
-											{availableNetworks.map((n) => {
-												const isSelected = selected.includes(n.networkId);
-												return (
-													<CommandItem
-														key={n.networkId}
-														value={n.name}
-														onSelect={() => toggle(n.networkId)}
-														className="cursor-pointer"
-													>
-														<Checkbox
-															checked={isSelected}
-															className="mr-2"
-															onCheckedChange={() => toggle(n.networkId)}
-														/>
-														<span>{n.name}</span>
-														<Badge variant="outline" className="ml-2">
-															{n.driver}
-														</Badge>
-														<Check
-															className={cn(
-																"ml-auto size-4",
-																isSelected ? "opacity-100" : "opacity-0",
-															)}
-														/>
-													</CommandItem>
-												);
-											})}
-										</CommandGroup>
-									</>
-								)}
-							</CommandList>
-						</Command>
-					</PopoverContent>
-				</Popover>
-
-				{selectedNetworks.length > 0 && (
-					<div className="flex flex-wrap gap-1.5">
-						{selectedNetworks.map((n) => (
-							<Badge
-								key={n.networkId}
-								variant="secondary"
-								className="flex items-center gap-1 pr-1"
-							>
-								{n.name}
-								<button
-									type="button"
-									onClick={() => toggle(n.networkId)}
-									className="ml-0.5 rounded-full outline-hidden hover:opacity-70"
-								>
-									<X className="size-3" />
-									<span className="sr-only">Remove {n.name}</span>
-								</button>
-							</Badge>
-						))}
-					</div>
+					}
+				>
+					Networks
+				</Header>
+			}
+		>
+			<SpaceBetween size="m">
+				<Toggle
+					checked={detached}
+					onChange={({ detail }) => setDetached(detail.checked)}
+					description={
+						<>
+							The service joins the shared{" "}
+							<Box variant="code">dokploy-network</Box> by default. Detach it to
+							keep it reachable only through the networks below.
+						</>
+					}
+				>
+					Detach from the shared network
+				</Toggle>
+				{detached && hasDomains && (
+					<Alert type="warning">
+						This service has domains. Detaching it from the shared network
+						breaks Traefik routing, and its domains stop working.
+					</Alert>
 				)}
-
-				<div className="flex justify-end">
-					<Button disabled={!isDirty} isLoading={isUpdating} onClick={onSave}>
-						Save
-					</Button>
-				</div>
-			</CardContent>
-		</Card>
+				{detached && !hasDomains && selected.length === 0 && (
+					<Alert type="warning">
+						With no other network attached the service would be unreachable, so
+						it stays on the shared network until you attach one below.
+					</Alert>
+				)}
+				<FormField
+					label="Attached networks"
+					description="Overlay networks on this service's server."
+					stretch
+				>
+					<Multiselect
+						selectedOptions={options.filter((o) => selected.includes(o.value))}
+						onChange={({ detail }) =>
+							setSelected(detail.selectedOptions.map((o) => o.value ?? ""))
+						}
+						options={options}
+						filteringType="auto"
+						placeholder="Choose networks"
+						statusType={isLoadingNetworks ? "loading" : "finished"}
+						loadingText="Loading networks"
+						empty="No overlay networks on this server"
+					/>
+				</FormField>
+			</SpaceBetween>
+		</Container>
 	);
 };
 

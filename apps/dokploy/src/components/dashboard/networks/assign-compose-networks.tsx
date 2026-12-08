@@ -1,35 +1,16 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Multiselect from "@cloudscape-design/components/multiselect";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
+import Toggle from "@cloudscape-design/components/toggle";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, ChevronsUpDown, Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
-import { toast } from "sonner";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Command,
-	CommandGroup,
-	CommandInput,
-	CommandItem,
-	CommandList,
-} from "~/components/ui/command";
-import { Form, FormControl, FormField, FormItem } from "~/components/ui/form";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "~/components/ui/popover";
-import { Switch } from "~/components/ui/switch";
-import { cn } from "~/lib/utils";
+import { notify } from "~/components/console/notify";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -126,267 +107,192 @@ export const AssignComposeNetworks = ({ composeId }: Props) => {
 				composeId,
 				serviceNetworks,
 			});
-			toast.success("Networks updated. Redeploy the compose to apply them.");
+			notify("success", {
+				header: "Networks updated",
+				content: "Redeploy the compose service to apply them.",
+			});
 			await utils.compose.one.invalidate({ composeId });
 		} catch (error) {
-			toast.error("Error updating networks", {
-				description: error instanceof Error ? error.message : "Unknown error",
+			notify("error", {
+				header: "Couldn't update the networks",
+				content: error instanceof Error ? error.message : "Unknown error",
 			});
 		}
 	};
 
+	const options = availableNetworks.map((n) => ({
+		value: n.networkId,
+		label: n.name,
+		tags: [n.driver],
+	}));
+	const isolated = !!compose?.isolatedDeployment;
+	const rows = fields.map((field, index) => ({ ...field, index }));
+
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-start justify-between flex-wrap gap-2">
-				<div className="flex flex-col gap-1">
-					<CardTitle className="text-xl">Networks</CardTitle>
-					<CardDescription>
-						Attach Docker networks per service and detach it from
-						dokploy-network. Takes effect on the next deploy.
-					</CardDescription>
-				</div>
-				<Button
-					variant="outline"
-					size="sm"
-					isLoading={isRefetchingServices}
-					onClick={onRetry}
-				>
-					<RefreshCw className="size-4" />
-					Refresh
-				</Button>
-			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				{servicesError ? (
-					<div className="flex flex-col gap-3">
-						<AlertBlock type="error">
-							Could not load the compose services. If this compose was just
-							created from a template, it hasn't been cloned yet — click Reload
-							to clone the repository and read its services.
-						</AlertBlock>
-						<div className="flex justify-end">
+		<Table
+			variant="container"
+			loading={isLoadingServices}
+			loadingText="Loading services"
+			items={servicesError ? [] : rows}
+			trackBy="id"
+			wrapLines
+			header={
+				<Header
+					variant="h2"
+					description="Attach Docker networks per service, or detach services from the shared network. Takes effect on the next deploy."
+					actions={
+						<SpaceBetween direction="horizontal" size="xs">
 							<Button
-								variant="outline"
-								size="sm"
-								isLoading={isRefetchingServices}
+								iconName="refresh"
+								loading={isRefetchingServices}
 								onClick={onRetry}
 							>
-								<RefreshCw className="size-4" />
 								Reload services
 							</Button>
-						</div>
-					</div>
-				) : isLoadingServices ? (
-					<div className="flex flex-row gap-2 items-center justify-center py-10 text-sm text-muted-foreground">
-						<span>Loading services...</span>
-						<Loader2 className="animate-spin size-4" />
-					</div>
-				) : !services?.length ? (
-					<span className="py-6 text-center text-sm text-muted-foreground">
-						No services found in this compose.
-					</span>
+							<Button
+								variant="primary"
+								disabled={!form.formState.isDirty}
+								loading={isPending}
+								onClick={() => form.handleSubmit(onSubmit)()}
+							>
+								Save
+							</Button>
+						</SpaceBetween>
+					}
+				>
+					Networks
+				</Header>
+			}
+			empty={
+				servicesError ? (
+					<Alert type="error">
+						Couldn't load the compose services. If this compose service was just
+						created from a template, it hasn't been cloned yet. Reload services
+						to clone the repository and read them.
+					</Alert>
 				) : (
-					<Form {...form}>
-						<form
-							onSubmit={form.handleSubmit(onSubmit)}
-							className="flex flex-col gap-4"
-						>
-							{fields.map((fieldItem, index) => (
-								<ServiceRow
-									key={fieldItem.id}
-									control={form.control}
-									index={index}
-									service={fieldItem.serviceName}
-									availableNetworks={availableNetworks}
-									isolatedDeployment={!!compose?.isolatedDeployment}
+					<Box textAlign="center" color="inherit">
+						No services in this compose file.
+					</Box>
+				)
+			}
+			columnDefinitions={[
+				{
+					id: "service",
+					header: "Service",
+					isRowHeader: true,
+					cell: (row) => row.serviceName,
+				},
+				{
+					id: "detach",
+					header: "Detach from shared network",
+					cell: (row) => (
+						<DetachToggle
+							control={form.control}
+							index={row.index}
+							isolated={isolated}
+						/>
+					),
+				},
+				...(isolated
+					? []
+					: [
+							{
+								id: "attach",
+								header: "Shared network without a domain",
+								cell: (row: (typeof rows)[number]) => (
+									<AttachToggle control={form.control} index={row.index} />
+								),
+							},
+						]),
+				{
+					id: "networks",
+					header: "Networks",
+					minWidth: 240,
+					cell: (row) => (
+						<Controller
+							control={form.control}
+							name={`services.${row.index}.networkIds`}
+							render={({ field }) => (
+								<Multiselect
+									selectedOptions={options.filter((o) =>
+										field.value.includes(o.value),
+									)}
+									onChange={({ detail }) =>
+										field.onChange(
+											detail.selectedOptions.map((o) => o.value ?? ""),
+										)
+									}
+									options={options}
+									filteringType="auto"
+									placeholder="Choose networks"
+									empty="No networks on this server"
+									expandToViewport
+									ariaLabel={`Networks for ${row.serviceName}`}
 								/>
-							))}
-							<div className="flex justify-end">
-								<Button
-									type="submit"
-									disabled={!form.formState.isDirty}
-									isLoading={isPending}
-								>
-									Save
-								</Button>
-							</div>
-						</form>
-					</Form>
-				)}
-			</CardContent>
-		</Card>
+							)}
+						/>
+					),
+				},
+			]}
+		/>
 	);
 };
 
-type NetworkOption = { networkId: string; name: string; driver: string };
+type Control = ReturnType<typeof useForm<FormValues>>["control"];
 
-const ServiceRow = ({
+const DetachToggle = ({
 	control,
 	index,
-	service,
-	availableNetworks,
-	isolatedDeployment,
+	isolated,
 }: {
-	control: ReturnType<typeof useForm<FormValues>>["control"];
+	control: Control;
 	index: number;
-	service: string;
-	availableNetworks: NetworkOption[];
-	isolatedDeployment: boolean;
+	isolated: boolean;
 }) => {
-	const [open, setOpen] = useState(false);
 	const attached = useWatch({
 		control,
 		name: `services.${index}.attachDokployNetwork`,
 	});
+	return (
+		<Controller
+			control={control}
+			name={`services.${index}.detachDokployNetwork`}
+			render={({ field }) => (
+				<Toggle
+					checked={field.value}
+					disabled={attached && !isolated}
+					onChange={({ detail }) => field.onChange(detail.checked)}
+					ariaLabel="Detach from the shared network"
+				/>
+			)}
+		/>
+	);
+};
+
+const AttachToggle = ({
+	control,
+	index,
+}: {
+	control: Control;
+	index: number;
+}) => {
 	const detached = useWatch({
 		control,
 		name: `services.${index}.detachDokployNetwork`,
 	});
-
 	return (
-		<div className="flex flex-col gap-3 rounded-lg border p-4">
-			<FormField
-				control={control}
-				name={`services.${index}.detachDokployNetwork`}
-				render={({ field }) => (
-					<FormItem className="flex flex-row items-center justify-between gap-3 space-y-0">
-						<span className="text-sm font-medium">{service}</span>
-						<div className="flex items-center gap-2">
-							<span className="text-xs text-muted-foreground">
-								Detach dokploy-network
-							</span>
-							<FormControl>
-								<Switch
-									checked={field.value}
-									disabled={attached && !isolatedDeployment}
-									onCheckedChange={field.onChange}
-								/>
-							</FormControl>
-						</div>
-					</FormItem>
-				)}
-			/>
-
-			{!isolatedDeployment && (
-				<FormField
-					control={control}
-					name={`services.${index}.attachDokployNetwork`}
-					render={({ field }) => (
-						<FormItem className="flex items-center justify-between gap-3 space-y-0">
-							<span className="text-sm">
-								Attach to dokploy-network without a domain
-							</span>
-							<FormControl>
-								<Switch
-									aria-label={`Attach ${service} to dokploy-network`}
-									checked={field.value}
-									disabled={detached}
-									onCheckedChange={field.onChange}
-								/>
-							</FormControl>
-						</FormItem>
-					)}
+		<Controller
+			control={control}
+			name={`services.${index}.attachDokployNetwork`}
+			render={({ field }) => (
+				<Toggle
+					checked={field.value}
+					disabled={detached}
+					onChange={({ detail }) => field.onChange(detail.checked)}
+					ariaLabel="Attach to the shared network without a domain"
 				/>
 			)}
-
-			<FormField
-				control={control}
-				name={`services.${index}.networkIds`}
-				render={({ field }) => {
-					const selectedNetworks = availableNetworks.filter((n) =>
-						field.value.includes(n.networkId),
-					);
-					const toggle = (networkId: string) => {
-						field.onChange(
-							field.value.includes(networkId)
-								? field.value.filter((id) => id !== networkId)
-								: [...field.value, networkId],
-						);
-					};
-					return (
-						<FormItem className="space-y-3">
-							<Popover open={open} onOpenChange={setOpen}>
-								<PopoverTrigger asChild>
-									<Button
-										type="button"
-										variant="outline"
-										aria-expanded={open}
-										className="w-full justify-between"
-									>
-										<span className="text-muted-foreground">
-											{selectedNetworks.length > 0
-												? `${selectedNetworks.length} network${
-														selectedNetworks.length > 1 ? "s" : ""
-													} selected`
-												: "Select networks..."}
-										</span>
-										<ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
-									</Button>
-								</PopoverTrigger>
-								<PopoverContent
-									className="w-[var(--radix-popover-trigger-width)] p-0"
-									align="start"
-								>
-									<Command>
-										<CommandInput
-											placeholder="Search networks..."
-											className="h-9"
-										/>
-										<CommandList className="max-h-60">
-											{availableNetworks.length === 0 ? (
-												<div className="py-6 text-center text-sm text-muted-foreground">
-													No networks available on this server.
-												</div>
-											) : (
-												<CommandGroup>
-													{availableNetworks.map((n) => {
-														const isSelected = field.value.includes(
-															n.networkId,
-														);
-														return (
-															<CommandItem
-																key={n.networkId}
-																value={n.name}
-																onSelect={() => toggle(n.networkId)}
-																className="cursor-pointer"
-															>
-																<Checkbox
-																	checked={isSelected}
-																	className="mr-2"
-																	onCheckedChange={() => toggle(n.networkId)}
-																/>
-																<span>{n.name}</span>
-																<Badge variant="outline" className="ml-2">
-																	{n.driver}
-																</Badge>
-																<Check
-																	className={cn(
-																		"ml-auto size-4",
-																		isSelected ? "opacity-100" : "opacity-0",
-																	)}
-																/>
-															</CommandItem>
-														);
-													})}
-												</CommandGroup>
-											)}
-										</CommandList>
-									</Command>
-								</PopoverContent>
-							</Popover>
-
-							{selectedNetworks.length > 0 && (
-								<div className="flex flex-wrap gap-1.5">
-									{selectedNetworks.map((n) => (
-										<Badge key={n.networkId} variant="secondary">
-											{n.name}
-										</Badge>
-									))}
-								</div>
-							)}
-						</FormItem>
-					);
-				}}
-			/>
-		</div>
+		/>
 	);
 };
