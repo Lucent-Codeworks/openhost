@@ -1,151 +1,100 @@
-import { Link } from "@tanstack/react-router";
-import {
-	AlertCircle,
-	AlertTriangle,
-	ExternalLink,
-	Info,
-	RefreshCw,
-} from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Button } from "~/components/ui/button";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import type { ReactNode } from "react";
+import { useFollow } from "~/components/console/use-follow";
 import type { ContainerInfo } from "./types";
 
-export const DocLinks = () => (
-	<div className="flex flex-col gap-1 pt-2 border-t mt-2">
-		<p className="text-xs font-medium text-muted-foreground">
-			Helpful resources:
-		</p>
-		<div className="flex flex-wrap gap-x-4 gap-y-1">
-			<a
-				href="https://docs.dokploy.com/docs/core"
-				target="_blank"
-				rel="noopener noreferrer"
-				className="text-xs text-primary underline underline-offset-4 inline-flex items-center gap-1"
-			>
-				Dokploy Documentation
-				<ExternalLink className="h-3 w-3" />
-			</a>
-			<a
-				href="https://docs.docker.com/engine/swarm/"
-				target="_blank"
-				rel="noopener noreferrer"
-				className="text-xs text-primary underline underline-offset-4 inline-flex items-center gap-1"
-			>
-				Docker Swarm Guide
-				<ExternalLink className="h-3 w-3" />
-			</a>
-			<Link
-				to="/dashboard/docker"
-				search={{ tab: "swarm", subtab: "nodes" }}
-				className="text-xs text-primary underline underline-offset-4 inline-flex items-center gap-1"
-			>
-				Cluster Settings
-			</Link>
-		</div>
-	</div>
+const CLUSTER_HREF = "/dashboard/docker?tab=swarm&subtab=nodes";
+
+export const ClusterLink = ({ children }: { children: ReactNode }) => {
+	const onFollow = useFollow();
+	return (
+		<Link href={CLUSTER_HREF} onFollow={onFollow}>
+			{children}
+		</Link>
+	);
+};
+
+const Code = ({ children }: { children: ReactNode }) => (
+	<Box variant="code">{children}</Box>
 );
 
-interface SwarmNotAvailableProps {
+const SwarmGuide = () => (
+	<Link
+		href="https://docs.docker.com/engine/swarm/"
+		external
+		variant="primary"
+		fontSize="body-s"
+	>
+		Docker Swarm guide
+	</Link>
+);
+
+const State = ({
+	children,
+	action,
+	onAction,
+}: {
+	children: ReactNode;
+	action: string;
+	onAction: () => void;
+}) => (
+	<SpaceBetween size="m">
+		{children}
+		<Button iconName="refresh" onClick={onAction}>
+			{action}
+		</Button>
+	</SpaceBetween>
+);
+
+interface RetryProps {
 	errorMessage?: string;
 	onRetry: () => void;
 }
 
-export const SwarmNotAvailable = ({
-	errorMessage,
-	onRetry,
-}: SwarmNotAvailableProps) => (
-	<div className="flex flex-col gap-4 py-6 max-w-2xl mx-auto">
-		<Alert variant="destructive">
-			<AlertTriangle className="h-4 w-4" />
-			<AlertTitle>Swarm Not Available</AlertTitle>
-			<AlertDescription>
-				Could not reach Docker Swarm.{" "}
-				{errorMessage && (
-					<span className="block mt-1 text-xs opacity-80">{errorMessage}</span>
-				)}
-			</AlertDescription>
+export const SwarmNotAvailable = ({ errorMessage, onRetry }: RetryProps) => (
+	<State action="Retry" onAction={onRetry}>
+		<Alert type="error" header="Swarm isn't available">
+			Couldn't reach Docker Swarm.
+			{errorMessage && <Box variant="small">{errorMessage}</Box>}
 		</Alert>
-		<div className="space-y-3 text-sm text-muted-foreground">
-			<p>
-				This feature requires Docker Swarm to be initialized and active. To get
-				started:
-			</p>
-			<ol className="list-decimal list-inside space-y-2 ml-1">
-				<li>
-					Initialize Swarm on your server:{" "}
-					<code className="bg-muted px-1.5 py-0.5 rounded text-xs">
-						docker swarm init
-					</code>
-				</li>
-				<li>
-					Verify it&apos;s active:{" "}
-					<code className="bg-muted px-1.5 py-0.5 rounded text-xs">
-						docker info | grep Swarm
-					</code>
-				</li>
-				<li>
-					Check the{" "}
-					<Link
-						to="/dashboard/docker"
-						search={{ tab: "swarm", subtab: "nodes" }}
-						className="text-primary underline underline-offset-4"
-					>
-						Cluster Settings
-					</Link>{" "}
-					page to manage your swarm nodes
-				</li>
-			</ol>
-			<DocLinks />
-		</div>
-		<Button variant="outline" size="sm" className="w-fit" onClick={onRetry}>
-			<RefreshCw className="h-4 w-4 mr-2" />
-			Retry
-		</Button>
-	</div>
+		<Box variant="p">
+			This view needs Docker Swarm to be initialized and active:
+		</Box>
+		<ol>
+			<li>
+				Initialize Swarm on the server: <Code>docker swarm init</Code>
+			</li>
+			<li>
+				Check that it's active: <Code>docker info | grep Swarm</Code>
+			</li>
+			<li>
+				Manage the swarm's nodes in <ClusterLink>cluster settings</ClusterLink>.
+			</li>
+		</ol>
+		<SwarmGuide />
+	</State>
 );
 
-interface ServicesErrorProps {
-	errorMessage?: string;
-	onRetry: () => void;
-}
-
-export const ServicesError = ({
-	errorMessage,
-	onRetry,
-}: ServicesErrorProps) => (
-	<div className="flex flex-col gap-4 py-6 max-w-2xl mx-auto">
-		<Alert variant="destructive">
-			<AlertTriangle className="h-4 w-4" />
-			<AlertTitle>Failed to Load Services</AlertTitle>
-			<AlertDescription>
-				Swarm is reachable but service listing failed.{" "}
-				{errorMessage && (
-					<span className="block mt-1 text-xs opacity-80">{errorMessage}</span>
-				)}
-			</AlertDescription>
+export const ServicesError = ({ errorMessage, onRetry }: RetryProps) => (
+	<State action="Retry" onAction={onRetry}>
+		<Alert type="error" header="Couldn't load services">
+			Swarm is reachable but listing its services failed.
+			{errorMessage && <Box variant="small">{errorMessage}</Box>}
 		</Alert>
-		<div className="space-y-3 text-sm text-muted-foreground">
-			<p>This could be caused by:</p>
-			<ul className="list-disc list-inside space-y-1 ml-1">
-				<li>Permission issues running Docker commands on the server</li>
-				<li>Docker daemon not responding</li>
-				<li>
-					Network connectivity issues to a remote server &mdash; check{" "}
-					<Link
-						to="/dashboard/docker"
-						search={{ tab: "swarm", subtab: "nodes" }}
-						className="text-primary underline underline-offset-4"
-					>
-						Cluster Settings
-					</Link>
-				</li>
-			</ul>
-		</div>
-		<Button variant="outline" size="sm" className="w-fit" onClick={onRetry}>
-			<RefreshCw className="h-4 w-4 mr-2" />
-			Retry
-		</Button>
-	</div>
+		<Box variant="p">This could be caused by:</Box>
+		<ul>
+			<li>Permission issues running Docker commands on the server</li>
+			<li>The Docker daemon not responding</li>
+			<li>
+				Network issues reaching a remote server. Check{" "}
+				<ClusterLink>cluster settings</ClusterLink>.
+			</li>
+		</ul>
+	</State>
 );
 
 interface NoServicesProps {
@@ -154,58 +103,34 @@ interface NoServicesProps {
 }
 
 export const NoServices = ({ nodeCount, onRefresh }: NoServicesProps) => (
-	<div className="flex flex-col gap-4 py-6 max-w-2xl mx-auto">
-		<Alert>
-			<Info className="h-4 w-4" />
-			<AlertTitle>No Swarm Services Found</AlertTitle>
-			<AlertDescription>
-				Docker Swarm is active with <strong>{nodeCount} node(s)</strong>, but
-				there are no application services running in the swarm.
-			</AlertDescription>
+	<State action="Refresh" onAction={onRefresh}>
+		<Alert type="info" header="No swarm services">
+			Docker Swarm is active with {nodeCount} node(s), but no application
+			services are running in it.
 		</Alert>
-		<div className="space-y-3 text-sm text-muted-foreground">
-			<p>
-				This view shows containers deployed as <strong>Swarm services</strong>.
-				Standalone or Docker Compose containers won&apos;t appear here.
-			</p>
-			<p>To see containers in this view, make sure your applications are:</p>
-			<ol className="list-decimal list-inside space-y-2 ml-1">
-				<li>
-					<strong>Deployed as Swarm services</strong> &mdash; Applications in
-					Dokploy deploy to Swarm by default. Docker Compose projects need to
-					use{" "}
-					<code className="bg-muted px-1.5 py-0.5 rounded text-xs">Stack</code>{" "}
-					type (not{" "}
-					<code className="bg-muted px-1.5 py-0.5 rounded text-xs">
-						Docker Compose
-					</code>
-					) to run as Swarm services.
-				</li>
-				<li>
-					<strong>Using a registry</strong> (for multi-node setups) &mdash;
-					Worker nodes need to pull images from a shared registry. Configure one
-					in{" "}
-					<Link
-						to="/dashboard/docker"
-						search={{ tab: "swarm", subtab: "nodes" }}
-						className="text-primary underline underline-offset-4"
-					>
-						Cluster Settings
-					</Link>
-					.
-				</li>
-				<li>
-					<strong>Successfully built and deployed</strong> &mdash; Check your
-					project&apos;s deployment logs for errors.
-				</li>
-			</ol>
-			<DocLinks />
-		</div>
-		<Button variant="outline" size="sm" className="w-fit" onClick={onRefresh}>
-			<RefreshCw className="h-4 w-4 mr-2" />
-			Refresh
-		</Button>
-	</div>
+		<Box variant="p">
+			This view shows containers deployed as Swarm services. Standalone and
+			Docker Compose containers don't appear here. To see containers, make sure
+			your applications are:
+		</Box>
+		<ol>
+			<li>
+				<strong>Deployed as Swarm services.</strong> Applications deploy to
+				Swarm by default. Compose projects need the <Code>Stack</Code> type (not{" "}
+				<Code>Docker Compose</Code>) to run as Swarm services.
+			</li>
+			<li>
+				<strong>Using a registry</strong> on multi-node setups. Worker nodes
+				pull images from a shared registry; configure one in{" "}
+				<ClusterLink>cluster settings</ClusterLink>.
+			</li>
+			<li>
+				<strong>Built and deployed successfully.</strong> Check the deployment
+				logs for errors.
+			</li>
+		</ol>
+		<SwarmGuide />
+	</State>
 );
 
 interface NoRunningContainersProps {
@@ -219,64 +144,38 @@ export const NoRunningContainers = ({
 	containers,
 	onRefresh,
 }: NoRunningContainersProps) => {
-	const hasErrors = containers.some((c) => c.Error && c.Error.trim() !== "");
+	const failing = containers.filter((c) => c.Error?.trim());
 	return (
-		<div className="flex flex-col gap-4 py-6 max-w-2xl mx-auto">
-			<Alert>
-				<AlertTriangle className="h-4 w-4" />
-				<AlertTitle>No Running Containers</AlertTitle>
-				<AlertDescription>
-					Found <strong>{serviceCount} service(s)</strong> in the swarm, but
-					none have running containers.
-				</AlertDescription>
+		<State action="Refresh" onAction={onRefresh}>
+			<Alert type="warning" header="No running containers">
+				Found {serviceCount} service(s) in the swarm, but none have running
+				containers.
 			</Alert>
-			{hasErrors && (
-				<Alert variant="destructive">
-					<AlertCircle className="h-4 w-4" />
-					<AlertTitle>Container Errors Detected</AlertTitle>
-					<AlertDescription>
-						<ul className="list-disc list-inside space-y-1 mt-1">
-							{containers
-								.filter((c) => c.Error && c.Error.trim() !== "")
-								.slice(0, 5)
-								.map((c) => (
-									<li key={c.ID} className="text-xs">
-										<strong>{c.Name}</strong>: {c.Error}
-									</li>
-								))}
-						</ul>
-					</AlertDescription>
+			{failing.length > 0 && (
+				<Alert type="error" header="Container errors">
+					<ul>
+						{failing.slice(0, 5).map((c) => (
+							<li key={c.ID}>
+								<strong>{c.Name}</strong>: {c.Error}
+							</li>
+						))}
+					</ul>
 				</Alert>
 			)}
-			<div className="space-y-3 text-sm text-muted-foreground">
-				<p>This can happen when:</p>
-				<ul className="list-disc list-inside space-y-2 ml-1">
-					<li>Services are scaled to 0 replicas</li>
-					<li>
-						Containers are failing to start &mdash; check deployment logs for
-						errors
-					</li>
-					<li>
-						Images can&apos;t be pulled on worker nodes &mdash; verify your{" "}
-						<Link
-							to="/dashboard/docker"
-							search={{ tab: "swarm", subtab: "nodes" }}
-							className="text-primary underline underline-offset-4"
-						>
-							registry configuration
-						</Link>
-					</li>
-					<li>
-						Node constraints prevent scheduling &mdash; check placement rules in
-						your app&apos;s Cluster settings
-					</li>
-				</ul>
-				<DocLinks />
-			</div>
-			<Button variant="outline" size="sm" className="w-fit" onClick={onRefresh}>
-				<RefreshCw className="h-4 w-4 mr-2" />
-				Refresh
-			</Button>
-		</div>
+			<Box variant="p">This can happen when:</Box>
+			<ul>
+				<li>Services are scaled to 0 replicas</li>
+				<li>Containers fail to start. Check the deployment logs.</li>
+				<li>
+					Worker nodes can't pull images. Check the{" "}
+					<ClusterLink>registry configuration</ClusterLink>.
+				</li>
+				<li>
+					Node constraints prevent scheduling. Check the placement rules in the
+					app's cluster settings.
+				</li>
+			</ul>
+			<SwarmGuide />
+		</State>
 	);
 };

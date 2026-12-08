@@ -1,5 +1,7 @@
-import { Container, Cpu, Server } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import Box from "@cloudscape-design/components/box";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 
 interface SummaryCardsProps {
 	nodeCount: number;
@@ -9,6 +11,22 @@ interface SummaryCardsProps {
 	runningContainerCount: number;
 }
 
+const Stat = ({
+	label,
+	value,
+	note,
+}: {
+	label: string;
+	value: number;
+	note?: React.ReactNode;
+}) => (
+	<div>
+		<Box variant="awsui-key-label">{label}</Box>
+		<Box variant="awsui-value-large">{value}</Box>
+		{note}
+	</div>
+);
+
 export const SummaryCards = ({
 	nodeCount,
 	downNodeCount,
@@ -16,53 +34,31 @@ export const SummaryCards = ({
 	unscheduledCount,
 	runningContainerCount,
 }: SummaryCardsProps) => (
-	<div className="grid gap-4 md:grid-cols-3">
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-				<CardTitle className="text-sm font-medium">Swarm Nodes</CardTitle>
-				<div className="p-2 bg-emerald-600/20 text-emerald-600 rounded-md">
-					<Server className="h-4 w-4 text-muted-foreground dark:text-emerald-600" />
-				</div>
-			</CardHeader>
-			<CardContent>
-				<div className="text-2xl font-bold">{nodeCount}</div>
-				{downNodeCount > 0 && (
-					<p className="text-xs text-destructive mt-1">
-						{downNodeCount} node(s) down or drained
-					</p>
-				)}
-			</CardContent>
-		</Card>
-
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-				<CardTitle className="text-sm font-medium">Services</CardTitle>
-				<div className="p-2 bg-emerald-600/20 text-emerald-600 rounded-md">
-					<Cpu className="h-4 w-4 text-muted-foreground dark:text-emerald-600" />
-				</div>
-			</CardHeader>
-			<CardContent>
-				<div className="text-2xl font-bold">{serviceCount}</div>
-				{unscheduledCount > 0 && (
-					<p className="text-xs text-muted-foreground mt-1">
-						{unscheduledCount} with no running tasks
-					</p>
-				)}
-			</CardContent>
-		</Card>
-
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-				<CardTitle className="text-sm font-medium">
-					Running Containers
-				</CardTitle>
-				<div className="p-2 bg-emerald-600/20 text-emerald-600 rounded-md">
-					<Container className="h-4 w-4 text-muted-foreground dark:text-emerald-600" />
-				</div>
-			</CardHeader>
-			<CardContent>
-				<div className="text-2xl font-bold">{runningContainerCount}</div>
-			</CardContent>
-		</Card>
-	</div>
+	<Container>
+		<ColumnLayout columns={3} variant="text-grid">
+			<Stat
+				label="Swarm nodes"
+				value={nodeCount}
+				note={
+					downNodeCount > 0 && (
+						<StatusIndicator type="error">
+							{downNodeCount} down or drained
+						</StatusIndicator>
+					)
+				}
+			/>
+			<Stat
+				label="Services"
+				value={serviceCount}
+				note={
+					unscheduledCount > 0 && (
+						<Box variant="small" color="text-status-inactive">
+							{unscheduledCount} with no running tasks
+						</Box>
+					)
+				}
+			/>
+			<Stat label="Running containers" value={runningContainerCount} />
+		</ColumnLayout>
+	</Container>
 );
