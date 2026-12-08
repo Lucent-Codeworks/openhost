@@ -117,6 +117,7 @@ export * from "./utils/builders/paketo";
 export * from "./utils/builders/static";
 export * from "./utils/builders/utils";
 export * from "./utils/cluster/upload";
+export * from "./utils/crons/audit-log-retention";
 export * from "./utils/crons/enterprise";
 export * from "./utils/databases/rebuild";
 export * from "./utils/disposable-email";

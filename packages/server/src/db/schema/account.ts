@@ -72,6 +72,8 @@ export const organization = pgTable("organization", {
 	)
 		.notNull()
 		.default(false),
+	// Null keeps audit entries forever.
+	auditLogRetentionDays: integer("audit_log_retention_days"),
 	ownerId: text("owner_id")
 		.notNull()
 		.references(() => user.id, { onDelete: "cascade" }),

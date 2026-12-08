@@ -10,6 +10,7 @@ import {
 	createDefaultTraefikConfig,
 	getPublicWhitelabelingConfig,
 	IS_CLOUD,
+	initAuditLogRetentionJob,
 	initCancelDeployments,
 	initCronJobs,
 	initEnterpriseBackupCronJobs,
@@ -323,6 +324,7 @@ const main = async () => {
 		await sendDokployRestartNotifications();
 	}
 	await initEnterpriseBackupCronJobs();
+	initAuditLogRetentionJob();
 	if (IS_CLOUD) {
 		initOnboardingEmailJobs();
 		initInactiveAccountsJob();

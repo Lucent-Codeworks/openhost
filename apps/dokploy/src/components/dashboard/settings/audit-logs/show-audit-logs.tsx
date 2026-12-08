@@ -37,6 +37,7 @@ import {
 } from "~/components/ui/table";
 import { api, type RouterInputs, type RouterOutputs } from "~/utils/api";
 import { useDebounce } from "~/utils/hooks/use-debounce";
+import { AuditLogRetention } from "./audit-log-retention";
 
 type AuditFilters = RouterInputs["auditLog"]["export"];
 type AuditEntry = RouterOutputs["auditLog"]["all"]["items"][number];
@@ -194,18 +195,21 @@ export const ShowAuditLogs = () => {
 								Who changed what in this organization, and when.
 							</CardDescription>
 						</div>
-						<Button
-							variant="outline"
-							onClick={handleExport}
-							disabled={isExporting || total === 0}
-						>
-							{isExporting ? (
-								<Loader2 className="size-4 animate-spin" />
-							) : (
-								<Download className="size-4" />
-							)}
-							Export CSV
-						</Button>
+						<div className="flex flex-wrap items-center gap-2">
+							<AuditLogRetention />
+							<Button
+								variant="outline"
+								onClick={handleExport}
+								disabled={isExporting || total === 0}
+							>
+								{isExporting ? (
+									<Loader2 className="size-4 animate-spin" />
+								) : (
+									<Download className="size-4" />
+								)}
+								Export CSV
+							</Button>
+						</div>
 					</CardHeader>
 					<CardContent className="px-3 sm:px-6 space-y-4 py-8 border-t">
 						<div className="flex flex-wrap items-center gap-2">

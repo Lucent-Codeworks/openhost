@@ -8,12 +8,14 @@ import {
 	lte,
 	or,
 	type SQL,
+	sql,
 } from "drizzle-orm";
 import { db } from "../db";
 import {
 	type AuditAction,
 	type AuditResourceType,
 	auditLog,
+	organization,
 } from "../db/schema";
 import { redactAuditValue } from "../lib/audit-stream";
 
@@ -126,4 +128,36 @@ export const exportAuditLogsCsv = async (filters: AuditLogFilters) => {
 		...rows.map((row) => columns.map((key) => csvCell(row[key])).join(",")),
 	];
 	return { csv: lines.join("\n"), count: rows.length };
+};
+
+export const AUDIT_LOG_MAX_RETENTION_DAYS = 3650;
+
+export const getAuditLogRetention = async (organizationId: string) => {
+	const org = await db.query.organization.findFirst({
+		where: eq(organization.id, organizationId),
+		columns: { auditLogRetentionDays: true },
+	});
+	return org?.auditLogRetentionDays ?? null;
+};
+
+export const setAuditLogRetention = async (
+	organizationId: string,
+	retentionDays: number | null,
+) => {
+	await db
+		.update(organization)
+		.set({ auditLogRetentionDays: retentionDays })
+		.where(eq(organization.id, organizationId));
+};
+
+/** Deletes entries older than each organization's retention period and returns how many were removed. */
+export const pruneAuditLogs = async () => {
+	const result = await db.execute(sql`
+		DELETE FROM ${auditLog}
+		USING ${organization}
+		WHERE ${auditLog.organizationId} = ${organization.id}
+			AND ${organization.auditLogRetentionDays} IS NOT NULL
+			AND ${auditLog.createdAt} < now() - make_interval(days => ${organization.auditLogRetentionDays})
+	`);
+	return result.count;
 };
