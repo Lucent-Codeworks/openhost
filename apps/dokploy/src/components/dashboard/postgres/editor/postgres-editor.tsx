@@ -23,6 +23,7 @@ import { type ObjectAction, ObjectActionModal } from "./object-actions";
 import { ObjectTree } from "./object-tree";
 import { formatBytes, type TableRef } from "./sql";
 import { TableData } from "./table-data";
+import { TableStructure } from "./table-structure";
 
 const VIEWS: { id: EditorView; text: string }[] = [
 	{ id: "data", text: "Data" },
@@ -232,7 +233,12 @@ export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
 					/>
 				);
 			}
-			return <EmptyState title="Structure" />;
+			return (
+				<TableStructure
+					key={`${database}.${selectedTable.schema}.${selectedTable.name}`}
+					table={selectedTable}
+				/>
+			);
 		}
 		return null;
 	})();
