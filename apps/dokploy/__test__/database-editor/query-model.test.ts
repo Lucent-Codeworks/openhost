@@ -1,61 +1,64 @@
 import { describe, expect, it } from "vitest";
+import { postgresDialect } from "@/components/dashboard/database/editor/dialect-postgres";
 import {
 	buildQuerySql,
 	emptyQuery,
 	uniqueAlias,
-} from "@/components/dashboard/postgres/editor/query-model";
-import { changesToSql } from "@/components/dashboard/postgres/editor/sql";
+} from "@/components/dashboard/database/editor/query-model";
 
 describe("buildQuerySql", () => {
 	it("is empty until a table is chosen", () => {
-		expect(buildQuerySql(emptyQuery())).toBe("");
+		expect(buildQuerySql(emptyQuery(), postgresDialect)).toBe("");
 	});
 
 	it("builds joins, filters, grouping, sorting and limits", () => {
-		const sql = buildQuerySql({
-			...emptyQuery(),
-			base: { schema: "public", name: "orders", alias: "orders" },
-			joins: [
-				{
-					schema: "sales",
-					name: "Customers",
-					alias: "c",
-					type: "LEFT",
-					on: {
-						left: { source: "orders", column: "customer_id" },
-						right: { source: "c", column: "id" },
+		const sql = buildQuerySql(
+			{
+				...emptyQuery(),
+				base: { schema: "public", name: "orders", alias: "orders" },
+				joins: [
+					{
+						schema: "sales",
+						name: "Customers",
+						alias: "c",
+						type: "LEFT",
+						on: {
+							left: { source: "orders", column: "customer_id" },
+							right: { source: "c", column: "id" },
+						},
 					},
-				},
-			],
-			columns: [
-				{ ref: { source: "c", column: "name" }, aggregate: "", alias: "" },
-				{ ref: null, aggregate: "COUNT", alias: "orders" },
-				{
-					ref: { source: "orders", column: "total" },
-					aggregate: "SUM",
-					alias: "Revenue",
-				},
-			],
-			filters: [
-				{
-					ref: { source: "orders", column: "status" },
-					operator: "IN",
-					value: "paid, shipped",
-				},
-				{
-					ref: { source: "c", column: "email" },
-					operator: "contains",
-					value: "50%_off",
-				},
-				{
-					ref: { source: "c", column: "deleted_at" },
-					operator: "IS NULL",
-					value: "",
-				},
-			],
-			sort: [{ ref: { source: "c", column: "name" }, direction: "DESC" }],
-			limit: "50",
-		});
+				],
+				columns: [
+					{ ref: { source: "c", column: "name" }, aggregate: "", alias: "" },
+					{ ref: null, aggregate: "COUNT", alias: "orders" },
+					{
+						ref: { source: "orders", column: "total" },
+						aggregate: "SUM",
+						alias: "Revenue",
+					},
+				],
+				filters: [
+					{
+						ref: { source: "orders", column: "status" },
+						operator: "IN",
+						value: "paid, shipped",
+					},
+					{
+						ref: { source: "c", column: "email" },
+						operator: "contains",
+						value: "50%_off",
+					},
+					{
+						ref: { source: "c", column: "deleted_at" },
+						operator: "IS NULL",
+						value: "",
+					},
+				],
+				sort: [{ ref: { source: "c", column: "name" }, direction: "DESC" }],
+				limit: "50",
+			},
+			postgresDialect,
+		);
 		expect(sql).toBe(
 			[
 				"SELECT c.name,",
@@ -74,18 +77,21 @@ describe("buildQuerySql", () => {
 	});
 
 	it("quotes values as literals", () => {
-		const sql = buildQuerySql({
-			...emptyQuery(),
-			base: { schema: "public", name: "t", alias: "t" },
-			filters: [
-				{
-					ref: { source: "t", column: "a" },
-					operator: "=",
-					value: "x'; DROP TABLE t; --",
-				},
-			],
-			limit: "",
-		});
+		const sql = buildQuerySql(
+			{
+				...emptyQuery(),
+				base: { schema: "public", name: "t", alias: "t" },
+				filters: [
+					{
+						ref: { source: "t", column: "a" },
+						operator: "=",
+						value: "x'; DROP TABLE t; --",
+					},
+				],
+				limit: "",
+			},
+			postgresDialect,
+		);
 		expect(sql).toBe("SELECT *\nFROM t\nWHERE t.a = 'x''; DROP TABLE t; --';");
 	});
 });
@@ -97,9 +103,9 @@ describe("uniqueAlias", () => {
 	});
 });
 
-describe("changesToSql", () => {
+describe("postgres changes", () => {
 	it("checks every update and delete matched exactly one row", () => {
-		const sql = changesToSql({ schema: "public", name: "t" }, [
+		const { sql } = postgresDialect.changes({ schema: "public", name: "t" }, [
 			{ kind: "update", key: { id: "1" }, values: { name: "a" } },
 			{ kind: "delete", key: { ctid: "(0,2)" } },
 			{ kind: "insert", values: {} },
@@ -115,6 +121,8 @@ describe("changesToSql", () => {
 	});
 
 	it("returns nothing when there are no changes", () => {
-		expect(changesToSql({ schema: "public", name: "t" }, [])).toBe("");
+		expect(
+			postgresDialect.changes({ schema: "public", name: "t" }, []).sql,
+		).toBe("");
 	});
 });

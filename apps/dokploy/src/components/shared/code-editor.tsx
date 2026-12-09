@@ -7,7 +7,12 @@ import {
 } from "@codemirror/autocomplete";
 import { css } from "@codemirror/lang-css";
 import { json } from "@codemirror/lang-json";
-import { PostgreSQL, type SQLNamespace, sql } from "@codemirror/lang-sql";
+import {
+	PostgreSQL,
+	type SQLDialect,
+	type SQLNamespace,
+	sql,
+} from "@codemirror/lang-sql";
 import { yaml } from "@codemirror/lang-yaml";
 import {
 	getIndentUnit,
@@ -171,6 +176,9 @@ interface Props extends ReactCodeMirrorProps {
 	language?: "yaml" | "json" | "properties" | "shell" | "css" | "sql";
 	/** Tables and columns offered as completions when `language` is "sql". */
 	sqlSchema?: SQLNamespace;
+	sqlDialect?: SQLDialect;
+	/** The schema whose tables complete without a qualifier. */
+	sqlDefaultSchema?: string;
 	extraExtensions?: Extension[];
 	lineWrapping?: boolean;
 	lineNumbers?: boolean;
@@ -184,6 +192,8 @@ export const CodeEditor = ({
 	lineNumbers = true,
 	completionSource,
 	sqlSchema,
+	sqlDialect = PostgreSQL,
+	sqlDefaultSchema = "public",
 	extraExtensions = [],
 	...props
 }: Props) => {
@@ -210,9 +220,9 @@ export const CodeEditor = ({
 								? css()
 								: language === "sql"
 									? sql({
-											dialect: PostgreSQL,
+											dialect: sqlDialect,
 											schema: sqlSchema,
-											defaultSchema: "public",
+											defaultSchema: sqlDefaultSchema,
 											upperCaseKeywords: true,
 										})
 									: language === "shell"

@@ -8,43 +8,14 @@ import Select from "@cloudscape-design/components/select";
 import { useEffect, useState } from "react";
 import { useEditor } from "./editor-context";
 import { RunSqlModal } from "./run-sql-modal";
-import {
-	COMMON_TYPES,
-	type ColumnDraft,
-	createTableSql,
-	emptyColumn,
-	prettyIdent,
-} from "./sql";
-
-const starterColumns = (): ColumnDraft[] => [
-	{
-		name: "id",
-		type: "bigint GENERATED ALWAYS AS IDENTITY",
-		nullable: false,
-		default: "",
-		primaryKey: true,
-		unique: false,
-	},
-	{ ...emptyColumn(), name: "name", type: "text" },
-	{
-		name: "created_at",
-		type: "timestamptz",
-		nullable: false,
-		default: "now()",
-		primaryKey: false,
-		unique: false,
-	},
-];
+import { type ColumnDraft, emptyColumn } from "./sql";
 
 export const useTypeOptions = () => {
-	const { catalog } = useEditor();
+	const { catalog, dialect } = useEditor();
 	return [
-		...COMMON_TYPES,
-		"bigint GENERATED ALWAYS AS IDENTITY",
+		...dialect.commonTypes,
 		...(catalog?.enums ?? []).map((e) =>
-			e.schema === "public"
-				? prettyIdent(e.name)
-				: `${prettyIdent(e.schema)}.${prettyIdent(e.name)}`,
+			dialect.prettyQualified({ schema: e.schema, name: e.name }),
 		),
 	].map((value) => ({ value }));
 };
@@ -95,7 +66,7 @@ export const ColumnsEditor = ({
 					control: (item, i) => (
 						<Input
 							value={item.default}
-							placeholder="e.g. now(), 0, 'text'"
+							placeholder="e.g. 0, 'text'"
 							onChange={({ detail }) => update(i, { default: detail.value })}
 						/>
 					),
@@ -145,20 +116,19 @@ export const CreateTableModal = ({
 	onDismiss: () => void;
 	initialSchema?: string;
 }) => {
-	const { catalog, selectTable } = useEditor();
-	const schemas = catalog?.schemas.map((s) => s.name) ?? ["public"];
-	const [schema, setSchema] = useState(initialSchema ?? "public");
+	const { catalog, dialect, selectTable } = useEditor();
+	const schemas = catalog?.schemas.map((s) => s.name) ?? [];
+	const [schema, setSchema] = useState(
+		initialSchema ?? dialect.defaultSchema(catalog),
+	);
 	const [name, setName] = useState("");
-	const [columns, setColumns] = useState<ColumnDraft[]>(starterColumns);
+	const [columns, setColumns] = useState<ColumnDraft[]>(dialect.starterColumns);
 
 	useEffect(() => {
 		if (visible) {
-			setSchema(
-				initialSchema ??
-					(schemas.includes("public") ? "public" : (schemas[0] ?? "public")),
-			);
+			setSchema(initialSchema ?? dialect.defaultSchema(catalog));
 			setName("");
-			setColumns(starterColumns());
+			setColumns(dialect.starterColumns());
 		}
 	}, [visible]);
 
@@ -173,17 +143,17 @@ export const CreateTableModal = ({
 			onDone={() => selectTable(table, "data")}
 			sql={
 				table.name && columns.some((c) => c.name.trim())
-					? createTableSql(table, columns)
+					? dialect.createTable(table, columns)
 					: ""
 			}
 		>
 			<ColumnLayout columns={2}>
-				<FormField label="Schema">
+				<FormField label={dialect.schemasAreDatabases ? "Database" : "Schema"}>
 					<Select
 						selectedOption={{ value: schema }}
 						options={schemas.map((value) => ({ value }))}
 						onChange={({ detail }) =>
-							setSchema(detail.selectedOption.value ?? "public")
+							setSchema(detail.selectedOption.value ?? schema)
 						}
 					/>
 				</FormField>

@@ -14,6 +14,9 @@ import {
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ModalFooter } from "~/components/kit/modal-footer";
 import { api } from "~/utils/api";
+import type { Engine } from "./dialect";
+import { mariadbDialect, mysqlDialect } from "./dialect-mysql";
+import { postgresDialect } from "./dialect-postgres";
 import {
 	EditorContext,
 	type EditorContextValue,
@@ -51,24 +54,37 @@ const EmptyState = ({
 	</Box>
 );
 
-/** Spreadsheet-style browser and editor for a Postgres service's databases. */
-export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
+const DIALECTS = {
+	postgres: postgresDialect,
+	mysql: mysqlDialect,
+	mariadb: mariadbDialect,
+};
+
+/** Spreadsheet-style browser and editor for a database service. */
+export const DatabaseEditor = ({
+	engine,
+	serviceId,
+}: {
+	engine: Engine;
+	serviceId: string;
+}) => {
+	const dialect = DIALECTS[engine];
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const canWrite = !!permissions?.service.create;
 	const utils = api.useUtils();
 
 	const [chosenDatabase, setChosenDatabase] = useState<string | null>(null);
-	const databases = api.postgresEditor.databases.useQuery(
-		{ postgresId },
+	const databases = api.databaseEditor.databases.useQuery(
+		{ engine, serviceId },
 		{ refetchOnWindowFocus: false, retry: false },
 	);
 	const database = chosenDatabase ?? databases.data?.default ?? "";
 
-	const catalog = api.postgresEditor.catalog.useQuery(
-		{ postgresId, database },
+	const catalog = api.databaseEditor.catalog.useQuery(
+		{ engine, serviceId, database },
 		{ enabled: !!database, refetchOnWindowFocus: false, retry: false },
 	);
-	const execute = api.postgresEditor.execute.useMutation();
+	const execute = api.databaseEditor.execute.useMutation();
 
 	const [table, setTable] = useState<TableRef | null>(null);
 	const [view, setView] = useState<EditorView>("data");
@@ -94,7 +110,8 @@ export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
 	);
 
 	const value: EditorContextValue = {
-		postgresId,
+		serviceId,
+		dialect,
 		database,
 		catalog: catalog.data,
 		catalogLoading: catalog.isLoading,
@@ -116,11 +133,13 @@ export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
 			}),
 		run: (sql, options) =>
 			execute.mutateAsync({
-				postgresId,
+				engine,
+				serviceId,
 				database,
 				sql,
 				transaction: options?.transaction ?? false,
 				maxRows: options?.maxRows,
+				continueOnError: options?.continueOnError ?? false,
 			}),
 		setDirty: useCallback((next: boolean) => {
 			dirty.current = next;
@@ -131,27 +150,29 @@ export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
 	const toolbar = (
 		<div className="flex flex-wrap items-center justify-between gap-2">
 			<div className="flex flex-wrap items-center gap-2">
-				<div style={{ minWidth: 220 }}>
-					<Select
-						ariaLabel="Database"
-						selectedOption={
-							database ? { value: database, label: database } : null
-						}
-						placeholder="Database"
-						statusType={databases.isLoading ? "loading" : "finished"}
-						options={(databases.data?.databases ?? []).map((d) => ({
-							value: d.name,
-							label: d.name,
-							description: `${formatBytes(d.size)} · owner ${d.owner}`,
-						}))}
-						onChange={({ detail }) =>
-							guard(() => {
-								setChosenDatabase(detail.selectedOption.value ?? null);
-								setTable(null);
-							})
-						}
-					/>
-				</div>
+				{!dialect.schemasAreDatabases && (
+					<div style={{ minWidth: 220 }}>
+						<Select
+							ariaLabel="Database"
+							selectedOption={
+								database ? { value: database, label: database } : null
+							}
+							placeholder="Database"
+							statusType={databases.isLoading ? "loading" : "finished"}
+							options={(databases.data?.databases ?? []).map((d) => ({
+								value: d.name,
+								label: d.name,
+								description: `${formatBytes(d.size)} · owner ${d.owner}`,
+							}))}
+							onChange={({ detail }) =>
+								guard(() => {
+									setChosenDatabase(detail.selectedOption.value ?? null);
+									setTable(null);
+								})
+							}
+						/>
+					</div>
+				)}
 				<Button
 					iconName="refresh"
 					ariaLabel="Reload schema"
@@ -163,7 +184,7 @@ export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
 						})
 					}
 				/>
-				{canWrite && (
+				{canWrite && !dialect.schemasAreDatabases && (
 					<ButtonDropdown
 						variant="normal"
 						items={[
@@ -192,7 +213,7 @@ export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
 				)}
 				{catalog.data && (
 					<Box variant="small" color="text-body-secondary">
-						PostgreSQL {catalog.data.version.split(" ")[0]} · connected as{" "}
+						{dialect.label} {catalog.data.version.split(" ")[0]} · connected as{" "}
 						{catalog.data.user}
 					</Box>
 				)}
@@ -297,7 +318,7 @@ export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
 				action={action}
 				onClose={() => setAction(null)}
 				onDatabaseChange={(next) => {
-					void utils.postgresEditor.databases.invalidate({ postgresId });
+					void utils.databaseEditor.databases.invalidate({ engine, serviceId });
 					if (next !== undefined) {
 						setChosenDatabase(next);
 						setTable(null);

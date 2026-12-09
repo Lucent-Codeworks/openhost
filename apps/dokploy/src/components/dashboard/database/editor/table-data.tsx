@@ -29,7 +29,6 @@ import { scriptError, useEditor } from "./editor-context";
 import { PROPERTY_FILTER_STRINGS } from "./property-filter-strings";
 import {
 	type CatalogTable,
-	changesToSql,
 	cleanError,
 	columnsOf,
 	isEditableKind,
@@ -99,7 +98,8 @@ export const download = (name: string, content: string, type: string) => {
 
 export const TableData = ({ table }: { table: CatalogTable }) => {
 	const {
-		postgresId,
+		serviceId,
+		dialect,
 		database,
 		catalog,
 		canWrite,
@@ -116,7 +116,20 @@ export const TableData = ({ table }: { table: CatalogTable }) => {
 		() => primaryKeyOf(catalog, { schema: table.schema, name: table.name }),
 		[catalog, table.schema, table.name],
 	);
-	const editable = canWrite && isEditableKind(table.kind);
+	const binaryColumns = useMemo(
+		() =>
+			catalogColumns
+				.filter((c) => dialect.isBinaryType(c.type))
+				.map((c) => c.name),
+		[catalogColumns, dialect],
+	);
+	// Without a primary key there's nothing to match rows by, except Postgres's
+	// ctid. A binary key comes back as hex, so it can't be matched either.
+	const keyless =
+		primaryKey.length === 0
+			? !dialect.canEditWithoutPrimaryKey
+			: primaryKey.some((name) => binaryColumns.includes(name));
+	const editable = canWrite && isEditableKind(table.kind) && !keyless;
 	const useCtid = editable && primaryKey.length === 0;
 
 	const [page, setPage] = useState(1);
@@ -147,14 +160,16 @@ export const TableData = ({ table }: { table: CatalogTable }) => {
 		.map(tokenToFilter)
 		.filter((f): f is NonNullable<typeof f> => f !== null);
 
-	const rowsQuery = api.postgresEditor.rows.useQuery(
+	const rowsQuery = api.databaseEditor.rows.useQuery(
 		{
-			postgresId,
+			engine: dialect.engine,
+			serviceId,
 			database,
 			schema: table.schema,
 			table: table.name,
 			columns: catalogColumns.map((c) => c.name),
 			withCtid: useCtid,
+			hexColumns: binaryColumns,
 			filters,
 			match: query.operation === "or" ? "any" : "all",
 			sort,
@@ -192,9 +207,12 @@ export const TableData = ({ table }: { table: CatalogTable }) => {
 				type: c.type,
 				nullable: c.nullable,
 				primaryKey: primaryKey.includes(c.name),
-				readOnly: c.generated === "s" || c.identity === "a",
+				readOnly:
+					c.generated === "s" ||
+					c.identity === "a" ||
+					binaryColumns.includes(c.name),
 			})),
-		[catalogColumns, primaryKey],
+		[catalogColumns, primaryKey, binaryColumns],
 	);
 
 	const gridRows: CellValue[][] = useMemo(
@@ -284,12 +302,12 @@ export const TableData = ({ table }: { table: CatalogTable }) => {
 	};
 
 	const save = async () => {
-		const sql = changesToSql(ref, buildChanges());
+		const { sql, continueOnError } = dialect.changes(ref, buildChanges());
 		if (!sql) return;
 		setSaving(true);
 		setSaveError(null);
 		try {
-			const result = await run(sql);
+			const result = await run(sql, { continueOnError });
 			const failure = scriptError(result);
 			if (failure) {
 				setSaveError(cleanError(failure));
@@ -373,9 +391,10 @@ export const TableData = ({ table }: { table: CatalogTable }) => {
 			key: c.key,
 			propertyLabel: c.name,
 			groupValuesLabel: `${c.name} values`,
-			operators: /int|numeric|real|double|money|date|time/.test(c.type ?? "")
-				? ["=", "!=", "<", "<=", ">", ">=", ":", "!:"]
-				: ["=", "!=", ":", "!:", "^", "<", ">"],
+			operators:
+				dialect.numericType.test(c.type ?? "") || /date|time/.test(c.type ?? "")
+					? ["=", "!=", "<", "<=", ">", ">=", ":", "!:"]
+					: ["=", "!=", ":", "!:", "^", "<", ">"],
 		}));
 
 	return (
@@ -392,9 +411,13 @@ export const TableData = ({ table }: { table: CatalogTable }) => {
 						? "Read-only: you need permission to change services to edit data."
 						: !isEditableKind(table.kind)
 							? "Views are read-only."
-							: useCtid
-								? "This table has no primary key, so rows are matched by their physical location. Add a primary key for safer editing."
-								: "Double-click or type to edit. Paste ranges from a spreadsheet. Delete clears to NULL."
+							: keyless
+								? primaryKey.length === 0
+									? "Read-only: add a primary key to edit rows."
+									: "Read-only: rows can't be matched by a binary primary key."
+								: useCtid
+									? "This table has no primary key, so rows are matched by their physical location. Add a primary key for safer editing."
+									: "Double-click or type to edit. Paste ranges from a spreadsheet. Delete clears to NULL."
 				}
 				actions={
 					<SpaceBetween direction="horizontal" size="xs">
@@ -617,7 +640,7 @@ export const TableData = ({ table }: { table: CatalogTable }) => {
 			>
 				<CodeEditor
 					language="sql"
-					value={preview ? changesToSql(ref, buildChanges()) : ""}
+					value={preview ? dialect.changes(ref, buildChanges()).sql : ""}
 					disabled
 					lineWrapping
 					wrapperClassName="h-96"

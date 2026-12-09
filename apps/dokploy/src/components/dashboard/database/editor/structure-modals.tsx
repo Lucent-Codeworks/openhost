@@ -12,14 +12,10 @@ import { useTypeOptions } from "./create-table-modal";
 import { useEditor } from "./editor-context";
 import { RunSqlModal } from "./run-sql-modal";
 import {
-	addColumnSql,
-	alterColumnSql,
 	type CatalogColumn,
 	type ColumnDraft,
 	columnsOf,
 	emptyColumn,
-	prettyIdent,
-	prettyQualified,
 	primaryKeyOf,
 	type TableRef,
 	tableKey,
@@ -38,6 +34,7 @@ export const ColumnModal = ({
 	onDismiss: () => void;
 }) => {
 	const typeOptions = useTypeOptions();
+	const { dialect } = useEditor();
 	const [draft, setDraft] = useState<ColumnDraft & { comment: string }>({
 		...emptyColumn(),
 		comment: "",
@@ -64,16 +61,9 @@ export const ColumnModal = ({
 		setDraft((d) => ({ ...d, ...patch }));
 
 	const sql = column
-		? alterColumnSql(table, column, draft)
+		? dialect.alterColumn(table, column, draft)
 		: draft.name.trim() && draft.type.trim()
-			? [
-					addColumnSql(table, draft),
-					draft.comment.trim()
-						? `COMMENT ON COLUMN ${prettyQualified(table)}.${prettyIdent(draft.name.trim())} IS '${draft.comment.trim().replaceAll("'", "''")}';`
-						: "",
-				]
-					.filter(Boolean)
-					.join("\n")
+			? dialect.addColumn(table, draft)
 			: "";
 
 	return (
@@ -142,8 +132,6 @@ export const ColumnModal = ({
 
 type ConstraintType = "p" | "u" | "f" | "c";
 
-const ACTIONS = ["NO ACTION", "RESTRICT", "CASCADE", "SET NULL", "SET DEFAULT"];
-
 export const ConstraintModal = ({
 	table,
 	visible,
@@ -153,7 +141,8 @@ export const ConstraintModal = ({
 	visible: boolean;
 	onDismiss: () => void;
 }) => {
-	const { catalog } = useEditor();
+	const { catalog, dialect } = useEditor();
+	const { prettyIdent, prettyQualified } = dialect;
 	const columns = columnsOf(catalog, table).map((c) => c.name);
 	const hasPk = primaryKeyOf(catalog, table).length > 0;
 	const [type, setType] = useState<ConstraintType>("f");
@@ -247,7 +236,7 @@ export const ConstraintModal = ({
 			/>
 			<FormField
 				label="Name"
-				description="Optional. Postgres picks one if empty."
+				description="Optional. The database picks one if empty."
 			>
 				<Input value={name} onChange={({ detail }) => setName(detail.value)} />
 			</FormField>
@@ -298,7 +287,7 @@ export const ConstraintModal = ({
 						<FormField label="On delete">
 							<Select
 								selectedOption={{ value: onDelete }}
-								options={ACTIONS.map((value) => ({ value }))}
+								options={dialect.referentialActions.map((value) => ({ value }))}
 								onChange={({ detail }) =>
 									setOnDelete(detail.selectedOption.value ?? "NO ACTION")
 								}
@@ -307,7 +296,7 @@ export const ConstraintModal = ({
 						<FormField label="On update">
 							<Select
 								selectedOption={{ value: onUpdate }}
-								options={ACTIONS.map((value) => ({ value }))}
+								options={dialect.referentialActions.map((value) => ({ value }))}
 								onChange={({ detail }) =>
 									setOnUpdate(detail.selectedOption.value ?? "NO ACTION")
 								}
@@ -320,8 +309,6 @@ export const ConstraintModal = ({
 	);
 };
 
-const METHODS = ["btree", "hash", "gin", "gist", "brin"];
-
 export const IndexModal = ({
 	table,
 	visible,
@@ -331,11 +318,12 @@ export const IndexModal = ({
 	visible: boolean;
 	onDismiss: () => void;
 }) => {
-	const { catalog } = useEditor();
+	const { catalog, dialect } = useEditor();
+	const defaultMethod = dialect.indexMethods[0] ?? "";
 	const columns = columnsOf(catalog, table).map((c) => c.name);
 	const [name, setName] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
-	const [method, setMethod] = useState("btree");
+	const [method, setMethod] = useState(defaultMethod);
 	const [unique, setUnique] = useState(false);
 	const [concurrently, setConcurrently] = useState(false);
 	const [where, setWhere] = useState("");
@@ -344,15 +332,24 @@ export const IndexModal = ({
 		if (!visible) return;
 		setName("");
 		setSelected([]);
-		setMethod("btree");
+		setMethod(defaultMethod);
 		setUnique(false);
 		setConcurrently(false);
 		setWhere("");
 	}, [visible]);
 
+	const special = method === "FULLTEXT" || method === "SPATIAL";
 	const sql =
 		selected.length > 0
-			? `CREATE ${unique ? "UNIQUE " : ""}INDEX ${concurrently ? "CONCURRENTLY " : ""}${name.trim() ? `${prettyIdent(name.trim())} ` : ""}ON ${prettyQualified(table)}${method !== "btree" ? ` USING ${method}` : ""} (${selected.map(prettyIdent).join(", ")})${where.trim() ? ` WHERE ${where.trim()}` : ""};`
+			? dialect.createIndex({
+					table,
+					name,
+					columns: selected,
+					method,
+					unique: unique && !special,
+					concurrently: concurrently && dialect.supportsConcurrentIndex,
+					where: dialect.supportsPartialIndex ? where : "",
+				})
 			: "";
 
 	return (
@@ -362,7 +359,7 @@ export const IndexModal = ({
 			header="Create index"
 			confirmLabel="Create index"
 			successMessage="Index created"
-			transaction={!concurrently}
+			transaction={!(concurrently && dialect.supportsConcurrentIndex)}
 			sql={sql}
 		>
 			<ColumnLayout columns={2}>
@@ -385,35 +382,41 @@ export const IndexModal = ({
 				<FormField label="Method">
 					<Select
 						selectedOption={{ value: method }}
-						options={METHODS.map((value) => ({ value }))}
+						options={dialect.indexMethods.map((value) => ({ value }))}
 						onChange={({ detail }) =>
-							setMethod(detail.selectedOption.value ?? "btree")
+							setMethod(detail.selectedOption.value ?? defaultMethod)
 						}
 					/>
 				</FormField>
-				<FormField
-					label="Only rows where"
-					description="Optional, for a partial index."
-				>
-					<Input
-						value={where}
-						onChange={({ detail }) => setWhere(detail.value)}
-					/>
-				</FormField>
+				{dialect.supportsPartialIndex && (
+					<FormField
+						label="Only rows where"
+						description="Optional, for a partial index."
+					>
+						<Input
+							value={where}
+							onChange={({ detail }) => setWhere(detail.value)}
+						/>
+					</FormField>
+				)}
 			</ColumnLayout>
 			<SpaceBetween direction="horizontal" size="l">
-				<Checkbox
-					checked={unique}
-					onChange={({ detail }) => setUnique(detail.checked)}
-				>
-					Unique
-				</Checkbox>
-				<Checkbox
-					checked={concurrently}
-					onChange={({ detail }) => setConcurrently(detail.checked)}
-				>
-					Build without locking writes (CONCURRENTLY)
-				</Checkbox>
+				{!special && (
+					<Checkbox
+						checked={unique}
+						onChange={({ detail }) => setUnique(detail.checked)}
+					>
+						Unique
+					</Checkbox>
+				)}
+				{dialect.supportsConcurrentIndex && (
+					<Checkbox
+						checked={concurrently}
+						onChange={({ detail }) => setConcurrently(detail.checked)}
+					>
+						Build without locking writes (CONCURRENTLY)
+					</Checkbox>
+				)}
 			</SpaceBetween>
 		</RunSqlModal>
 	);

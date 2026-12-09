@@ -1,4 +1,5 @@
-import { literal, prettyIdent, prettyQualified, type TableRef } from "./sql";
+import type { Dialect } from "./dialect";
+import type { TableRef } from "./sql";
 
 export type JoinType = "INNER" | "LEFT" | "RIGHT" | "FULL";
 export type Aggregate =
@@ -74,62 +75,64 @@ export const emptyQuery = (): QueryModel => ({
 
 export const NO_VALUE_OPERATORS: QueryOperator[] = ["IS NULL", "IS NOT NULL"];
 
-const refSql = (ref: ColumnRef) =>
-	`${prettyIdent(ref.source)}.${prettyIdent(ref.column)}`;
-
-const sourceSql = (source: QuerySource) =>
-	source.alias === source.name
-		? prettyQualified(source)
-		: `${prettyQualified(source)} AS ${prettyIdent(source.alias)}`;
-
-const columnSql = (column: QueryColumn) => {
-	let expr: string;
-	if (!column.ref) {
-		expr = column.aggregate ? "COUNT(*)" : "*";
-	} else if (column.aggregate === "COUNT DISTINCT") {
-		expr = `COUNT(DISTINCT ${refSql(column.ref)})`;
-	} else if (column.aggregate) {
-		expr = `${column.aggregate}(${refSql(column.ref)})`;
-	} else {
-		expr = refSql(column.ref);
-	}
-	return column.alias.trim()
-		? `${expr} AS ${prettyIdent(column.alias.trim())}`
-		: expr;
-};
-
-const list = (value: string) =>
-	value
-		.split(",")
-		.map((v) => v.trim())
-		.filter(Boolean)
-		.map(literal)
-		.join(", ");
-
 const likeEscape = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
-const filterSql = (filter: QueryFilter) => {
-	if (!filter.ref) return null;
-	const col = refSql(filter.ref);
-	switch (filter.operator) {
-		case "IS NULL":
-		case "IS NOT NULL":
-			return `${col} ${filter.operator}`;
-		case "IN":
-		case "NOT IN":
-			return `${col} ${filter.operator} (${list(filter.value) || "NULL"})`;
-		case "contains":
-			return `${col}::text ILIKE ${literal(`%${likeEscape(filter.value)}%`)}`;
-		case "starts with":
-			return `${col}::text ILIKE ${literal(`${likeEscape(filter.value)}%`)}`;
-		default:
-			return `${col} ${filter.operator} ${literal(filter.value)}`;
-	}
-};
-
 /** The SELECT a model describes, or an empty string until a table is chosen. */
-export const buildQuerySql = (model: QueryModel) => {
+export const buildQuerySql = (model: QueryModel, dialect: Dialect) => {
 	if (!model.base) return "";
+	const { prettyIdent, prettyQualified, literal } = dialect;
+
+	const refSql = (ref: ColumnRef) =>
+		`${prettyIdent(ref.source)}.${prettyIdent(ref.column)}`;
+
+	const sourceSql = (source: QuerySource) =>
+		source.alias === source.name
+			? prettyQualified(source)
+			: `${prettyQualified(source)} AS ${prettyIdent(source.alias)}`;
+
+	const columnSql = (column: QueryColumn) => {
+		let expr: string;
+		if (!column.ref) {
+			expr = column.aggregate ? "COUNT(*)" : "*";
+		} else if (column.aggregate === "COUNT DISTINCT") {
+			expr = `COUNT(DISTINCT ${refSql(column.ref)})`;
+		} else if (column.aggregate) {
+			expr = `${column.aggregate}(${refSql(column.ref)})`;
+		} else {
+			expr = refSql(column.ref);
+		}
+		return column.alias.trim()
+			? `${expr} AS ${prettyIdent(column.alias.trim())}`
+			: expr;
+	};
+
+	const list = (value: string) =>
+		value
+			.split(",")
+			.map((v) => v.trim())
+			.filter(Boolean)
+			.map(literal)
+			.join(", ");
+
+	const filterSql = (filter: QueryFilter) => {
+		if (!filter.ref) return null;
+		const col = refSql(filter.ref);
+		switch (filter.operator) {
+			case "IS NULL":
+			case "IS NOT NULL":
+				return `${col} ${filter.operator}`;
+			case "IN":
+			case "NOT IN":
+				return `${col} ${filter.operator} (${list(filter.value) || "NULL"})`;
+			case "contains":
+				return `${dialect.asText(col)} ${dialect.ilike} ${literal(`%${likeEscape(filter.value)}%`)}`;
+			case "starts with":
+				return `${dialect.asText(col)} ${dialect.ilike} ${literal(`${likeEscape(filter.value)}%`)}`;
+			default:
+				return `${col} ${filter.operator} ${literal(filter.value)}`;
+		}
+	};
+
 	const columns = model.columns.filter((c) => c.ref || c.aggregate);
 	const select =
 		columns.length > 0 ? columns.map(columnSql).join(",\n       ") : "*";

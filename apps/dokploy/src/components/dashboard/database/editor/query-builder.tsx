@@ -66,7 +66,15 @@ const parseRef = (value: string | undefined): ColumnRef | null => {
 };
 
 export const QueryBuilder = () => {
-	const { catalog, canWrite, run, openInSqlEditor } = useEditor();
+	const { catalog, canWrite, run, openInSqlEditor, dialect } = useEditor();
+	const postgres = dialect.engine === "postgres";
+	// MySQL and MariaDB have no FULL JOIN, and their LIKE already ignores case.
+	const joinTypes = postgres
+		? JOIN_TYPES
+		: JOIN_TYPES.filter((t) => t !== "FULL");
+	const operators = postgres
+		? OPERATORS
+		: OPERATORS.filter((o) => o !== "ILIKE");
 	const [model, setModel] = useState<QueryModel>(emptyQuery);
 	const [running, setRunning] = useState(false);
 	const [result, setResult] = useState<ScriptResult | null>(null);
@@ -194,7 +202,7 @@ export const QueryBuilder = () => {
 		},
 	].filter((g) => g.options.length > 0);
 
-	const sql = buildQuerySql(model);
+	const sql = buildQuerySql(model, dialect);
 
 	const runQuery = async () => {
 		if (!sql) return;
@@ -295,7 +303,7 @@ export const QueryBuilder = () => {
 												value: join.type,
 												label: `${join.type} JOIN`,
 											}}
-											options={JOIN_TYPES.map((value) => ({
+											options={joinTypes.map((value) => ({
 												value,
 												label: `${value} JOIN`,
 											}))}
@@ -527,7 +535,7 @@ export const QueryBuilder = () => {
 								control: (filter, i) => (
 									<Select
 										selectedOption={{ value: filter.operator }}
-										options={OPERATORS.map((value) => ({ value }))}
+										options={operators.map((value) => ({ value }))}
 										onChange={({ detail }) =>
 											update({
 												filters: model.filters.map((f, k) =>

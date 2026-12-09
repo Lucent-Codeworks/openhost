@@ -74,7 +74,8 @@ const MIN_WIDTH = 60;
 const defaultWidth = (column: GridColumn) => {
 	const type = column.type ?? "";
 	if (type === "boolean") return 90;
-	if (/int|serial|numeric|real|double|money/.test(type)) return 120;
+	if (/int|serial|numeric|decimal|float|real|double|money/.test(type))
+		return 120;
 	if (/timestamp|date|time|uuid/.test(type)) return 200;
 	if (/json|text|char/.test(type)) return 240;
 	return Math.max(140, Math.min(260, column.name.length * 9 + 60));
@@ -731,7 +732,7 @@ export const DataGrid = ({
 													? `inset 0 0 0 1px ${colorBorderItemSelected}`
 													: undefined,
 											textAlign:
-												/int|numeric|real|double|money|serial/.test(
+												/int|serial|numeric|decimal|float|real|double|money/.test(
 													column.type ?? "",
 												) && !special
 													? "right"

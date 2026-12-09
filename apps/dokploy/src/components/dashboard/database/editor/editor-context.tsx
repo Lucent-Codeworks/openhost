@@ -1,10 +1,12 @@
 import { createContext, useContext } from "react";
+import type { Dialect } from "./dialect";
 import type { Catalog, ScriptResult, TableRef } from "./sql";
 
 export type EditorView = "data" | "structure" | "sql" | "builder";
 
 export type EditorContextValue = {
-	postgresId: string;
+	serviceId: string;
+	dialect: Dialect;
 	database: string;
 	catalog: Catalog | undefined;
 	catalogLoading: boolean;
@@ -18,7 +20,11 @@ export type EditorContextValue = {
 	/** Runs SQL as the database user; rejects only when the request fails. */
 	run: (
 		sql: string,
-		options?: { transaction?: boolean; maxRows?: number },
+		options?: {
+			transaction?: boolean;
+			maxRows?: number;
+			continueOnError?: boolean;
+		},
 	) => Promise<ScriptResult>;
 	/** Set by the data view so leaving a table can warn about unsaved edits. */
 	setDirty: (dirty: boolean) => void;

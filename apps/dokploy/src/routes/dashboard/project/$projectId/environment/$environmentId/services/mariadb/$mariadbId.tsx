@@ -1,6 +1,7 @@
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { DatabasePage } from "~/components/dashboard/database/database-page";
+import { DatabaseEditor } from "~/components/dashboard/database/editor/database-editor";
 import { ShowExternalMariadbCredentials } from "~/components/dashboard/mariadb/general/show-external-mariadb-credentials";
 import { ShowGeneralMariadb } from "~/components/dashboard/mariadb/general/show-general-mariadb";
 import { ShowInternalMariadbCredentials } from "~/components/dashboard/mariadb/general/show-internal-mariadb-credentials";
@@ -52,6 +53,7 @@ function Mariadb() {
 				tab={tab}
 				onTabChange={(next) => navigate({ search: { tab: next } })}
 				edit={(props) => <UpdateMariadb mariadbId={mariadbId} {...props} />}
+				editor={<DatabaseEditor engine="mariadb" serviceId={mariadbId} />}
 				general={
 					<SpaceBetween size="l">
 						<ShowGeneralMariadb mariadbId={mariadbId} />

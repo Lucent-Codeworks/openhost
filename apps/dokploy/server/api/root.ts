@@ -9,6 +9,7 @@ import { certificateRouter } from "./routers/certificate";
 import { clusterRouter } from "./routers/cluster";
 import { composeRouter } from "./routers/compose";
 import { customRoleRouter } from "./routers/custom-role";
+import { databaseEditorRouter } from "./routers/database-editor";
 import { deploymentRouter } from "./routers/deployment";
 import { destinationRouter } from "./routers/destination";
 import { dnsProviderRouter } from "./routers/dns-provider";
@@ -36,7 +37,7 @@ import { ownershipTransferRouter } from "./routers/ownership-transfer";
 import { patchRouter } from "./routers/patch";
 import { portRouter } from "./routers/port";
 import { postgresRouter } from "./routers/postgres";
-import { postgresEditorRouter } from "./routers/postgres-editor";
+
 import { previewDeploymentRouter } from "./routers/preview-deployment";
 import { projectRouter } from "./routers/project";
 import { projectExportImportRouter } from "./routers/project-export-import";
@@ -98,7 +99,7 @@ export const appRouter = createTRPCRouter({
 	notification: notificationRouter,
 	port: portRouter,
 	postgres: postgresRouter,
-	postgresEditor: postgresEditorRouter,
+
 	previewDeployment: previewDeploymentRouter,
 	project: projectRouter,
 	redirects: redirectsRouter,
@@ -121,6 +122,7 @@ export const appRouter = createTRPCRouter({
 	scim: scimRouter,
 	forwardAuth: forwardAuthRouter,
 	customRole: customRoleRouter,
+	databaseEditor: databaseEditorRouter,
 	auditLog: auditLogRouter,
 	schedule: scheduleRouter,
 	rollback: rollbackRouter,

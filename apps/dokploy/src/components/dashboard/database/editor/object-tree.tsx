@@ -18,8 +18,6 @@ import {
 	type CatalogTable,
 	columnsOf,
 	isEditableKind,
-	prettyIdent,
-	prettyQualified,
 	RELATION_KIND_LABEL,
 	tableKey,
 } from "./sql";
@@ -43,9 +41,23 @@ export const ObjectTree = () => {
 		selectTable,
 		canWrite,
 		openInSqlEditor,
+		dialect,
+		database,
 	} = useEditor();
+	const noun = dialect.schemaNoun;
 	const [filter, setFilter] = useState("");
-	const [expanded, setExpanded] = useState<string[]>(["schema:public"]);
+	const [expanded, setExpanded] = useState<string[]>([]);
+	const defaultSchema = catalog ? dialect.defaultSchema(catalog) : undefined;
+
+	useEffect(() => {
+		if (defaultSchema) {
+			setExpanded((ids) =>
+				ids.includes(`schema:${defaultSchema}`)
+					? ids
+					: [...ids, `schema:${defaultSchema}`],
+			);
+		}
+	}, [defaultSchema]);
 	const [action, setAction] = useState<ObjectAction | null>(null);
 	const [createIn, setCreateIn] = useState<string | null>(null);
 
@@ -94,7 +106,9 @@ export const ObjectTree = () => {
 						text: "Change",
 						items: [
 							{ id: "rename", text: "Rename" },
-							{ id: "comment", text: "Edit description" },
+							...(isEditableKind(t.kind) || dialect.supportsViewComments
+								? [{ id: "comment", text: "Edit description" }]
+								: []),
 							...(isEditableKind(t.kind)
 								? [{ id: "truncate", text: "Delete all rows" }]
 								: []),
@@ -116,10 +130,10 @@ export const ObjectTree = () => {
 		if (id === "data" || id === "structure") selectTable(ref, id);
 		else if (id === "select") {
 			const cols = columnsOf(catalog, ref)
-				.map((c) => prettyIdent(c.name))
+				.map((c) => dialect.prettyIdent(c.name))
 				.join(", ");
 			openInSqlEditor(
-				`SELECT ${cols || "*"}\nFROM ${prettyQualified(ref)}\nLIMIT 100;`,
+				`SELECT ${cols || "*"}\nFROM ${dialect.prettyQualified(ref)}\nLIMIT 100;`,
 			);
 		} else if (id === "rename") {
 			setAction({ type: "renameTable", table: ref, kind: t.kind });
@@ -135,7 +149,9 @@ export const ObjectTree = () => {
 		else if (id === "drop")
 			setAction({ type: "dropTable", table: ref, kind: t.kind });
 		else if (id === "refresh") {
-			openInSqlEditor(`REFRESH MATERIALIZED VIEW ${prettyQualified(ref)};`);
+			openInSqlEditor(
+				`REFRESH MATERIALIZED VIEW ${dialect.prettyQualified(ref)};`,
+			);
 		}
 	};
 
@@ -164,17 +180,17 @@ export const ObjectTree = () => {
 							iconName="add-plus"
 							onClick={() => setAction({ type: "createSchema" })}
 						>
-							Schema
+							{noun[0]?.toUpperCase() + noun.slice(1)}
 						</Button>
 					</SpaceBetween>
 				)}
 				{nodes.length === 0 ? (
 					<Box color="text-body-secondary" padding={{ vertical: "s" }}>
-						{filter ? "No matching tables" : "No schemas"}
+						{filter ? "No matching tables" : `No ${noun}s`}
 					</Box>
 				) : (
 					<TreeView<Node>
-						ariaLabel="Schemas and tables"
+						ariaLabel={`${noun}s and tables`}
 						items={nodes}
 						expandedItems={expandedIds}
 						getItemId={(node) => node.id}
@@ -195,15 +211,23 @@ export const ObjectTree = () => {
 									content: node.schema,
 									secondaryContent:
 										node.children.length === 0 ? "Empty" : undefined,
-									announcementLabel: `Schema ${node.schema}`,
+									announcementLabel: `${noun} ${node.schema}`,
 									actions: canWrite ? (
 										<ButtonDropdown
 											variant="inline-icon"
-											ariaLabel={`Actions for schema ${node.schema}`}
+											ariaLabel={`Actions for ${noun} ${node.schema}`}
 											expandToViewport
 											items={[
 												{ id: "create", text: "Create table" },
-												{ id: "drop", text: "Drop schema" },
+												{
+													id: "drop",
+													text: `Drop ${noun}`,
+													disabled:
+														dialect.schemasAreDatabases &&
+														node.schema === database,
+													disabledReason:
+														"The editor connects through this database.",
+												},
 											]}
 											onItemClick={({ detail }) =>
 												detail.id === "create"

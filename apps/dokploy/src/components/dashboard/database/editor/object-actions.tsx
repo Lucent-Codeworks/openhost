@@ -4,13 +4,7 @@ import Input from "@cloudscape-design/components/input";
 import { useEffect, useState } from "react";
 import { useEditor } from "./editor-context";
 import { RunSqlModal } from "./run-sql-modal";
-import {
-	literal,
-	prettyIdent,
-	prettyQualified,
-	RELATION_KIND_LABEL,
-	type TableRef,
-} from "./sql";
+import { RELATION_KIND_LABEL, type TableRef } from "./sql";
 
 export type ObjectAction =
 	| { type: "createSchema" }
@@ -22,15 +16,6 @@ export type ObjectAction =
 	| { type: "createDatabase" }
 	| { type: "dropDatabase"; database: string };
 
-const relationKeyword = (kind: string) =>
-	kind === "v"
-		? "VIEW"
-		: kind === "m"
-			? "MATERIALIZED VIEW"
-			: kind === "f"
-				? "FOREIGN TABLE"
-				: "TABLE";
-
 /** The small single-purpose schema and table changes, each a reviewed SQL statement. */
 export const ObjectActionModal = ({
 	action,
@@ -41,7 +26,9 @@ export const ObjectActionModal = ({
 	onClose: () => void;
 	onDatabaseChange?: (database: string | null) => void;
 }) => {
-	const { table: selected, selectTable } = useEditor();
+	const { table: selected, selectTable, dialect } = useEditor();
+	const noun = dialect.schemaNoun;
+	const Noun = noun[0]?.toUpperCase() + noun.slice(1);
 	const [name, setName] = useState("");
 	const [cascade, setCascade] = useState(false);
 	const [comment, setComment] = useState("");
@@ -53,8 +40,7 @@ export const ObjectActionModal = ({
 	}, [action]);
 
 	if (!action) return null;
-	const cascadeSql = cascade ? " CASCADE" : "";
-	const cascadeField = (
+	const cascadeField = dialect.supportsCascade && (
 		<Checkbox
 			checked={cascade}
 			onChange={({ detail }) => setCascade(detail.checked)}
@@ -69,10 +55,10 @@ export const ObjectActionModal = ({
 			return (
 				<RunSqlModal
 					{...common}
-					header="Create schema"
-					confirmLabel="Create schema"
-					successMessage={`Schema ${name} created`}
-					sql={name.trim() ? `CREATE SCHEMA ${prettyIdent(name.trim())};` : ""}
+					header={`Create ${noun}`}
+					confirmLabel={`Create ${noun}`}
+					successMessage={`${Noun} ${name} created`}
+					sql={name.trim() ? dialect.createSchema(name.trim()) : ""}
 				>
 					<FormField label="Name">
 						<Input
@@ -88,14 +74,18 @@ export const ObjectActionModal = ({
 				<RunSqlModal
 					{...common}
 					danger
-					header={`Drop schema ${action.schema}`}
-					confirmLabel="Drop schema"
-					successMessage={`Schema ${action.schema} dropped`}
-					description="The schema must be empty unless you drop its objects too."
+					header={`Drop ${noun} ${action.schema}`}
+					confirmLabel={`Drop ${noun}`}
+					successMessage={`${Noun} ${action.schema} dropped`}
+					description={
+						dialect.supportsCascade
+							? "The schema must be empty unless you drop its objects too."
+							: "Every table, view and row in this database is deleted."
+					}
 					onDone={() => {
 						if (selected?.schema === action.schema) selectTable(null);
 					}}
-					sql={`DROP SCHEMA ${prettyIdent(action.schema)}${cascadeSql};`}
+					sql={dialect.dropSchema(action.schema, cascade)}
 				>
 					{cascadeField}
 				</RunSqlModal>
@@ -113,7 +103,7 @@ export const ObjectActionModal = ({
 					}
 					sql={
 						next && next !== action.table.name
-							? `ALTER ${relationKeyword(action.kind)} ${prettyQualified(action.table)} RENAME TO ${prettyIdent(next)};`
+							? dialect.renameRelation(action.table, action.kind, next)
 							: ""
 					}
 				>
@@ -135,15 +125,17 @@ export const ObjectActionModal = ({
 					header={`Empty ${action.table.name}`}
 					confirmLabel="Delete all rows"
 					successMessage={`All rows in ${action.table.name} deleted`}
-					description="Deletes every row in the table and resets its identity sequences."
-					sql={`TRUNCATE TABLE ${prettyQualified(action.table)} RESTART IDENTITY${cascadeSql};`}
+					description="Deletes every row in the table and resets its auto-increment counter."
+					sql={dialect.truncate(action.table, cascade)}
 				>
-					<Checkbox
-						checked={cascade}
-						onChange={({ detail }) => setCascade(detail.checked)}
-					>
-						Also empty tables that reference it (CASCADE)
-					</Checkbox>
+					{dialect.supportsCascade && (
+						<Checkbox
+							checked={cascade}
+							onChange={({ detail }) => setCascade(detail.checked)}
+						>
+							Also empty tables that reference it (CASCADE)
+						</Checkbox>
+					)}
 				</RunSqlModal>
 			);
 		case "dropTable": {
@@ -163,7 +155,7 @@ export const ObjectActionModal = ({
 							selectTable(null);
 						}
 					}}
-					sql={`DROP ${relationKeyword(action.kind)} ${prettyQualified(action.table)}${cascadeSql};`}
+					sql={dialect.dropRelation(action.table, action.kind, cascade)}
 				>
 					{cascadeField}
 				</RunSqlModal>
@@ -176,7 +168,7 @@ export const ObjectActionModal = ({
 					header={`Description of ${action.table.name}`}
 					confirmLabel="Save"
 					successMessage="Description saved"
-					sql={`COMMENT ON ${relationKeyword(action.kind)} ${prettyQualified(action.table)} IS ${comment.trim() ? literal(comment.trim()) : "NULL"};`}
+					sql={dialect.commentRelation(action.table, action.kind, comment)}
 				>
 					<FormField
 						label="Description"
@@ -200,7 +192,9 @@ export const ObjectActionModal = ({
 					transaction={false}
 					onDone={() => onDatabaseChange?.(name.trim())}
 					sql={
-						name.trim() ? `CREATE DATABASE ${prettyIdent(name.trim())};` : ""
+						name.trim()
+							? `CREATE DATABASE ${dialect.prettyIdent(name.trim())};`
+							: ""
 					}
 				>
 					<FormField label="Name">
@@ -223,7 +217,7 @@ export const ObjectActionModal = ({
 					description="Every table and row in this database is deleted. Connected sessions are closed first."
 					transaction={false}
 					onDone={() => onDatabaseChange?.(null)}
-					sql={`DROP DATABASE ${prettyIdent(action.database)} WITH (FORCE);`}
+					sql={`DROP DATABASE ${dialect.prettyIdent(action.database)} WITH (FORCE);`}
 				/>
 			);
 	}

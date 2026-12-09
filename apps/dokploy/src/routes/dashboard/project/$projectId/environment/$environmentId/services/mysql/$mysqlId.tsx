@@ -1,6 +1,7 @@
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { DatabasePage } from "~/components/dashboard/database/database-page";
+import { DatabaseEditor } from "~/components/dashboard/database/editor/database-editor";
 import { ShowExternalMysqlCredentials } from "~/components/dashboard/mysql/general/show-external-mysql-credentials";
 import { ShowGeneralMysql } from "~/components/dashboard/mysql/general/show-general-mysql";
 import { ShowInternalMysqlCredentials } from "~/components/dashboard/mysql/general/show-internal-mysql-credentials";
@@ -52,6 +53,7 @@ function MySql() {
 				tab={tab}
 				onTabChange={(next) => navigate({ search: { tab: next } })}
 				edit={(props) => <UpdateMysql mysqlId={mysqlId} {...props} />}
+				editor={<DatabaseEditor engine="mysql" serviceId={mysqlId} />}
 				general={
 					<SpaceBetween size="l">
 						<ShowGeneralMysql mysqlId={mysqlId} />

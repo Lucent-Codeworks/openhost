@@ -23,8 +23,6 @@ import {
 	formatBytes,
 	indexesOf,
 	isEditableKind,
-	prettyIdent,
-	prettyQualified,
 	primaryKeyOf,
 	RELATION_KIND_LABEL,
 } from "./sql";
@@ -46,7 +44,7 @@ type Drop =
 	| { kind: "index"; index: CatalogIndex };
 
 export const TableStructure = ({ table }: { table: CatalogTable }) => {
-	const { catalog, canWrite, openInSqlEditor } = useEditor();
+	const { catalog, canWrite, openInSqlEditor, dialect } = useEditor();
 	const ref = { schema: table.schema, name: table.name };
 	const columns = columnsOf(catalog, ref);
 	const constraints = constraintsOf(catalog, ref).filter((c) => c.type !== "n");
@@ -66,14 +64,13 @@ export const TableStructure = ({ table }: { table: CatalogTable }) => {
 	const [drop, setDrop] = useState<Drop | null>(null);
 	const [action, setAction] = useState<ObjectAction | null>(null);
 
-	const t = prettyQualified(ref);
 	const dropSql = !drop
 		? ""
 		: drop.kind === "column"
-			? `ALTER TABLE ${t} DROP COLUMN ${prettyIdent(drop.column.name)};`
+			? dialect.dropColumn(ref, drop.column.name)
 			: drop.kind === "constraint"
-				? `ALTER TABLE ${t} DROP CONSTRAINT ${prettyIdent(drop.constraint.name)};`
-				: `DROP INDEX ${prettyIdent(drop.index.schema)}.${prettyIdent(drop.index.name)};`;
+				? dialect.dropConstraint(ref, drop.constraint)
+				: dialect.dropIndex(drop.index);
 	const dropName =
 		drop?.kind === "column"
 			? drop.column.name
@@ -82,7 +79,7 @@ export const TableStructure = ({ table }: { table: CatalogTable }) => {
 				: drop?.index.name;
 
 	const viewSql = isView
-		? `CREATE OR REPLACE ${table.kind === "m" ? "MATERIALIZED VIEW" : "VIEW"} ${t} AS\n${table.definition ?? ""}`
+		? dialect.replaceView(ref, table.kind, table.definition ?? "")
 		: "";
 
 	return (
@@ -97,7 +94,10 @@ export const TableStructure = ({ table }: { table: CatalogTable }) => {
 								<ButtonDropdown
 									items={[
 										{ id: "rename", text: "Rename" },
-										{ id: "comment", text: "Edit description" },
+										...(isEditableKind(table.kind) ||
+										dialect.supportsViewComments
+											? [{ id: "comment", text: "Edit description" }]
+											: []),
 										...(isEditableKind(table.kind)
 											? [{ id: "truncate", text: "Delete all rows" }]
 											: []),

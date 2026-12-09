@@ -42,10 +42,19 @@ export const SqlEditor = ({
 	initial: string;
 	nonce: number;
 }) => {
-	const { postgresId, database, catalog, canWrite, run, refreshCatalog } =
-		useEditor();
-	const draftKey = `openhost:pg-editor:${postgresId}:${database}:draft`;
-	const historyKey = `openhost:pg-editor:${postgresId}:history`;
+	const {
+		serviceId,
+		dialect,
+		database,
+		catalog,
+		canWrite,
+		run,
+		refreshCatalog,
+	} = useEditor();
+	// Postgres keeps its original key prefix so existing drafts survive.
+	const prefix = `openhost:${dialect.engine === "postgres" ? "pg" : dialect.engine}-editor:${serviceId}`;
+	const draftKey = `${prefix}:${database}:draft`;
+	const historyKey = `${prefix}:history`;
 
 	const [text, setText] = useState(() => read(draftKey) ?? "SELECT 1;");
 	const [transaction, setTransaction] = useState(false);
@@ -211,6 +220,8 @@ export const SqlEditor = ({
 				<CodeEditor
 					language="sql"
 					sqlSchema={schema}
+					sqlDialect={dialect.codemirror}
+					sqlDefaultSchema={dialect.defaultSchema(catalog)}
 					value={text}
 					onChange={setText}
 					extraExtensions={extensions}
