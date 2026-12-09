@@ -22,6 +22,7 @@ import {
 import { type ObjectAction, ObjectActionModal } from "./object-actions";
 import { ObjectTree } from "./object-tree";
 import { formatBytes, type TableRef } from "./sql";
+import { SqlEditor } from "./sql-editor";
 import { TableData } from "./table-data";
 import { TableStructure } from "./table-structure";
 
@@ -274,7 +275,7 @@ export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
 								<div style={{ padding: 16 }}>
 									{main}
 									<div style={{ display: view === "sql" ? undefined : "none" }}>
-										<EmptyState title="SQL editor" />
+										<SqlEditor initial={sqlText} nonce={sqlNonce} />
 									</div>
 									<div
 										style={{ display: view === "builder" ? undefined : "none" }}

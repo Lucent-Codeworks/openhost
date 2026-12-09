@@ -212,6 +212,7 @@ export const CodeEditor = ({
 									? sql({
 											dialect: PostgreSQL,
 											schema: sqlSchema,
+											defaultSchema: "public",
 											upperCaseKeywords: true,
 										})
 									: language === "shell"
