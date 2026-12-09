@@ -30,6 +30,7 @@ import { PROPERTY_FILTER_STRINGS } from "./property-filter-strings";
 import {
 	type CatalogTable,
 	changesToSql,
+	cleanError,
 	columnsOf,
 	isEditableKind,
 	primaryKeyOf,
@@ -291,7 +292,7 @@ export const TableData = ({ table }: { table: CatalogTable }) => {
 			const result = await run(sql);
 			const failure = scriptError(result);
 			if (failure) {
-				setSaveError(failure);
+				setSaveError(cleanError(failure));
 				return;
 			}
 			notify("success", {

@@ -124,11 +124,11 @@ export const changesToSql = (table: TableRef, changes: RowChange[]) => {
 	const target = qualified(table);
 	const lines: string[] = [];
 	const check = (key: RowKey, verb: string) => {
-		lines.push("  GET DIAGNOSTICS n = ROW_COUNT;");
+		lines.push("  GET DIAGNOSTICS oh_matched = ROW_COUNT;");
 		lines.push(
-			`  IF n <> 1 THEN RAISE EXCEPTION ${literal(
+			`  IF oh_matched <> 1 THEN RAISE EXCEPTION ${literal(
 				`Couldn't ${verb} the row where ${describeKey(key).replaceAll("%", "%%")}: it changed or was deleted since it was loaded (matched % rows). Reload and try again.`,
-			)}, n; END IF;`,
+			)}, oh_matched; END IF;`,
 		);
 	};
 	for (const change of changes) {
@@ -154,7 +154,9 @@ export const changesToSql = (table: TableRef, changes: RowChange[]) => {
 		}
 	}
 	if (lines.length === 0) return "";
-	const body = `\nDECLARE n integer;\nBEGIN\n${lines.join("\n")}\nEND\n`;
+	// use_column: a table column that shares the counter's name must not be
+	// read as the variable.
+	const body = `\n#variable_conflict use_column\nDECLARE oh_matched integer;\nBEGIN\n${lines.join("\n")}\nEND\n`;
 	const tag = randomTag(body);
 	return `DO ${tag}${body}${tag}`;
 };
@@ -271,3 +273,15 @@ export const RELATION_KIND_LABEL: Record<string, string> = {
 };
 
 export const isEditableKind = (kind: string) => kind === "r" || kind === "p";
+
+/** Drops psql's severity prefix and PL/pgSQL context lines from an error. */
+export const cleanError = (error: string) =>
+	error
+		.split("\n")
+		.filter(
+			(line) =>
+				!line.startsWith("CONTEXT:  PL/pgSQL function inline_code_block"),
+		)
+		.join("\n")
+		.replace(/^ERROR:\s+/, "")
+		.trim();
