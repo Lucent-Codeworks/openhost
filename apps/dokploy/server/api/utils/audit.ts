@@ -110,6 +110,7 @@ export const SENSITIVE_QUERY_PATHS = new Set([
 	"previewDeployment.one",
 	"dockerImage.getImageConfig",
 	"dockerVolume.getVolumeConfig",
+	"postgresEditor.rows",
 ]);
 
 export const shouldAuditProcedure = (
