@@ -33,6 +33,29 @@ const findContainer = async (target: PostgresTarget) => {
 	return container.Id;
 };
 
+/**
+ * Runs psql as the image's `postgres` user rather than root, falling back to
+ * the default user for images that don't define one.
+ */
+const execPsql = async (
+	target: PostgresTarget,
+	options: Omit<
+		Parameters<typeof execInContainer>[0],
+		"containerId" | "serverId" | "user"
+	>,
+) => {
+	const containerId = await findContainer(target);
+	const base = { ...options, serverId: target.serverId, containerId };
+	const result = await execInContainer({ ...base, user: "postgres" });
+	if (
+		result.exitCode !== 0 &&
+		/unable to find user postgres/i.test(result.stderr)
+	) {
+		return execInContainer(base);
+	}
+	return result;
+};
+
 const cleanPsqlError = (stderr: string) =>
 	stderr
 		.split("\n")
@@ -46,11 +69,7 @@ export const queryPostgresJson = async <T>(
 	sql: string,
 	{ timeoutMs = 30_000 }: { timeoutMs?: number } = {},
 ): Promise<T> => {
-	const containerId = await findContainer(target);
-	const result = await execInContainer({
-		serverId: target.serverId,
-		containerId,
-		user: "postgres",
+	const result = await execPsql(target, {
 		args: [
 			"psql",
 			"-X",
@@ -487,11 +506,7 @@ export const runPostgresScript = async (
 		"",
 	].join("\n");
 
-	const containerId = await findContainer(target);
-	const result = await execInContainer({
-		serverId: target.serverId,
-		containerId,
-		user: "postgres",
+	const result = await execPsql(target, {
 		args: [
 			"psql",
 			"-X",
