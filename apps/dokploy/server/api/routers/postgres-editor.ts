@@ -87,6 +87,7 @@ export const postgresEditorRouter = createTRPCRouter({
 					)
 					.max(50)
 					.default([]),
+				match: z.enum(["all", "any"]).default("all"),
 				sort: z
 					.array(
 						z.object({

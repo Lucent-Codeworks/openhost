@@ -7,6 +7,7 @@ import {
 } from "@codemirror/autocomplete";
 import { css } from "@codemirror/lang-css";
 import { json } from "@codemirror/lang-json";
+import { PostgreSQL, type SQLNamespace, sql } from "@codemirror/lang-sql";
 import { yaml } from "@codemirror/lang-yaml";
 import {
 	getIndentUnit,
@@ -18,7 +19,10 @@ import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { search, searchKeymap } from "@codemirror/search";
 import { EditorView, keymap } from "@codemirror/view";
 import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
-import CodeMirror, { type ReactCodeMirrorProps } from "@uiw/react-codemirror";
+import CodeMirror, {
+	type Extension,
+	type ReactCodeMirrorProps,
+} from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 import { cn } from "~/lib/utils";
 
@@ -164,7 +168,10 @@ function dockerComposeComplete(
 interface Props extends ReactCodeMirrorProps {
 	wrapperClassName?: string;
 	disabled?: boolean;
-	language?: "yaml" | "json" | "properties" | "shell" | "css";
+	language?: "yaml" | "json" | "properties" | "shell" | "css" | "sql";
+	/** Tables and columns offered as completions when `language` is "sql". */
+	sqlSchema?: SQLNamespace;
+	extraExtensions?: Extension[];
 	lineWrapping?: boolean;
 	lineNumbers?: boolean;
 	completionSource?: CompletionSource;
@@ -176,6 +183,8 @@ export const CodeEditor = ({
 	language = "yaml",
 	lineNumbers = true,
 	completionSource,
+	sqlSchema,
+	extraExtensions = [],
 	...props
 }: Props) => {
 	const { resolvedTheme } = useTheme();
@@ -199,15 +208,21 @@ export const CodeEditor = ({
 							? json()
 							: language === "css"
 								? css()
-								: language === "shell"
-									? StreamLanguage.define(shell)
-									: StreamLanguage.define({
-											...properties,
-											// The legacy properties mode lacks comment metadata, so
-											// CodeMirror's toggle-comment shortcut (Mod-/) has no comment
-											// token to use. Declare `#` as the line comment for env editors.
-											languageData: { commentTokens: { line: "#" } },
-										}),
+								: language === "sql"
+									? sql({
+											dialect: PostgreSQL,
+											schema: sqlSchema,
+											upperCaseKeywords: true,
+										})
+									: language === "shell"
+										? StreamLanguage.define(shell)
+										: StreamLanguage.define({
+												...properties,
+												// The legacy properties mode lacks comment metadata, so
+												// CodeMirror's toggle-comment shortcut (Mod-/) has no comment
+												// token to use. Declare `#` as the line comment for env editors.
+												languageData: { commentTokens: { line: "#" } },
+											}),
 					props.lineWrapping ? EditorView.lineWrapping : [],
 					completionSource
 						? autocompletion({
@@ -218,6 +233,7 @@ export const CodeEditor = ({
 									override: [dockerComposeComplete],
 								})
 							: [],
+					...extraExtensions,
 				]}
 				{...props}
 				editable={!props.disabled}

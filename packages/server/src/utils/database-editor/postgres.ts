@@ -277,6 +277,8 @@ export type PgRowsQuery = {
 	/** Adds the physical row id, for editing tables without a primary key. */
 	withCtid: boolean;
 	filters: { column: string; operator: PgFilterOperator; value?: string }[];
+	/** Whether rows must match every filter or any of them. */
+	match?: "all" | "any";
 	sort: { column: string; direction: "asc" | "desc" }[];
 	limit: number;
 	offset: number;
@@ -321,8 +323,13 @@ const filterSql = ({
 	}
 };
 
-export const buildRowsWhere = (filters: PgRowsQuery["filters"]) =>
-	filters.length > 0 ? `WHERE ${filters.map(filterSql).join(" AND ")}` : "";
+export const buildRowsWhere = (
+	filters: PgRowsQuery["filters"],
+	match: PgRowsQuery["match"] = "all",
+) =>
+	filters.length > 0
+		? `WHERE ${filters.map((f) => `(${filterSql(f)})`).join(match === "any" ? " OR " : " AND ")}`
+		: "";
 
 const COUNT_CAP = 100_000;
 
@@ -343,7 +350,7 @@ export const getPostgresRows = async (
 	query: PgRowsQuery,
 ): Promise<PgRowsResult> => {
 	const from = pgTable(query.schema, query.table);
-	const where = buildRowsWhere(query.filters);
+	const where = buildRowsWhere(query.filters, query.match);
 	const values = [
 		...query.columns.map((column) => `${pgIdent(column)}::text`),
 		...(query.withCtid ? ["ctid::text"] : []),
