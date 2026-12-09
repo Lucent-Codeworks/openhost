@@ -181,7 +181,8 @@ interface Props extends ReactCodeMirrorProps {
 		| "shell"
 		| "css"
 		| "sql"
-		| "javascript";
+		| "javascript"
+		| "text";
 	/** Tables and columns offered as completions when `language` is "sql". */
 	sqlSchema?: SQLNamespace;
 	sqlDialect?: SQLDialect;
@@ -220,30 +221,32 @@ export const CodeEditor = ({
 				extensions={[
 					search(),
 					keymap.of(searchKeymap),
-					language === "yaml"
-						? [yamlIndent, yaml()]
-						: language === "json"
-							? json()
-							: language === "css"
-								? css()
-								: language === "sql"
-									? sql({
-											dialect: sqlDialect,
-											schema: sqlSchema,
-											defaultSchema: sqlDefaultSchema,
-											upperCaseKeywords: true,
-										})
-									: language === "shell"
-										? StreamLanguage.define(shell)
-										: language === "javascript"
-											? StreamLanguage.define(javascript)
-											: StreamLanguage.define({
-													...properties,
-													// The legacy properties mode lacks comment metadata, so
-													// CodeMirror's toggle-comment shortcut (Mod-/) has no comment
-													// token to use. Declare `#` as the line comment for env editors.
-													languageData: { commentTokens: { line: "#" } },
-												}),
+					language === "text"
+						? []
+						: language === "yaml"
+							? [yamlIndent, yaml()]
+							: language === "json"
+								? json()
+								: language === "css"
+									? css()
+									: language === "sql"
+										? sql({
+												dialect: sqlDialect,
+												schema: sqlSchema,
+												defaultSchema: sqlDefaultSchema,
+												upperCaseKeywords: true,
+											})
+										: language === "shell"
+											? StreamLanguage.define(shell)
+											: language === "javascript"
+												? StreamLanguage.define(javascript)
+												: StreamLanguage.define({
+														...properties,
+														// The legacy properties mode lacks comment metadata, so
+														// CodeMirror's toggle-comment shortcut (Mod-/) has no comment
+														// token to use. Declare `#` as the line comment for env editors.
+														languageData: { commentTokens: { line: "#" } },
+													}),
 					props.lineWrapping ? EditorView.lineWrapping : [],
 					completionSource
 						? autocompletion({

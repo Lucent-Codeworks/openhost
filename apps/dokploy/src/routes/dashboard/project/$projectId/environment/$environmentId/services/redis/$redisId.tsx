@@ -1,6 +1,7 @@
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { DatabasePage } from "~/components/dashboard/database/database-page";
+import { RedisEditor } from "~/components/dashboard/redis/editor/redis-editor";
 import { ShowExternalRedisCredentials } from "~/components/dashboard/redis/general/show-external-redis-credentials";
 import { ShowGeneralRedis } from "~/components/dashboard/redis/general/show-general-redis";
 import { ShowInternalRedisCredentials } from "~/components/dashboard/redis/general/show-internal-redis-credentials";
@@ -52,6 +53,7 @@ function Redis() {
 				tab={tab}
 				onTabChange={(next) => navigate({ search: { tab: next } })}
 				edit={(props) => <UpdateRedis redisId={redisId} {...props} />}
+				editor={<RedisEditor redisId={redisId} />}
 				general={
 					<SpaceBetween size="l">
 						<ShowGeneralRedis redisId={redisId} />
