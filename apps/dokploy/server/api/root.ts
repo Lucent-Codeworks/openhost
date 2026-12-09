@@ -28,6 +28,7 @@ import { libsqlRouter } from "./routers/libsql";
 import { mariadbRouter } from "./routers/mariadb";
 import { mongoRouter } from "./routers/mongo";
 import { mongoEditorRouter } from "./routers/mongo-editor";
+import { redisEditorRouter } from "./routers/redis-editor";
 import { mountRouter } from "./routers/mount";
 import { mysqlRouter } from "./routers/mysql";
 import { networkRouter } from "./routers/network";
@@ -125,6 +126,7 @@ export const appRouter = createTRPCRouter({
 	customRole: customRoleRouter,
 	databaseEditor: databaseEditorRouter,
 	mongoEditor: mongoEditorRouter,
+	redisEditor: redisEditorRouter,
 	auditLog: auditLogRouter,
 	schedule: scheduleRouter,
 	rollback: rollbackRouter,

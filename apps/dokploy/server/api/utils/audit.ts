@@ -112,6 +112,7 @@ export const SENSITIVE_QUERY_PATHS = new Set([
 	"dockerVolume.getVolumeConfig",
 	"databaseEditor.rows",
 	"mongoEditor.documents",
+	"redisEditor.key",
 ]);
 
 export const shouldAuditProcedure = (

@@ -121,6 +121,8 @@ export * from "./utils/crons/audit-log-retention";
 export * from "./utils/database-editor/mongo";
 export * from "./utils/database-editor/mysql";
 export * from "./utils/database-editor/postgres";
+export * from "./utils/database-editor/redis";
+export * from "./utils/database-editor/redis-args";
 export * from "./utils/database-editor/sql-split";
 export * from "./utils/database-editor/types";
 export * from "./utils/databases/rebuild";
