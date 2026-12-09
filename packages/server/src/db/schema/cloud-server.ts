@@ -1,3 +1,4 @@
+// openhost no longer sells Cloud Servers; the table stays so existing databases need no destructive migration.
 import { relations } from "drizzle-orm";
 import { bigint, pgEnum, pgTable, text } from "drizzle-orm/pg-core";
 import { nanoid } from "nanoid";

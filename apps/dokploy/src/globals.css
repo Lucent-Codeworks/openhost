@@ -146,7 +146,7 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 }
 @utility custom-logs-scrollbar {
 	scrollbar-width: thin;
-	scrollbar-color: hsl(var(--muted-foreground)) transparent;
+	scrollbar-color: var(--muted-foreground) transparent;
 
 	&::-webkit-scrollbar {
 		width: 8px;
@@ -158,12 +158,20 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	}
 
 	&::-webkit-scrollbar-thumb {
-		background-color: hsl(var(--muted-foreground) / 0.3);
+		background-color: color-mix(
+			in oklab,
+			var(--muted-foreground) 30%,
+			transparent
+		);
 		border-radius: 20px;
 	}
 
 	&::-webkit-scrollbar-thumb:hover {
-		background-color: hsl(var(--muted-foreground) / 0.5);
+		background-color: color-mix(
+			in oklab,
+			var(--muted-foreground) 50%,
+			transparent
+		);
 	}
 }
 
@@ -289,13 +297,13 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	}
 
 	::-webkit-scrollbar-thumb {
-		background: hsl(var(--border));
+		background: var(--border);
 		border-radius: 0.3125rem;
 	}
 
 	* {
 		scrollbar-width: thin;
-		scrollbar-color: hsl(var(--border)) transparent;
+		scrollbar-color: var(--border) transparent;
 	}
 }
 
@@ -376,7 +384,7 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 
 	.custom-logs-scrollbar {
 		scrollbar-width: thin;
-		scrollbar-color: hsl(var(--muted-foreground)) transparent;
+		scrollbar-color: var(--muted-foreground) transparent;
 	}
 
 	.custom-logs-scrollbar::-webkit-scrollbar {
@@ -389,12 +397,20 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	}
 
 	.custom-logs-scrollbar::-webkit-scrollbar-thumb {
-		background-color: hsl(var(--muted-foreground) / 0.3);
+		background-color: color-mix(
+			in oklab,
+			var(--muted-foreground) 30%,
+			transparent
+		);
 		border-radius: 20px;
 	}
 
 	.custom-logs-scrollbar::-webkit-scrollbar-thumb:hover {
-		background-color: hsl(var(--muted-foreground) / 0.5);
+		background-color: color-mix(
+			in oklab,
+			var(--muted-foreground) 50%,
+			transparent
+		);
 	}
 
 	/* Docker Logs Scrollbar */
@@ -492,11 +508,106 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 	--sidebar-ring: oklch(0.556 0 0);
 }
 
+:root {
+	--success: #1d8102;
+	--warning: #8a6100;
+	--info: #0a66c2;
+	--stopped: #5f6b7a;
+	--topbar: #141a22;
+	--topbar-foreground: #ffffff;
+}
+
+.dark {
+	--success: #5fd068;
+	--warning: #f5c451;
+	--info: #7cbaff;
+	--stopped: #9ba7b6;
+	--topbar: #0a0d11;
+	--topbar-foreground: #ffffff;
+}
+
+/* Console tokens are written as plain colours because every consumer goes
+   through the @theme inline mapping below, which accepts any colour format. */
+:root {
+	--topbar-offset: 0px;
+}
+
+:root[data-ui="console"] {
+	--topbar-offset: calc(var(--spacing) * 10);
+	--spacing: 0.225rem;
+	--radius: 0.375rem;
+
+	--background: #f4f5f6;
+	--foreground: #16191f;
+	--card: #ffffff;
+	--card-foreground: #16191f;
+	--popover: #ffffff;
+	--popover-foreground: #16191f;
+	--primary: #0a66c2;
+	--primary-foreground: #ffffff;
+	--secondary: #eef0f2;
+	--secondary-foreground: #16191f;
+	--muted: #eef0f2;
+	--muted-foreground: #5f6b7a;
+	--accent: #eaf3fc;
+	--accent-foreground: #0a4f96;
+	--destructive: #d13212;
+	--border: #e1e4e8;
+	--input: #9ba7b6;
+	--ring: #0a66c2;
+
+	--sidebar: #ffffff;
+	--sidebar-foreground: #16191f;
+	--sidebar-primary: #0a66c2;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #eaf3fc;
+	--sidebar-accent-foreground: #0a66c2;
+	--sidebar-border: #e1e4e8;
+	--sidebar-ring: #0a66c2;
+}
+
+/* Needs the extra .dark to outrank the light console block above. */
+:root[data-ui="console"].dark {
+	--background: #0f1216;
+	--foreground: #e6e9ee;
+	--card: #181c22;
+	--card-foreground: #e6e9ee;
+	--popover: #1c2128;
+	--popover-foreground: #e6e9ee;
+	--primary: #5aa9ff;
+	--primary-foreground: #06121f;
+	--secondary: #232932;
+	--secondary-foreground: #e6e9ee;
+	--muted: #232932;
+	--muted-foreground: #9ba7b6;
+	--accent: #14263b;
+	--accent-foreground: #cfe5ff;
+	--destructive: #eb4d30;
+	--border: #2a3038;
+	--input: #5b6572;
+	--ring: #5aa9ff;
+
+	--sidebar: #13171c;
+	--sidebar-foreground: #e6e9ee;
+	--sidebar-primary: #5aa9ff;
+	--sidebar-primary-foreground: #06121f;
+	--sidebar-accent: #14263b;
+	--sidebar-accent-foreground: #7cbaff;
+	--sidebar-border: #2a3038;
+	--sidebar-ring: #5aa9ff;
+}
+
 /*
   ---break---
 */
 
 @theme inline {
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-info: var(--info);
+	--color-stopped: var(--stopped);
+	--color-topbar: var(--topbar);
+	--color-topbar-foreground: var(--topbar-foreground);
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);
@@ -625,4 +736,21 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
 			animation: none;
 		}
 	}
+}
+
+/* Tailwind's preflight collapses table borders, but Cloudscape tables rely on
+   the browser default (separate) so the table's inline padding indents the
+   first and last columns. Without this, cells sit flush against the container. */
+@layer base {
+	table[class*="awsui_table_"] {
+		border-collapse: separate;
+	}
+}
+
+/* Cloudscape switches links inside table cells to its underlined "primary"
+   variant. Keep them blue but only underline on hover, like the rest of the
+   console. The repeated :not(#\9) outranks Cloudscape's own :not(#\9) scoping. */
+[class*="awsui_body-cell_"]
+a[class*="awsui_link_"]:not(:hover):not(:focus-visible):not(#\9):not(#\9) {
+	text-decoration-line: none;
 }

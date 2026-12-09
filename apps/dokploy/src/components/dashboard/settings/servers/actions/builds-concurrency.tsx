@@ -1,7 +1,11 @@
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Input from "@cloudscape-design/components/input";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
 import { api } from "~/utils/api";
 
 const MAX_CONCURRENCY = 100;
@@ -9,7 +13,7 @@ const MAX_CONCURRENCY = 100;
 interface Props {
 	/**
 	 * When provided, configures concurrency for that remote server. When
-	 * omitted, configures the local Dokploy web server.
+	 * omitted, configures the local web server.
 	 */
 	serverId?: string;
 	/** Optional title override (e.g. the server name in a list). */
@@ -65,49 +69,46 @@ export const BuildsConcurrency = ({ serverId, label }: Props) => {
 				await updateWebServer.mutateAsync({ buildsConcurrency: parsed });
 			}
 			await refetch();
-			toast.success("Builds concurrency updated");
+			notify("success", { header: "Updated builds concurrency" });
 		} catch {
-			toast.error("Error updating builds concurrency");
+			notify("error", { header: "Couldn't update builds concurrency" });
 		}
 	};
 
 	const hasChanges = Number(value) !== (current ?? 1);
 
 	return (
-		<div className="flex flex-col gap-3 rounded-lg border p-3">
-			<div className="flex flex-row items-center justify-between gap-4">
-				<div className="space-y-0.5">
-					<div className="flex items-center gap-2">
-						<p className="text-sm font-medium">
-							{label ?? serverQuery.data?.name ?? "Dokploy Server"}
-						</p>
-						<span className="text-xs text-muted-foreground rounded border px-1.5 py-0.5">
-							{serverId
-								? (serverQuery.data?.ipAddress ?? "remote server")
-								: "local host"}
-						</span>
+		<Container>
+			<div className="flex flex-wrap items-center justify-between gap-4">
+				<SpaceBetween direction="horizontal" size="xs" alignItems="center">
+					<Box fontWeight="bold">
+						{label ?? serverQuery.data?.name ?? "This server"}
+					</Box>
+					<Badge color="grey">
+						{serverId
+							? (serverQuery.data?.ipAddress ?? "remote server")
+							: "local host"}
+					</Badge>
+				</SpaceBetween>
+				<SpaceBetween direction="horizontal" size="xs" alignItems="center">
+					<div className="w-24">
+						<Input
+							type="number"
+							inputMode="numeric"
+							value={value}
+							onChange={({ detail }) => setValue(detail.value)}
+							ariaLabel="Concurrent builds"
+						/>
 					</div>
-				</div>
-				<div className="flex items-center gap-2">
-					<Input
-						type="number"
-						min={1}
-						max={MAX_CONCURRENCY}
-						value={value}
-						onChange={(e) => setValue(e.target.value)}
-						className="w-20"
-					/>
 					<Button
-						type="button"
-						size="sm"
-						onClick={handleSave}
-						isLoading={isPending}
+						onClick={() => void handleSave()}
+						loading={isPending}
 						disabled={!hasChanges}
 					>
 						Save
 					</Button>
-				</div>
+				</SpaceBetween>
 			</div>
-		</div>
+		</Container>
 	);
 };

@@ -1,70 +1,37 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
-import { Button } from "~/components/ui/button";
+import { RhfInput, RhfSelect } from "~/components/kit/rhf";
 import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { api } from "~/utils/api";
+	type SwarmServiceType,
+	SwarmForm,
+	useSwarmSave,
+	useSwarmService,
+} from "./swarm-form";
 
 interface ModeFormProps {
 	id: string;
-	type:
-		| "postgres"
-		| "mariadb"
-		| "mongo"
-		| "mysql"
-		| "redis"
-		| "application"
-		| "libsql";
+	type: SwarmServiceType;
 }
 
+const MODES = [
+	{
+		value: "Replicated",
+		label: "Replicated",
+		description: "Runs the number of replicas you choose.",
+	},
+	{
+		value: "Global",
+		label: "Global",
+		description: "Runs one task on every node.",
+	},
+];
+
 export const ModeForm = ({ id, type }: ModeFormProps) => {
-	const [isLoading, setIsLoading] = useState(false);
-
-	const queryMap = {
-		postgres: () =>
-			api.postgres.one.useQuery({ postgresId: id }, { enabled: !!id }),
-		redis: () => api.redis.one.useQuery({ redisId: id }, { enabled: !!id }),
-		mysql: () => api.mysql.one.useQuery({ mysqlId: id }, { enabled: !!id }),
-		mariadb: () =>
-			api.mariadb.one.useQuery({ mariadbId: id }, { enabled: !!id }),
-		application: () =>
-			api.application.one.useQuery({ applicationId: id }, { enabled: !!id }),
-		mongo: () => api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id }),
-		libsql: () => api.libsql.one.useQuery({ libsqlId: id }, { enabled: !!id }),
-	};
-	const { data, refetch } = queryMap[type]
-		? queryMap[type]()
-		: api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id });
-
-	const mutationMap = {
-		postgres: () => api.postgres.update.useMutation(),
-		redis: () => api.redis.update.useMutation(),
-		mysql: () => api.mysql.update.useMutation(),
-		mariadb: () => api.mariadb.update.useMutation(),
-		application: () => api.application.update.useMutation(),
-		mongo: () => api.mongo.update.useMutation(),
-		libsql: () => api.libsql.update.useMutation(),
-	};
-
-	const { mutateAsync } = mutationMap[type]
-		? mutationMap[type]()
-		: api.mongo.update.useMutation();
+	const { data, refetch, mutateAsync, ids } = useSwarmService(id, type);
+	const { saving, error, run, errorHeader } = useSwarmSave(
+		"Updated the service mode",
+		"Couldn't update the service mode",
+	);
 
 	const form = useForm<any>({
 		defaultValues: {
@@ -92,27 +59,13 @@ export const ModeForm = ({ id, type }: ModeFormProps) => {
 		}
 	}, [data, form]);
 
-	const onSubmit = async (formData: any) => {
-		setIsLoading(true);
-		try {
-			// If no type is selected, send null to clear the database
+	const onSubmit = form.handleSubmit((formData) =>
+		run(async () => {
 			if (!formData.type) {
-				await mutateAsync({
-					applicationId: id || "",
-					postgresId: id || "",
-					redisId: id || "",
-					mysqlId: id || "",
-					mariadbId: id || "",
-					mongoId: id || "",
-					libsqlId: id || "",
-					modeSwarm: null,
-				});
-				toast.success("Mode updated successfully");
+				await mutateAsync({ ...ids, modeSwarm: null });
 				refetch();
-				setIsLoading(false);
 				return;
 			}
-
 			const modeData =
 				formData.type === "Replicated"
 					? {
@@ -124,90 +77,38 @@ export const ModeForm = ({ id, type }: ModeFormProps) => {
 							},
 						}
 					: { Global: {} };
-
-			await mutateAsync({
-				applicationId: id || "",
-				postgresId: id || "",
-				redisId: id || "",
-				mysqlId: id || "",
-				mariadbId: id || "",
-				mongoId: id || "",
-				libsqlId: id || "",
-				modeSwarm: modeData,
-			});
-
-			toast.success("Mode updated successfully");
+			await mutateAsync({ ...ids, modeSwarm: modeData });
 			refetch();
-		} catch {
-			toast.error("Error updating mode");
-		} finally {
-			setIsLoading(false);
-		}
-	};
+		}),
+	);
 
 	return (
-		<Form {...form}>
-			<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-				<FormField
+		<SwarmForm
+			onSubmit={() => void onSubmit()}
+			onClear={() => form.reset({ type: undefined, Replicas: undefined })}
+			saving={saving}
+			error={error}
+			errorHeader={errorHeader}
+			submitLabel="Save mode"
+		>
+			<RhfSelect
+				control={form.control}
+				name="type"
+				label="Mode"
+				description="Choose between a replicated or a global service."
+				options={MODES}
+				placeholder="Choose a mode"
+			/>
+			{modeType === "Replicated" && (
+				<RhfInput
 					control={form.control}
-					name="type"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Mode Type</FormLabel>
-							<FormDescription>
-								Choose between replicated or global service mode
-							</FormDescription>
-							<Select onValueChange={field.onChange} value={field.value}>
-								<FormControl>
-									<SelectTrigger>
-										<SelectValue placeholder="Select mode type" />
-									</SelectTrigger>
-								</FormControl>
-								<SelectContent>
-									<SelectItem value="Replicated">Replicated</SelectItem>
-									<SelectItem value="Global">Global</SelectItem>
-								</SelectContent>
-							</Select>
-							<FormMessage />
-						</FormItem>
-					)}
+					name="Replicas"
+					label="Replicas"
+					description="Number of replicas to run."
+					type="number"
+					placeholder="1"
 				/>
-
-				{modeType === "Replicated" && (
-					<FormField
-						control={form.control}
-						name="Replicas"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Replicas</FormLabel>
-								<FormDescription>Number of replicas to run</FormDescription>
-								<FormControl>
-									<Input type="number" placeholder="1" {...field} />
-								</FormControl>
-								<FormMessage />
-							</FormItem>
-						)}
-					/>
-				)}
-
-				<div className="flex justify-end gap-2">
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							form.reset({
-								type: undefined,
-								Replicas: undefined,
-							});
-						}}
-					>
-						Clear
-					</Button>
-					<Button type="submit" isLoading={isLoading}>
-						Save Mode
-					</Button>
-				</div>
-			</form>
-		</Form>
+			)}
+		</SwarmForm>
 	);
 };

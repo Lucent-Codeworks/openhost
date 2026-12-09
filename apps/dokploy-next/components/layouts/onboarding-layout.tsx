@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type React from "react";
 import { cn } from "@/lib/utils";
-import { useWhitelabelingPublic } from "@/utils/hooks/use-whitelabeling";
 import { GithubIcon } from "../icons/data-tools-icons";
 import { Logo } from "../shared/logo";
 import { Button } from "../ui/button";
@@ -12,18 +11,6 @@ interface Props {
 	leftPanel?: React.ReactNode;
 }
 export const OnboardingLayout = ({ children, leftPanel }: Props) => {
-	const { config: whitelabeling } = useWhitelabelingPublic();
-	const appName = whitelabeling?.appName || "Dokploy";
-	const appDescription =
-		whitelabeling?.appDescription ||
-		"\u201CThe Open Source alternative to Netlify, Vercel, Heroku.\u201D";
-	const logoUrl =
-		whitelabeling?.loginLogoUrl || whitelabeling?.logoUrl || undefined;
-	const logoLightUrl =
-		whitelabeling?.loginLogoLightUrl ||
-		whitelabeling?.logoLightUrl ||
-		undefined;
-
 	return (
 		<div className="container relative min-h-svh flex-col items-center justify-center flex lg:max-w-none lg:grid lg:grid-cols-2 lg:px-0 w-full">
 			<div className="relative hidden h-full flex-col  p-10 text-primary dark:border-r lg:flex">
@@ -32,17 +19,16 @@ export const OnboardingLayout = ({ children, leftPanel }: Props) => {
 					href="/"
 					className="relative z-20 flex items-center text-lg font-medium gap-4  text-primary"
 				>
-					<Logo
-						className="size-10"
-						logoUrl={logoUrl}
-						logoLightUrl={logoLightUrl}
-					/>
-					{appName}
+					<Logo className="size-10" />
+					Dokploy
 				</Link>
 				<div className="relative z-20 mt-auto">
 					{leftPanel ?? (
 						<blockquote className="space-y-2">
-							<p className="text-lg text-primary">{appDescription}</p>
+							<p className="text-lg text-primary">
+								&ldquo;The Open Source alternative to Netlify, Vercel,
+								Heroku.&rdquo;
+							</p>
 						</blockquote>
 					)}
 				</div>

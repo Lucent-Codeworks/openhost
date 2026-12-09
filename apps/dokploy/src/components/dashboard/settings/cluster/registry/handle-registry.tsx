@@ -1,38 +1,17 @@
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Modal from "@cloudscape-design/components/modal";
+import Select, { type SelectProps } from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { AlertTriangle, PenBoxIcon, PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfCustom, RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
+import { AlertBlock } from "~/components/shared/alert-block";
 import { api } from "~/utils/api";
 
 const AddRegistrySchema = z.object({
@@ -80,11 +59,24 @@ type AddRegistry = z.infer<typeof AddRegistrySchema>;
 
 interface Props {
 	registryId?: string;
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const HandleRegistry = ({ registryId }: Props) => {
+export const HandleRegistry = ({
+	registryId,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 
 	const { data: registry } = api.registry.one.useQuery(
 		{
@@ -197,342 +189,231 @@ export const HandleRegistry = ({ registryId }: Props) => {
 		await mutateAsync(payload)
 			.then(async (_data) => {
 				await utils.registry.all.invalidate();
-				toast.success(registryId ? "Registry updated" : "Registry added");
+				notify("success", {
+					header: registryId ? "Registry updated" : "Registry added",
+				});
 				setIsOpen(false);
 			})
 			.catch(() => {
-				toast.error(
-					registryId ? "Error updating a registry" : "Error adding a registry",
-				);
+				notify("error", {
+					header: registryId
+						? "Couldn't update the registry"
+						: "Couldn't add the registry",
+				});
 			});
 	};
 
+	const handleTest = async () => {
+		// When editing with empty password, use the existing password from DB
+		if (registryId && (!password || password.length === 0)) {
+			await testRegistryById({
+				registryId: registryId || "",
+				...(serverId && { serverId }),
+			})
+				.then((data) => {
+					if (data) {
+						notify("success", { header: "Registry connection works" });
+					} else {
+						notify("error", { header: "Registry test failed" });
+					}
+				})
+				.catch(() => {
+					notify("error", { header: "Couldn't test the registry" });
+				});
+			return;
+		}
+
+		// When creating, password is required
+		if (!registryId && (!password || password.length === 0)) {
+			form.setError("password", {
+				type: "manual",
+				message: "Password is required",
+			});
+			return;
+		}
+
+		// When creating or editing with new password, validate and test with provided credentials
+		const validationResult = AddRegistrySchema.safeParse({
+			username,
+			password,
+			registryUrl,
+			registryName: "openhost registry",
+			imagePrefix,
+			serverId,
+			isEditing: !!registryId,
+		});
+
+		if (!validationResult.success) {
+			for (const issue of validationResult.error.issues) {
+				form.setError(issue.path[0] as any, {
+					type: "manual",
+					message: issue.message,
+				});
+			}
+			return;
+		}
+
+		await testRegistry({
+			username: username,
+			password: password,
+			registryUrl: registryUrl || "",
+			registryName: registryName,
+			registryType: "cloud",
+			imagePrefix: imagePrefix,
+			serverId: serverId,
+		})
+			.then((data) => {
+				if (data) {
+					notify("success", { header: "Registry connection works" });
+				} else {
+					notify("error", { header: "Registry test failed" });
+				}
+			})
+			.catch(() => {
+				notify("error", { header: "Couldn't test the registry" });
+			});
+	};
+
+	const serverOptions: SelectProps.Options = [
+		...(deployServers?.length
+			? [
+					{
+						label: "Deploy servers",
+						options: deployServers.map((s) => ({
+							value: s.serverId,
+							label: s.name,
+						})),
+					},
+				]
+			: []),
+		...(buildServers?.length
+			? [
+					{
+						label: "Build servers",
+						options: buildServers.map((s) => ({
+							value: s.serverId,
+							label: s.name,
+						})),
+					},
+				]
+			: []),
+		{ value: "none", label: "None" },
+	];
+	const flatServerOptions = serverOptions.flatMap((o) =>
+		"options" in o ? o.options : [o],
+	);
+
+	const serverDescription =
+		serverId && serverId !== "none" && selectedServer
+			? `Authenticates on ${selectedServer.name}, where this registry becomes available.`
+			: isCloud
+				? "Choose the server that authenticates with the registry."
+				: "Where to authenticate with the registry. Defaults to the openhost server.";
+
+	const errorMessage =
+		testRegistryError?.message ||
+		testRegistryByIdError?.message ||
+		error?.message;
+
+	const c = form.control;
+
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				{registryId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 "
-					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+		<>
+			{children ? (
+				<Trigger onOpen={() => setIsOpen(true)}>{children}</Trigger>
+			) : (
+				!registryId &&
+				open === undefined && (
+					<Button variant="primary" onClick={() => setIsOpen(true)}>
+						Add registry
 					</Button>
-				) : (
-					<Button className="cursor-pointer space-x-3">
-						<PlusIcon className="h-4 w-4" />
-						Add Registry
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle>Add an external registry</DialogTitle>
-					<DialogDescription>
-						Fill in the following fields to add an external registry.
-					</DialogDescription>
-				</DialogHeader>
-				{(isError || testRegistryIsError || testRegistryByIdIsError) && (
-					<div className="flex flex-row gap-4 rounded-lg bg-red-50 p-2 dark:bg-red-950">
-						<AlertTriangle className="text-red-600 dark:text-red-400" />
-						<span className="text-sm text-red-600 dark:text-red-400">
-							{testRegistryError?.message ||
-								testRegistryByIdError?.message ||
-								error?.message ||
-								""}
-						</span>
-					</div>
-				)}
-				<Form {...form}>
-					<form
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid grid-cols-1 sm:grid-cols-2 w-full gap-4"
-					>
-						<div className="flex flex-col gap-4">
-							<FormField
-								control={form.control}
+				)
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				size="large"
+				header={registryId ? "Edit registry" : "Add registry"}
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel={registryId ? "Save" : "Add"}
+						onPrimary={form.handleSubmit(onSubmit)}
+						loading={form.formState.isSubmitting}
+						extra={
+							<Button loading={isPending || isPendingById} onClick={handleTest}>
+								Test connection
+							</Button>
+						}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						form.handleSubmit(onSubmit)();
+					}}
+				>
+					<SpaceBetween size="l">
+						{(isError || testRegistryIsError || testRegistryByIdIsError) && (
+							<AlertBlock type="error">{errorMessage}</AlertBlock>
+						)}
+						<ColumnLayout columns={2}>
+							<RhfInput
+								control={c}
 								name="registryName"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Registry Name</FormLabel>
-										<FormControl>
-											<Input placeholder="Registry Name" {...field} />
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Name"
+								placeholder="My registry"
 							/>
-						</div>
-						<div className="flex flex-col gap-4">
-							<FormField
-								control={form.control}
-								name="username"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Username</FormLabel>
-										<FormControl>
-											<Input
-												placeholder="Username"
-												autoComplete="username"
-												{...field}
-											/>
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-						</div>
-						<div className="flex flex-col gap-4">
-							<FormField
-								control={form.control}
+							<RhfInput control={c} name="username" label="Username" />
+							<RhfInput
+								control={c}
 								name="password"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Password{registryId && " (Optional)"}</FormLabel>
-										{registryId && (
-											<FormDescription>
-												Leave blank to keep existing password. Enter new
-												password to test or update it.
-											</FormDescription>
-										)}
-										<FormControl>
-											<Input
-												placeholder={
-													registryId
-														? "Leave blank to keep existing"
-														: "Password"
-												}
-												autoComplete="one-time-code"
-												{...field}
-												type="password"
-											/>
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
+								type="password"
+								label="Password"
+								optional={!!registryId}
+								description={
+									registryId
+										? "Leave blank to keep the current password."
+										: undefined
+								}
 							/>
-						</div>
-						<div className="flex flex-col gap-4">
-							<FormField
-								control={form.control}
+							<RhfInput
+								control={c}
 								name="imagePrefix"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Image Prefix</FormLabel>
-										<FormControl>
-											<Input {...field} placeholder="Image Prefix" />
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Image prefix"
+								optional
 							/>
-						</div>
-						<div className="flex flex-col gap-4  col-span-2">
-							<FormField
-								control={form.control}
-								name="registryUrl"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Registry URL</FormLabel>
-										<FormDescription>
-											Enter only the hostname (e.g.,
-											aws_account_id.dkr.ecr.us-west-2.amazonaws.com).
-										</FormDescription>
-										<FormControl>
-											<Input
-												placeholder="aws_account_id.dkr.ecr.us-west-2.amazonaws.com"
-												{...field}
-											/>
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-						</div>
-
-						<div className="col-span-2">
-							<FormField
-								control={form.control}
-								name="serverId"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Server {!isCloud && "(Optional)"}</FormLabel>
-										<FormDescription>
-											{!isCloud ? (
-												<>
-													{serverId && serverId !== "none" && selectedServer ? (
-														<>
-															Authentication will be performed on{" "}
-															<strong>{selectedServer.name}</strong>. This
-															registry will be available on this server.
-														</>
-													) : (
-														<>
-															Choose where to authenticate with the registry. By
-															default, authentication occurs on the Dokploy
-															server. Select a specific server to authenticate
-															from that server instead.
-														</>
-													)}
-												</>
-											) : (
-												<>
-													{serverId && serverId !== "none" && selectedServer ? (
-														<>
-															Authentication will be performed on{" "}
-															<strong>{selectedServer.name}</strong>. This
-															registry will be available on this server.
-														</>
-													) : (
-														<>
-															Select a server to authenticate with the registry.
-															The authentication will be performed from the
-															selected server.
-														</>
-													)}
-												</>
-											)}
-										</FormDescription>
-										<FormControl>
-											<Select
-												onValueChange={field.onChange}
-												defaultValue={field.value}
-											>
-												<SelectTrigger className="w-full">
-													<SelectValue placeholder="Select a server" />
-												</SelectTrigger>
-												<SelectContent>
-													{deployServers && deployServers.length > 0 && (
-														<SelectGroup>
-															<SelectLabel>Deploy Servers</SelectLabel>
-															{deployServers.map((server) => (
-																<SelectItem
-																	key={server.serverId}
-																	value={server.serverId}
-																>
-																	{server.name}
-																</SelectItem>
-															))}
-														</SelectGroup>
-													)}
-													{buildServers && buildServers.length > 0 && (
-														<SelectGroup>
-															<SelectLabel>Build Servers</SelectLabel>
-															{buildServers.map((server) => (
-																<SelectItem
-																	key={server.serverId}
-																	value={server.serverId}
-																>
-																	{server.name}
-																</SelectItem>
-															))}
-														</SelectGroup>
-													)}
-													<SelectGroup>
-														<SelectItem value={"none"}>None</SelectItem>
-													</SelectGroup>
-												</SelectContent>
-											</Select>
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-						</div>
-
-						<DialogFooter className="flex flex-col w-full sm:justify-between gap-4 flex-wrap sm:flex-col col-span-2">
-							<div className="flex flex-row gap-2 justify-between">
-								<Button
-									type="button"
-									variant={"secondary"}
-									isLoading={isPending || isPendingById}
-									onClick={async () => {
-										// When editing with empty password, use the existing password from DB
-										if (registryId && (!password || password.length === 0)) {
-											await testRegistryById({
-												registryId: registryId || "",
-												...(serverId && { serverId }),
-											})
-												.then((data) => {
-													if (data) {
-														toast.success("Registry Tested Successfully");
-													} else {
-														toast.error("Registry Test Failed");
-													}
-												})
-												.catch(() => {
-													toast.error("Error testing the registry");
-												});
-											return;
-										}
-
-										// When creating, password is required
-										if (!registryId && (!password || password.length === 0)) {
-											form.setError("password", {
-												type: "manual",
-												message: "Password is required",
-											});
-											return;
-										}
-
-										// When creating or editing with new password, validate and test with provided credentials
-										const validationResult = AddRegistrySchema.safeParse({
-											username,
-											password,
-											registryUrl,
-											registryName: "Dokploy Registry",
-											imagePrefix,
-											serverId,
-											isEditing: !!registryId,
-										});
-
-										if (!validationResult.success) {
-											for (const issue of validationResult.error.issues) {
-												form.setError(issue.path[0] as any, {
-													type: "manual",
-													message: issue.message,
-												});
-											}
-											return;
-										}
-
-										await testRegistry({
-											username: username,
-											password: password,
-											registryUrl: registryUrl || "",
-											registryName: registryName,
-											registryType: "cloud",
-											imagePrefix: imagePrefix,
-											serverId: serverId,
-										})
-											.then((data) => {
-												if (data) {
-													toast.success("Registry Tested Successfully");
-												} else {
-													toast.error("Registry Test Failed");
-												}
-											})
-											.catch(() => {
-												toast.error("Error testing the registry");
-											});
-									}}
-								>
-									Test Registry
-								</Button>
-								<Button isLoading={form.formState.isSubmitting} type="submit">
-									{registryId ? "Update" : "Create"}
-								</Button>
-							</div>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+						</ColumnLayout>
+						<RhfInput
+							control={c}
+							name="registryUrl"
+							label="Registry URL"
+							description="Hostname only, without https:// or a path."
+							placeholder="aws_account_id.dkr.ecr.us-west-2.amazonaws.com"
+						/>
+						<RhfCustom
+							control={c}
+							name="serverId"
+							label="Server"
+							optional={!isCloud}
+							description={serverDescription}
+							render={({ value, onChange }) => (
+								<Select
+									placeholder="Choose a server"
+									selectedOption={
+										flatServerOptions.find((o) => o.value === value) ?? null
+									}
+									onChange={({ detail }) =>
+										onChange(detail.selectedOption.value)
+									}
+									options={serverOptions}
+								/>
+							)}
+						/>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

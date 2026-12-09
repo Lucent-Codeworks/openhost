@@ -1,449 +1,291 @@
-import type { findEnvironmentsByProjectId } from "@dokploy/server";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import ButtonDropdown, {
+	type ButtonDropdownProps,
+} from "@cloudscape-design/components/button-dropdown";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Textarea from "@cloudscape-design/components/textarea";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDownIcon, PencilIcon, PlusIcon, TrashIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "~/components/ui/dialog";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import { Textarea } from "~/components/ui/textarea";
-import { api } from "~/utils/api";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { api, type RouterOutputs } from "~/utils/api";
 
-type Environment = Awaited<
-	ReturnType<typeof findEnvironmentsByProjectId>
->[number];
-interface AdvancedEnvironmentSelectorProps {
+type Environment = RouterOutputs["environment"]["byProjectId"][number];
+
+const countServices = (env: Environment) =>
+	env.applications.length +
+	env.compose.length +
+	env.libsql.length +
+	env.mariadb.length +
+	env.mongo.length +
+	env.mysql.length +
+	env.postgres.length +
+	env.redis.length;
+
+interface Props {
 	projectId: string;
 	currentEnvironmentId?: string;
 }
 
+/** Switches between a project's environments and manages the current one. */
 export const AdvancedEnvironmentSelector = ({
 	projectId,
 	currentEnvironmentId,
-}: AdvancedEnvironmentSelectorProps) => {
+}: Props) => {
 	const navigate = useNavigate();
-	const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
-	const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-	const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-	const [selectedEnvironment, setSelectedEnvironment] =
-		useState<Environment | null>(null);
-
+	const utils = api.useUtils();
 	const { data: environments } = api.environment.byProjectId.useQuery(
-		{ projectId: projectId },
-		{
-			enabled: !!projectId,
-		},
+		{ projectId },
+		{ enabled: !!projectId },
+	);
+	const { data: permissions } = api.user.getPermissions.useQuery();
+	const [dialog, setDialog] = useState<"create" | "edit" | "delete" | null>(
+		null,
 	);
 
-	// Form states
-	const [name, setName] = useState("");
-	const [description, setDescription] = useState("");
-
-	// Get current user's permissions
-	const { data: permissions } = api.user.getPermissions.useQuery();
-
-	// Check if user can create environments
-	const canCreateEnvironments = !!permissions?.environment.create;
-
-	// Check if user can delete environments
-	const canDeleteEnvironments = !!permissions?.environment.delete;
-
-	const haveServices =
-		selectedEnvironment &&
-		((selectedEnvironment?.mariadb?.length || 0) > 0 ||
-			(selectedEnvironment?.mongo?.length || 0) > 0 ||
-			(selectedEnvironment?.mysql?.length || 0) > 0 ||
-			(selectedEnvironment?.postgres?.length || 0) > 0 ||
-			(selectedEnvironment?.redis?.length || 0) > 0 ||
-			(selectedEnvironment?.applications?.length || 0) > 0 ||
-			(selectedEnvironment?.compose?.length || 0) > 0);
-	const createEnvironment = api.environment.create.useMutation();
-	const updateEnvironment = api.environment.update.useMutation();
-	const deleteEnvironment = api.environment.remove.useMutation();
-	const duplicateEnvironment = api.environment.duplicate.useMutation();
-
-	// Refetch project data
-	const utils = api.useUtils();
-
-	const handleCreateEnvironment = async () => {
-		try {
-			await createEnvironment.mutateAsync({
-				projectId,
-				name: name.trim(),
-				description: description.trim() || undefined,
-			});
-
-			toast.success("Environment created successfully");
-			utils.environment.byProjectId.invalidate({ projectId });
-			// Invalidate the project query to refresh the project data for the advance-breadcrumb
-			utils.project.all.invalidate();
-			setIsCreateDialogOpen(false);
-			setName("");
-			setDescription("");
-		} catch (error) {
-			toast.error(
-				`Failed to create environment: ${error instanceof Error ? error.message : error}`,
-			);
-		}
-	};
-
-	const handleUpdateEnvironment = async () => {
-		if (!selectedEnvironment) return;
-
-		try {
-			await updateEnvironment.mutateAsync({
-				environmentId: selectedEnvironment.environmentId,
-				name: name.trim(),
-				description: description.trim() || undefined,
-			});
-
-			toast.success("Environment updated successfully");
-			utils.environment.byProjectId.invalidate({ projectId });
-			setIsEditDialogOpen(false);
-			setSelectedEnvironment(null);
-			setName("");
-			setDescription("");
-		} catch (error) {
-			toast.error(
-				`Failed to update environment: ${error instanceof Error ? error.message : error}`,
-			);
-		}
-	};
-
-	const handleDeleteEnvironment = async () => {
-		if (!selectedEnvironment) return;
-
-		try {
-			await deleteEnvironment.mutateAsync({
-				environmentId: selectedEnvironment.environmentId,
-			});
-
-			toast.success("Environment deleted successfully");
-			utils.environment.byProjectId.invalidate({ projectId });
-			setIsDeleteDialogOpen(false);
-			setSelectedEnvironment(null);
-
-			// Redirect to first available environment if we deleted the current environment
-			if (selectedEnvironment.environmentId === currentEnvironmentId) {
-				const firstEnv = environments?.find(
-					(env) => env.environmentId !== selectedEnvironment.environmentId,
-				);
-				if (firstEnv) {
-					navigate({
-						to: "/dashboard/project/$projectId/environment/$environmentId",
-						params: { projectId, environmentId: firstEnv.environmentId },
-					});
-				} else {
-					// No other environments, redirect to project page
-					navigate({ href: `/dashboard/project/${projectId}` });
-				}
-			}
-		} catch (error) {
-			toast.error("Failed to delete environment");
-		}
-	};
-
-	const handleDuplicateEnvironment = async (environment: Environment) => {
-		try {
-			const result = await duplicateEnvironment.mutateAsync({
-				environmentId: environment.environmentId,
-				name: `${environment.name}-copy`,
-				description: environment.description || undefined,
-			});
-
-			toast.success("Environment duplicated successfully");
-			utils.project.one.invalidate({ projectId });
-
-			// Navigate to the new duplicated environment
-			navigate({
-				to: "/dashboard/project/$projectId/environment/$environmentId",
-				params: { projectId, environmentId: result.environmentId },
-			});
-		} catch (error) {
-			toast.error("Failed to duplicate environment");
-		}
-	};
-
-	const openEditDialog = (environment: Environment) => {
-		setSelectedEnvironment(environment);
-		setName(environment.name);
-		setDescription(environment.description || "");
-		setIsEditDialogOpen(true);
-	};
-
-	const openDeleteDialog = (environment: Environment) => {
-		setSelectedEnvironment(environment);
-		setIsDeleteDialogOpen(true);
-	};
-
-	const currentEnv = environments?.find(
+	const current = environments?.find(
 		(env) => env.environmentId === currentEnvironmentId,
 	);
 
+	const goTo = (environmentId: string) =>
+		navigate({
+			to: "/dashboard/project/$projectId/environment/$environmentId",
+			params: { projectId, environmentId },
+		});
+
+	const manage: ButtonDropdownProps.Item[] = [
+		...(permissions?.environment.create
+			? [{ id: "create", text: "Create environment" }]
+			: []),
+		...(current && !current.isDefault
+			? [{ id: "edit", text: `Edit ${current.name}` }]
+			: []),
+		...(current && !current.isDefault && permissions?.environment.delete
+			? [{ id: "delete", text: `Delete ${current.name}` }]
+			: []),
+	];
+
 	return (
 		<>
-			<DropdownMenu>
-				<DropdownMenuTrigger asChild>
-					<Button
-						variant="ghost"
-						className="h-auto min-w-0 shrink p-2 font-normal"
-					>
-						<div className="flex min-w-0 items-center gap-1">
-							<span className="text-muted-foreground">/</span>
-							<span className="truncate">
-								{currentEnv?.name || "Select Environment"}
-							</span>
-							<ChevronDownIcon className="h-4 w-4 text-muted-foreground" />
-						</div>
-					</Button>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent className="w-[300px]" align="start">
-					<DropdownMenuLabel>Environments</DropdownMenuLabel>
-					<DropdownMenuSeparator />
-
-					{environments?.map((environment) => {
-						const servicesCount =
-							environment.mariadb.length +
-							environment.mongo.length +
-							environment.mysql.length +
-							environment.postgres.length +
-							environment.redis.length +
-							environment.applications.length +
-							environment.compose.length;
-						return (
-							<div
-								key={environment.environmentId}
-								className="flex items-center"
-							>
-								<DropdownMenuItem
-									className="flex-1 cursor-pointer"
-									onClick={() => {
-										navigate({
-											to: "/dashboard/project/$projectId/environment/$environmentId",
-											params: {
-												projectId,
-												environmentId: environment.environmentId,
-											},
-										});
-									}}
-								>
-									<div className="flex items-center justify-between w-full">
-										<span>
-											{environment.name} ({servicesCount})
-										</span>
-										{environment.environmentId === currentEnvironmentId && (
-											<div className="w-2 h-2 bg-blue-500 rounded-full" />
-										)}
-									</div>
-								</DropdownMenuItem>
-								<div className="flex items-center gap-1 px-2">
-									{!environment.isDefault && (
-										<Button
-											variant="ghost"
-											size="sm"
-											className="h-6 w-6 p-0"
-											onClick={(e) => {
-												e.stopPropagation();
-												openEditDialog(environment);
-											}}
-										>
-											<PencilIcon className="h-3 w-3" />
-										</Button>
-									)}
-									{canDeleteEnvironments && !environment.isDefault && (
-										<Button
-											variant="ghost"
-											size="sm"
-											className="h-6 w-6 p-0 text-red-600 hover:text-red-700"
-											onClick={(e) => {
-												e.stopPropagation();
-												openDeleteDialog(environment);
-											}}
-										>
-											<TrashIcon className="h-3 w-3" />
-										</Button>
-									)}
-								</div>
-							</div>
-						);
-					})}
-
-					<DropdownMenuSeparator />
-					{canCreateEnvironments && (
-						<DropdownMenuItem
-							className="cursor-pointer"
-							onClick={() => setIsCreateDialogOpen(true)}
-						>
-							<PlusIcon className="h-4 w-4 mr-2" />
-							Create Environment
-						</DropdownMenuItem>
-					)}
-				</DropdownMenuContent>
-			</DropdownMenu>
-
-			<Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Create Environment</DialogTitle>
-						<DialogDescription>
-							Create a new environment for your project.
-						</DialogDescription>
-					</DialogHeader>
-
-					<div className="space-y-4">
-						<div className="space-y-2">
-							<Label htmlFor="name">Name</Label>
-							<Input
-								id="name"
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								placeholder="Environment name"
-							/>
-						</div>
-						<div className="space-y-2">
-							<Label htmlFor="description">Description (optional)</Label>
-							<Textarea
-								id="description"
-								value={description}
-								onChange={(e) => setDescription(e.target.value)}
-								placeholder="Environment description"
-							/>
-						</div>
-					</div>
-
-					<DialogFooter>
-						<Button
-							variant="outline"
-							onClick={() => {
-								setIsCreateDialogOpen(false);
-								setName("");
-								setDescription("");
-							}}
-						>
-							Cancel
-						</Button>
-						<Button
-							onClick={handleCreateEnvironment}
-							disabled={!name.trim() || createEnvironment.isPending}
-						>
-							{createEnvironment.isPending ? "Creating..." : "Create"}
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-
-			{/* Edit Environment Dialog */}
-			<Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Edit Environment</DialogTitle>
-						<DialogDescription>
-							Update the environment details.
-						</DialogDescription>
-					</DialogHeader>
-
-					<div className="space-y-4">
-						<div className="space-y-1">
-							<Label htmlFor="edit-name">Name</Label>
-							<Input
-								id="edit-name"
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								placeholder="Environment name"
-							/>
-						</div>
-						<div className="space-y-1">
-							<Label htmlFor="edit-description">Description (optional)</Label>
-							<Textarea
-								id="edit-description"
-								value={description}
-								onChange={(e) => setDescription(e.target.value)}
-								placeholder="Environment description"
-							/>
-						</div>
-					</div>
-
-					<DialogFooter>
-						<Button
-							variant="outline"
-							onClick={() => {
-								setIsEditDialogOpen(false);
-								setSelectedEnvironment(null);
-								setName("");
-								setDescription("");
-							}}
-						>
-							Cancel
-						</Button>
-						<Button
-							onClick={handleUpdateEnvironment}
-							disabled={!name.trim() || updateEnvironment.isPending}
-						>
-							{updateEnvironment.isPending ? "Updating..." : "Update"}
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-
-			{/* Delete Environment Dialog */}
-			<Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Delete Environment</DialogTitle>
-						<DialogDescription>
-							Are you sure you want to delete the environment "
-							{selectedEnvironment?.name}"? This action cannot be undone and
-							will also delete all services in this environment.
-						</DialogDescription>
-					</DialogHeader>
-
-					{haveServices && (
-						<AlertBlock type="warning">
-							This environment have active services, please delete them first.
-						</AlertBlock>
-					)}
-
-					<DialogFooter>
-						<Button
-							variant="outline"
-							onClick={() => {
-								setIsDeleteDialogOpen(false);
-								setSelectedEnvironment(null);
-							}}
-						>
-							Cancel
-						</Button>
-						<Button
-							variant="destructive"
-							onClick={handleDeleteEnvironment}
-							disabled={
-								deleteEnvironment.isPending ||
-								haveServices ||
-								!selectedEnvironment
-							}
-						>
-							{deleteEnvironment.isPending ? "Deleting..." : "Delete"}
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
+			<ButtonDropdown
+				items={[
+					{
+						text: "Switch to",
+						items: (environments ?? []).map((env) => ({
+							id: `env:${env.environmentId}`,
+							text: env.name,
+							secondaryText: `${countServices(env)} services`,
+							itemType: "checkbox",
+							checked: env.environmentId === currentEnvironmentId,
+						})),
+					},
+					...(manage.length ? [{ text: "Manage", items: manage }] : []),
+				]}
+				onItemClick={({ detail }) => {
+					if (detail.id.startsWith("env:")) {
+						goTo(detail.id.slice(4));
+						return;
+					}
+					setDialog(detail.id as "create" | "edit" | "delete");
+				}}
+			>
+				{current?.name ?? "Environment"}
+			</ButtonDropdown>
+			<EnvironmentFormModal
+				key={dialog === "edit" ? current?.environmentId : "create"}
+				open={dialog === "create" || dialog === "edit"}
+				onOpenChange={(open) => !open && setDialog(null)}
+				projectId={projectId}
+				environment={dialog === "edit" ? current : undefined}
+				onCreated={goTo}
+				invalidate={async () => {
+					await utils.environment.byProjectId.invalidate({ projectId });
+					await utils.project.all.invalidate();
+				}}
+			/>
+			<DeleteEnvironmentModal
+				open={dialog === "delete"}
+				onOpenChange={(open) => !open && setDialog(null)}
+				environment={current}
+				onDeleted={async () => {
+					await utils.environment.byProjectId.invalidate({ projectId });
+					await utils.project.all.invalidate();
+					const fallback = environments?.find(
+						(env) => env.environmentId !== current?.environmentId,
+					);
+					if (fallback) goTo(fallback.environmentId);
+					else navigate({ to: "/dashboard/projects" });
+				}}
+			/>
 		</>
+	);
+};
+
+const EnvironmentFormModal = ({
+	open,
+	onOpenChange,
+	projectId,
+	environment,
+	onCreated,
+	invalidate,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	projectId: string;
+	environment?: Environment;
+	onCreated: (environmentId: string) => void;
+	invalidate: () => Promise<void>;
+}) => {
+	const [name, setName] = useState(environment?.name ?? "");
+	const [description, setDescription] = useState(
+		environment?.description ?? "",
+	);
+	const create = api.environment.create.useMutation();
+	const update = api.environment.update.useMutation();
+	const mutation = environment ? update : create;
+
+	const close = () => {
+		onOpenChange(false);
+		if (!environment) {
+			setName("");
+			setDescription("");
+		}
+		mutation.reset();
+	};
+
+	const submit = async () => {
+		const values = {
+			name: name.trim(),
+			description: description.trim() || undefined,
+		};
+		try {
+			if (environment) {
+				await update.mutateAsync({
+					environmentId: environment.environmentId,
+					...values,
+				});
+				notify("success", { header: `Environment ${values.name} saved` });
+			} else {
+				const created = await create.mutateAsync({ projectId, ...values });
+				notify("success", { header: `Environment ${values.name} created` });
+				onCreated(created.environmentId);
+			}
+			await invalidate();
+			close();
+		} catch {}
+	};
+
+	return (
+		<Modal
+			visible={open}
+			onDismiss={close}
+			header={environment ? "Edit environment" : "Create environment"}
+			footer={
+				<ModalFooter
+					onCancel={close}
+					primaryLabel={environment ? "Save" : "Create environment"}
+					onPrimary={submit}
+					disabled={!name.trim()}
+					loading={mutation.isPending}
+				/>
+			}
+		>
+			<form
+				onSubmit={(e) => {
+					e.preventDefault();
+					submit();
+				}}
+			>
+				<SpaceBetween size="l">
+					{mutation.isError && (
+						<Alert type="error" header="Couldn't save the environment">
+							{mutation.error?.message}
+						</Alert>
+					)}
+					<FormField label="Name">
+						<Input
+							value={name}
+							onChange={({ detail }) => setName(detail.value)}
+							placeholder="staging"
+						/>
+					</FormField>
+					<FormField label="Description" constraintText="Optional">
+						<Textarea
+							value={description}
+							onChange={({ detail }) => setDescription(detail.value)}
+						/>
+					</FormField>
+				</SpaceBetween>
+			</form>
+		</Modal>
+	);
+};
+
+const DeleteEnvironmentModal = ({
+	open,
+	onOpenChange,
+	environment,
+	onDeleted,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	environment?: Environment;
+	onDeleted: () => Promise<void>;
+}) => {
+	const remove = api.environment.remove.useMutation();
+	const services = environment ? countServices(environment) : 0;
+
+	const close = () => {
+		onOpenChange(false);
+		remove.reset();
+	};
+
+	return (
+		<Modal
+			visible={open}
+			onDismiss={close}
+			header={`Delete ${environment?.name ?? "environment"}?`}
+			footer={
+				<ModalFooter
+					onCancel={close}
+					primaryLabel="Delete"
+					disabled={!environment || services > 0}
+					loading={remove.isPending}
+					onPrimary={async () => {
+						if (!environment) return;
+						try {
+							await remove.mutateAsync({
+								environmentId: environment.environmentId,
+							});
+							notify("success", {
+								header: `Environment ${environment.name} deleted`,
+							});
+							close();
+							await onDeleted();
+						} catch {}
+					}}
+				/>
+			}
+		>
+			<SpaceBetween size="m">
+				{remove.isError && (
+					<Alert type="error" header="Couldn't delete the environment">
+						{remove.error?.message}
+					</Alert>
+				)}
+				{services > 0 ? (
+					<Alert type="warning" header="Delete its services first">
+						This environment still has {services}{" "}
+						{services === 1 ? "service" : "services"}.
+					</Alert>
+				) : (
+					<Box variant="p">This can't be undone.</Box>
+				)}
+			</SpaceBetween>
+		</Modal>
 	);
 };

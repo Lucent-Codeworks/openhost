@@ -6,13 +6,12 @@ import {
 	Heading,
 	Hr,
 	Html,
-	Img,
-	Link,
 	Preview,
 	Section,
 	Tailwind,
 	Text,
 } from "@react-email/components";
+import { BrandMark } from "../brand";
 import { emailTailwindConfig } from "../tailwind-config";
 
 interface InvitationEmailProps {
@@ -26,7 +25,7 @@ export const InvitationEmail = ({
 	toEmail,
 	organizationName = "an organization",
 }: InvitationEmailProps) => {
-	const previewText = `You've been invited to join ${organizationName} on Dokploy`;
+	const previewText = `You've been invited to join ${organizationName} on openhost`;
 	return (
 		<Html>
 			<Head />
@@ -36,13 +35,7 @@ export const InvitationEmail = ({
 					<Container className="my-[40px] mx-auto max-w-[520px]">
 						{/* Header */}
 						<Section className="bg-[#09090b] rounded-t-xl px-[40px] py-[32px] text-center">
-							<Img
-								src="https://raw.githubusercontent.com/Dokploy/website/1305b14577d1516a79a2d121e54dc7406a6785d5/apps/docs/public/logo-dokploy-blackpng.png"
-								width="190"
-								height="120"
-								alt="Dokploy"
-								className="my-0 mx-auto"
-							/>
+							<BrandMark dark />
 						</Section>
 
 						{/* Body */}
@@ -53,7 +46,7 @@ export const InvitationEmail = ({
 							<Text className="text-[#71717a] text-[14px] leading-[22px] m-0 mb-[24px]">
 								You have been invited to join{" "}
 								<strong className="text-[#09090b]">{organizationName}</strong>{" "}
-								on Dokploy, the platform for deploying your apps to the cloud.
+								on openhost, the platform for deploying your apps to the cloud.
 								Click the button below to accept the invitation.
 							</Text>
 
@@ -82,15 +75,8 @@ export const InvitationEmail = ({
 							<Text className="text-[#a1a1aa] text-[12px] leading-[18px] m-0">
 								This invitation was intended for{" "}
 								<span className="text-[#71717a]">{toEmail}</span>. This invite
-								was sent from{" "}
-								<Link
-									href="https://dokploy.com"
-									className="text-[#71717a] underline"
-								>
-									Dokploy Cloud
-								</Link>
-								. If you were not expecting this invitation, you can safely
-								ignore this email.
+								was sent from openhost. If you were not expecting this
+								invitation, you can safely ignore this email.
 							</Text>
 						</Section>
 					</Container>

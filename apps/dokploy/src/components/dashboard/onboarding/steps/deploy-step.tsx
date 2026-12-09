@@ -1,23 +1,22 @@
-import copy from "copy-to-clipboard";
-import {
-	ArrowUpRightIcon,
-	CheckCircle2,
-	CopyIcon,
-	Loader2,
-	XCircleIcon,
-} from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
+import { notify } from "~/components/console/notify";
+import { StatusIndicator } from "~/components/console/status-indicator";
 import { warnSkippedDomains } from "~/components/shared/skipped-domains-toast";
-import { Button } from "~/components/ui/button";
 import { api } from "~/utils/api";
+import { ScreenHeading } from "../cloud/screen-heading";
 
 interface Props {
 	environmentId?: string;
 	onNext: () => void;
-	/** Drops the onboarding wizard's display serif for callers (e.g. the
-	 * post-checkout welcome modal) that want the app's regular typography. */
+	/** Uses a plain heading, for callers such as the post-checkout welcome modal. */
 	plainTitle?: boolean;
 }
 
@@ -31,9 +30,16 @@ const CURATED_TEMPLATES = [
 type Deploying = { kind: "app" | "template"; id: string; url: string };
 
 export const DeployStep = ({ environmentId, onNext, plainTitle }: Props) => {
-	const titleClassName = plainTitle
-		? "text-xl font-semibold tracking-tight"
-		: "font-fraunces text-4xl sm:text-5xl leading-[1.05] tracking-tight";
+	const heading = (eyebrow: string, title: string, text?: string) =>
+		plainTitle ? (
+			<Header variant="h2" description={text}>
+				{title}
+			</Header>
+		) : (
+			<ScreenHeading eyebrow={eyebrow} title={title}>
+				{text}
+			</ScreenHeading>
+		);
 	const { data: isCloud = true } = api.settings.isCloud.useQuery();
 	const { data: servers } = api.server.withSSHKey.useQuery();
 	const serverId = servers?.[0]?.serverId;
@@ -77,22 +83,15 @@ export const DeployStep = ({ environmentId, onNext, plainTitle }: Props) => {
 
 	if (!environmentId || (isCloud && !serverId)) {
 		return (
-			<div className="flex flex-col gap-8">
-				<div className="flex flex-col gap-4">
-					<span className="font-mono text-xs uppercase tracking-[0.2em] text-primary">
-						First deploy
-					</span>
-					<h1 className={titleClassName}>Deploy something.</h1>
-				</div>
-				<AlertBlock type="info" className="max-w-md">
+			<SpaceBetween size="xl">
+				{heading("First deploy", "Deploy something.")}
+				<Alert type="info">
 					{isCloud
-						? "You'll need a project and a connected server before deploying — you can do that anytime from the dashboard."
-						: "You'll need a project before deploying — you can do that anytime from the dashboard."}
-				</AlertBlock>
-				<Button onClick={onNext} className="w-fit px-8">
-					Continue
-				</Button>
-			</div>
+						? "You'll need a project and a connected server before deploying. You can do that any time from the dashboard."
+						: "You'll need a project before deploying. You can do that any time from the dashboard."}
+				</Alert>
+				<Button onClick={onNext}>Continue</Button>
+			</SpaceBetween>
 		);
 	}
 
@@ -106,9 +105,10 @@ export const DeployStep = ({ environmentId, onNext, plainTitle }: Props) => {
 				url: res.domainUrl ?? "",
 			});
 		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error deploying the app",
-			);
+			notify("error", {
+				header: "Couldn't deploy the app",
+				content: error instanceof Error ? error.message : undefined,
+			});
 		} finally {
 			setStarting(null);
 		}
@@ -136,9 +136,10 @@ export const DeployStep = ({ environmentId, onNext, plainTitle }: Props) => {
 					: "",
 			});
 		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error deploying the template",
-			);
+			notify("error", {
+				header: "Couldn't deploy the template",
+				content: error instanceof Error ? error.message : undefined,
+			});
 		} finally {
 			setStarting(null);
 		}
@@ -147,161 +148,125 @@ export const DeployStep = ({ environmentId, onNext, plainTitle }: Props) => {
 	if (deploying) {
 		const isDone = status === "done";
 		const isError = status === "error";
+		const text =
+			isDone && !deploying.url
+				? domainRestriction
+					? "Your app is deployed but has no domain yet. Add one from the allowed list in the Domains tab."
+					: "Your app is deployed but has no domain yet. Add one in the Domains tab."
+				: isDone
+					? "Your app is up and reachable at:"
+					: isError
+						? "The deployment failed. You can check the logs from the dashboard later."
+						: "This usually takes a minute or two the first time.";
 
 		return (
-			<div className="flex flex-col gap-8">
-				<div className="flex flex-col gap-4">
-					<span
-						className={`font-mono text-xs uppercase tracking-[0.2em] flex items-center gap-2 ${
-							isError ? "text-destructive" : "text-primary"
-						}`}
-					>
-						{isDone ? (
-							<CheckCircle2 className="size-3.5" />
-						) : isError ? (
-							<XCircleIcon className="size-3.5" />
-						) : (
-							<Loader2 className="size-3.5 animate-spin" />
-						)}
-						{isDone ? "Live" : isError ? "Deploy failed" : "Deploying"}
-					</span>
-					<h1 className={titleClassName}>
-						{isDone
-							? "It's live."
-							: isError
-								? "Something went wrong."
-								: "Building your app..."}
-					</h1>
-					<p className="text-muted-foreground text-lg max-w-md leading-relaxed">
-						{isDone && !deploying.url
-							? domainRestriction
-								? "Your app is deployed but has no domain yet. Add one from the allowed list in the Domains tab."
-								: "Your app is deployed but has no domain yet. Add one in the Domains tab."
-							: isDone
-								? "Your app is up and reachable at:"
-								: isError
-									? "The deployment failed — you can check the logs from the dashboard later."
-									: "This usually takes a minute or two the first time."}
-					</p>
-				</div>
-
-				{isDone && deploying.url ? (
-					<div className="flex flex-col rounded-2xl border overflow-hidden max-w-md">
-						<div className="flex items-center gap-2 px-5 py-3 border-b bg-muted/30">
-							<span className="size-2 rounded-full bg-green-500 shrink-0" />
-							<span className="font-mono text-xs text-muted-foreground">
-								Reachable now
-							</span>
-						</div>
-						<div className="flex items-center justify-between gap-3 p-5">
-							<span className="font-mono text-sm truncate">
-								{deploying.url}
-							</span>
-							<div className="flex items-center gap-1 shrink-0">
-								<Button
-									variant="ghost"
-									size="icon"
-									onClick={() => {
-										copy(deploying.url);
-										toast.success("Copied to clipboard");
-									}}
-								>
-									<CopyIcon className="size-4" />
-								</Button>
-								<Button variant="ghost" size="icon" asChild>
-									<a href={deploying.url} target="_blank" rel="noreferrer">
-										<ArrowUpRightIcon className="size-4" />
-									</a>
-								</Button>
-							</div>
-						</div>
-					</div>
-				) : !isDone && !isError ? (
-					<div className="rounded-2xl border p-5 max-w-md">
-						<div className="flex items-center gap-3 text-sm text-muted-foreground">
-							<Loader2 className="size-4 animate-spin shrink-0" />
-							Waiting for the build to finish...
-						</div>
-					</div>
-				) : null}
-
+			<SpaceBetween size="xl">
+				{heading(
+					isDone ? "Live" : isError ? "Deploy failed" : "Deploying",
+					isDone
+						? "It's live."
+						: isError
+							? "Something went wrong."
+							: "Building your app…",
+					text,
+				)}
+				<Container>
+					{isDone && deploying.url ? (
+						<SpaceBetween size="xs">
+							<StatusIndicator type="success">Reachable now</StatusIndicator>
+							<SpaceBetween
+								direction="horizontal"
+								size="xs"
+								alignItems="center"
+							>
+								<Link href={deploying.url} external>
+									{deploying.url}
+								</Link>
+								<CopyToClipboard
+									variant="icon"
+									textToCopy={deploying.url}
+									copySuccessText="URL copied"
+									copyErrorText="Couldn't copy the URL"
+								/>
+							</SpaceBetween>
+						</SpaceBetween>
+					) : isError ? (
+						<StatusIndicator type="error">Deployment failed</StatusIndicator>
+					) : isDone ? (
+						<StatusIndicator type="success">Deployed</StatusIndicator>
+					) : (
+						<StatusIndicator type="in-progress">
+							Waiting for the build to finish
+						</StatusIndicator>
+					)}
+				</Container>
 				<Button
+					variant="primary"
 					onClick={onNext}
-					className="w-fit px-8"
 					disabled={!isDone && !isError}
 				>
 					Continue
 				</Button>
-			</div>
+			</SpaceBetween>
 		);
 	}
 
 	return (
-		<div className="flex flex-col gap-10">
-			<div className="flex flex-col gap-4">
-				<span className="font-mono text-xs uppercase tracking-[0.2em] text-primary">
-					First deploy
-				</span>
-				<h1 className={titleClassName}>Ship something.</h1>
-				<p className="text-muted-foreground text-lg max-w-md leading-relaxed">
-					Pick a quickstart — we'll generate a domain and deploy it for you.
-				</p>
-			</div>
-
-			<div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-border rounded-2xl overflow-hidden border">
-				<button
-					type="button"
-					onClick={handleNginx}
-					disabled={!!starting}
-					className="flex flex-col items-start justify-between gap-8 bg-background p-7 text-left hover:bg-muted/40 transition-colors disabled:opacity-60"
+		<SpaceBetween size="xl">
+			{heading(
+				"First deploy",
+				"Ship something.",
+				"Pick a quickstart and we'll generate a domain and deploy it for you.",
+			)}
+			<ColumnLayout columns={2}>
+				<Container
+					fitHeight
+					header={
+						<Header
+							variant="h3"
+							description={'A "Hello World" demo app, live in seconds.'}
+						>
+							Simple app
+						</Header>
+					}
 				>
-					<div>
-						<p className="font-medium">Simple app</p>
-						<p className="text-sm text-muted-foreground mt-1">
-							A "Hello World" demo app, live in seconds.
-						</p>
-					</div>
-					<span className="font-mono text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-						{starting === "nginx" ? (
-							<>
-								<Loader2 className="size-3.5 animate-spin" />
-								Starting...
-							</>
-						) : (
-							"Deploy now →"
-						)}
-					</span>
-				</button>
-
-				<div className="flex flex-col justify-between gap-8 bg-background p-7">
-					<div>
-						<p className="font-medium">Docker Compose template</p>
-						<p className="text-sm text-muted-foreground mt-1">
-							Popular open source stacks, one click away.
-						</p>
-					</div>
-					<div className="flex flex-col gap-2">
+					<Button
+						variant="primary"
+						onClick={handleNginx}
+						disabled={!!starting && starting !== "nginx"}
+						loading={starting === "nginx"}
+					>
+						Deploy now
+					</Button>
+				</Container>
+				<Container
+					fitHeight
+					header={
+						<Header
+							variant="h3"
+							description="Popular open source stacks, one click away."
+						>
+							Docker Compose template
+						</Header>
+					}
+				>
+					<SpaceBetween size="xs">
 						{CURATED_TEMPLATES.map((template) => (
 							<Button
 								key={template.id}
-								variant="outline"
-								size="sm"
-								disabled={!!starting}
-								isLoading={starting === template.id}
+								fullWidth
+								disabled={!!starting && starting !== template.id}
+								loading={starting === template.id}
 								onClick={() => handleTemplate(template.id)}
-								className="justify-start"
+								iconUrl={`https://templates.dokploy.com/blueprints/${template.id}/${template.logo}`}
+								iconAlt=""
 							>
-								<img
-									src={`https://templates.dokploy.com/blueprints/${template.id}/${template.logo}`}
-									alt={template.name}
-									className="size-4 object-contain shrink-0"
-								/>
 								{template.name}
 							</Button>
 						))}
-					</div>
-				</div>
-			</div>
-		</div>
+					</SpaceBetween>
+				</Container>
+			</ColumnLayout>
+		</SpaceBetween>
 	);
 };

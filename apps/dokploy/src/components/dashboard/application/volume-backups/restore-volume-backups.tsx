@@ -1,118 +1,74 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import copy from "copy-to-clipboard";
-import debounce from "lodash/debounce";
-import { CheckIcon, ChevronsUpDown, Copy, Lock, RotateCcw } from "lucide-react";
-import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { type ReactNode, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { DrawerLogs } from "~/components/shared/drawer-logs";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Command,
-	CommandEmpty,
-	CommandGroup,
-	CommandInput,
-	CommandItem,
-	CommandList,
-} from "~/components/ui/command";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "~/components/ui/popover";
-import { cn } from "~/lib/utils";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
-import { formatBytes } from "../../database/backups/restore-backup";
+import { BackupFileField } from "../../database/backups/backup-file-field";
 import { type LogLine, parseLogs } from "../../docker/logs/utils";
+import { VirtualLogList } from "../../docker/logs/virtual-log-list";
 
 interface Props {
 	id: string;
 	type: "application" | "compose";
 	serverId?: string;
-	trigger?: React.ReactNode;
+	/** Replaces the default button, e.g. with a menu item. */
+	trigger?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-const RestoreBackupSchema = z.object({
-	destinationId: z.string().min(1, {
-		message: "Destination is required",
-	}),
-	backupFile: z.string().min(1, {
-		message: "Backup file is required",
-	}),
-	volumeName: z.string().min(1, {
-		message: "Volume name is required",
-	}),
+const schema = z.object({
+	destinationId: z.string().min(1, { message: "Destination is required" }),
+	backupFile: z.string().min(1, { message: "Backup file is required" }),
+	volumeName: z.string().min(1, { message: "Volume name is required" }),
 });
+
+type FormValues = z.infer<typeof schema>;
 
 export const RestoreVolumeBackups = ({
 	id,
 	type,
 	serverId,
 	trigger,
+	open,
+	onOpenChange,
 }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
-	const [search, setSearch] = useState("");
-	const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const [logs, setLogs] = useState<LogLine[]>([]);
+	const [isRestoring, setIsRestoring] = useState(false);
 
-	const { data: destinations = [] } = api.destination.all.useQuery();
-
-	const form = useForm({
-		defaultValues: {
-			destinationId: "",
-			backupFile: "",
-			volumeName: "",
-		},
-		resolver: zodResolver(RestoreBackupSchema),
+	const form = useForm<FormValues>({
+		defaultValues: { destinationId: "", backupFile: "", volumeName: "" },
+		resolver: zodResolver(schema),
+	});
+	const [destinationId, volumeName, backupFile] = useWatch({
+		control: form.control,
+		name: ["destinationId", "volumeName", "backupFile"],
 	});
 
-	const destinationId = form.watch("destinationId");
-	const volumeName = form.watch("volumeName");
-	const backupFile = form.watch("backupFile");
-
-	const debouncedSetSearch = debounce((value: string) => {
-		setDebouncedSearchTerm(value);
-	}, 350);
-
-	const handleSearchChange = (value: string) => {
-		setSearch(value);
-		debouncedSetSearch(value);
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+		if (!next) {
+			setLogs([]);
+			setIsRestoring(false);
+		}
 	};
 
-	const { data: files = [], isPending } = api.backup.listBackupFiles.useQuery(
-		{
-			destinationId: destinationId,
-			search: debouncedSearchTerm,
-			serverId: serverId ?? "",
-		},
-		{
-			enabled: isOpen && !!destinationId,
-		},
-	);
-
-	const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-	const [filteredLogs, setFilteredLogs] = useState<LogLine[]>([]);
-	const [isDeploying, setIsDeploying] = useState(false);
+	const { data: destinations = [] } = api.destination.all.useQuery(undefined, {
+		enabled: visible,
+	});
 	const ensureVerified = api.sensitiveAction.ensureVerified.useMutation();
 
 	api.volumeBackups.restoreVolumeBackupWithLogs.useSubscription(
@@ -125,293 +81,116 @@ export const RestoreVolumeBackups = ({
 			backupFileName: backupFile,
 		},
 		{
-			enabled: isDeploying,
+			enabled: isRestoring,
 			onData(log) {
-				if (!isDrawerOpen) {
-					setIsDrawerOpen(true);
-				}
-
-				if (log === "Restore completed successfully!") {
-					setIsDeploying(false);
-				}
-				const parsedLogs = parseLogs(log);
-				setFilteredLogs((prev) => [...prev, ...parsedLogs]);
+				if (log === "Restore completed successfully!") setIsRestoring(false);
+				setLogs((prev) => [...prev, ...parseLogs(log)]);
 			},
 			onError(error) {
 				console.error("Restore logs error:", error);
-				setIsDeploying(false);
+				setIsRestoring(false);
 			},
 		},
 	);
 
-	const onSubmit = async () => {
+	const onSubmit = form.handleSubmit(async () => {
 		try {
 			await ensureVerified.mutateAsync();
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Restore cancelled");
+			notify("error", {
+				header: "Restore cancelled",
+				content: error instanceof Error ? error.message : undefined,
+			});
 			return;
 		}
-		setIsDeploying(true);
-	};
+		setLogs([]);
+		setIsRestoring(true);
+	});
+
+	const destinationOptions = destinations.map((d) => ({
+		label: d.name,
+		value: d.destinationId,
+	}));
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				{trigger ?? (
-					<Button variant="outline">
-						<RotateCcw className="mr-2 size-4" />
-						Restore Volume Backup
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle className="flex items-center">
-						<RotateCcw className="mr-2 size-4" />
-						Restore Volume Backup
-					</DialogTitle>
-					<DialogDescription>
-						Select a destination and search for volume backup files
-					</DialogDescription>
-					<AlertBlock>
-						Make sure the volume name is not being used by another container.
-					</AlertBlock>
-				</DialogHeader>
-
-				<Form {...form}>
-					<form
-						id="hook-form-restore-backup"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
-					>
-						<FormField
+		<>
+			{trigger ? (
+				<Trigger onOpen={() => setVisible(true)}>{trigger}</Trigger>
+			) : (
+				open === undefined && (
+					<Button onClick={() => setVisible(true)}>Restore</Button>
+				)
+			)}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size={logs.length > 0 ? "large" : "medium"}
+				header="Restore volume backup"
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						cancelLabel={logs.length > 0 ? "Close" : "Cancel"}
+						primaryLabel="Restore"
+						onPrimary={onSubmit}
+						loading={isRestoring || ensureVerified.isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						onSubmit();
+					}}
+				>
+					<SpaceBetween size="m">
+						<Alert type="info">
+							Make sure no other container is using the volume.
+						</Alert>
+						<Controller
 							control={form.control}
 							name="destinationId"
-							render={({ field }) => (
-								<FormItem className="">
-									<FormLabel>Destination</FormLabel>
-									<Popover>
-										<PopoverTrigger asChild>
-											<FormControl>
-												<Button
-													variant="outline"
-													className={cn(
-														"w-full justify-between",
-														!field.value && "text-muted-foreground",
-													)}
-												>
-													{field.value
-														? destinations.find(
-																(d) => d.destinationId === field.value,
-															)?.name
-														: "Select Destination"}
-													<ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-												</Button>
-											</FormControl>
-										</PopoverTrigger>
-										<PopoverContent className="p-0" align="start">
-											<Command>
-												<CommandInput
-													placeholder="Search destinations..."
-													className="h-9"
-												/>
-												<CommandEmpty>No destinations found.</CommandEmpty>
-												<CommandList className="max-h-64">
-													<CommandGroup>
-														{destinations.map((destination) => (
-															<CommandItem
-																value={destination.destinationId}
-																key={destination.destinationId}
-																onSelect={() => {
-																	form.setValue(
-																		"destinationId",
-																		destination.destinationId,
-																	);
-																}}
-															>
-																{destination.name}
-																<CheckIcon
-																	className={cn(
-																		"ml-auto h-4 w-4",
-																		destination.destinationId === field.value
-																			? "opacity-100"
-																			: "opacity-0",
-																	)}
-																/>
-															</CommandItem>
-														))}
-													</CommandGroup>
-												</CommandList>
-											</Command>
-										</PopoverContent>
-									</Popover>
-									<FormMessage />
-								</FormItem>
+							render={({ field, fieldState }) => (
+								<FormField
+									label="Destination"
+									errorText={fieldState.error?.message}
+								>
+									<Select
+										selectedOption={
+											destinationOptions.find((o) => o.value === field.value) ??
+											null
+										}
+										options={destinationOptions}
+										filteringType="auto"
+										placeholder="Choose a destination"
+										empty="No destinations"
+										invalid={!!fieldState.error}
+										onChange={({ detail }) =>
+											field.onChange(detail.selectedOption.value)
+										}
+									/>
+								</FormField>
 							)}
 						/>
-
-						<FormField
+						<BackupFileField
 							control={form.control}
 							name="backupFile"
-							render={({ field }) => (
-								<FormItem className="">
-									<FormLabel className="flex items-center">
-										Search Backup Files
-										{field.value && (
-											<Badge variant="outline" className="truncate w-52">
-												{field.value}
-												<Copy
-													className="ml-2 size-4 cursor-pointer"
-													onClick={(e) => {
-														e.stopPropagation();
-														e.preventDefault();
-														copy(field.value);
-														toast.success("Backup file copied to clipboard");
-													}}
-												/>
-											</Badge>
-										)}
-									</FormLabel>
-									<Popover modal>
-										<PopoverTrigger asChild>
-											<FormControl>
-												<Button
-													variant="outline"
-													className={cn(
-														"w-full justify-between",
-														!field.value && "text-muted-foreground",
-													)}
-												>
-													<span className="truncate text-left flex-1 w-52">
-														{field.value || "Search and select a backup file"}
-													</span>
-													<ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-												</Button>
-											</FormControl>
-										</PopoverTrigger>
-										<PopoverContent className="p-0" align="start">
-											<Command>
-												<CommandInput
-													placeholder="Search backup files..."
-													value={search}
-													onValueChange={handleSearchChange}
-													className="h-9"
-												/>
-												{isPending ? (
-													<div className="py-6 text-center text-sm">
-														Loading backup files...
-													</div>
-												) : files.length === 0 && search ? (
-													<div className="py-6 text-center text-sm text-muted-foreground">
-														No backup files found for "{search}"
-													</div>
-												) : files.length === 0 ? (
-													<div className="py-6 text-center text-sm text-muted-foreground">
-														No backup files available
-													</div>
-												) : (
-													<CommandList className="max-h-64">
-														<CommandGroup className="w-96">
-															{files?.map((file) => (
-																<CommandItem
-																	value={file.Path}
-																	key={file.Path}
-																	onSelect={() => {
-																		form.setValue("backupFile", file.Path);
-																		if (file.IsDir) {
-																			setSearch(`${file.Path}/`);
-																			setDebouncedSearchTerm(`${file.Path}/`);
-																		} else {
-																			setSearch(file.Path);
-																			setDebouncedSearchTerm(file.Path);
-																		}
-																	}}
-																>
-																	<div className="flex w-full flex-col gap-1">
-																		<div className="flex w-full justify-between">
-																			<span className="font-medium">
-																				{file.Path.endsWith(".bin") && (
-																					<Lock className="mr-1.5 inline size-3.5 text-muted-foreground" />
-																				)}
-																				{file.Path}
-																			</span>
-
-																			<CheckIcon
-																				className={cn(
-																					"ml-auto h-4 w-4",
-																					file.Path === field.value
-																						? "opacity-100"
-																						: "opacity-0",
-																				)}
-																			/>
-																		</div>
-																		<div className="flex items-center gap-4 text-xs text-muted-foreground">
-																			<span>
-																				Size: {formatBytes(file.Size)}
-																			</span>
-																			{file.IsDir && (
-																				<span className="text-blue-500">
-																					Directory
-																				</span>
-																			)}
-																			{file.Hashes?.MD5 && (
-																				<span>MD5: {file.Hashes.MD5}</span>
-																			)}
-																		</div>
-																	</div>
-																</CommandItem>
-															))}
-														</CommandGroup>
-													</CommandList>
-												)}
-											</Command>
-										</PopoverContent>
-									</Popover>
-									<FormMessage />
-								</FormItem>
-							)}
+							destinationId={destinationId}
+							serverId={serverId}
+							enabled={visible}
 						/>
-						<FormField
+						<RhfInput
 							control={form.control}
 							name="volumeName"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Volume Name</FormLabel>
-									<FormControl>
-										<Input placeholder="Enter volume name" {...field} />
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Volume name"
+							description="The volume to restore into."
+							placeholder="my-volume"
 						/>
-
-						<DialogFooter>
-							<Button
-								isLoading={isDeploying}
-								form="hook-form-restore-backup"
-								type="submit"
-								// disabled={
-								// 	!form.watch("backupFile") ||
-								// 	(backupType === "compose" && !form.watch("databaseType"))
-								// }
-							>
-								Restore
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-
-				<DrawerLogs
-					isOpen={isDrawerOpen}
-					onClose={() => {
-						setIsDrawerOpen(false);
-						setFilteredLogs([]);
-						setIsDeploying(false);
-						// refetch();
-					}}
-					filteredLogs={filteredLogs}
-				/>
-			</DialogContent>
-		</Dialog>
+						{logs.length > 0 && (
+							<VirtualLogList logs={logs} noTimestamp className="h-80" />
+						)}
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

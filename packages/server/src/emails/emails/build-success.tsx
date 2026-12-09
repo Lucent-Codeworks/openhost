@@ -5,13 +5,13 @@ import {
 	Head,
 	Heading,
 	Html,
-	Img,
 	Link,
 	Preview,
 	Section,
 	Tailwind,
 	Text,
 } from "@react-email/components";
+import { BrandMark } from "../brand";
 import { emailTailwindConfig } from "../tailwind-config";
 
 export type TemplateProps = {
@@ -24,10 +24,10 @@ export type TemplateProps = {
 };
 
 export const BuildSuccessEmail = ({
-	projectName = "dokploy",
+	projectName = "my-project",
 	applicationName = "frontend",
 	applicationType = "application",
-	buildLink = "https://dokploy.com/projects/dokploy-test/applications/dokploy-test",
+	buildLink = "https://example.com/dashboard/project",
 	date = "2023-05-01T00:00:00.000Z",
 	environmentName = "production",
 }: TemplateProps) => {
@@ -40,15 +40,7 @@ export const BuildSuccessEmail = ({
 				<Body className="bg-white my-auto mx-auto font-sans px-2">
 					<Container className="border border-solid border-[#eaeaea] rounded-lg my-[40px] mx-auto p-[20px] max-w-[465px]">
 						<Section className="mt-[32px]">
-							<Img
-								src={
-									"https://raw.githubusercontent.com/Dokploy/dokploy/refs/heads/canary/apps/dokploy/logo.png"
-								}
-								width="100"
-								height="50"
-								alt="Dokploy"
-								className="my-0 mx-auto"
-							/>
+							<BrandMark />
 						</Section>
 						<Heading className="text-black text-[24px] font-normal text-center p-0 my-[30px] mx-0">
 							Build success for <strong>{applicationName}</strong>

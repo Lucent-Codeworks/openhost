@@ -7,14 +7,13 @@ import {
 	Heading,
 	Hr,
 	Html,
-	Img,
-	Link,
 	Preview,
 	Row,
 	Section,
 	Tailwind,
 	Text,
 } from "@react-email/components";
+import { BrandMark } from "../brand";
 import { emailTailwindConfig } from "../tailwind-config";
 
 export type TemplateProps = {
@@ -30,13 +29,13 @@ export const TrialExpiringEmail = ({
 	planName = "Hobby",
 	daysRemaining = 3,
 	endsOn = "2024-01-01",
-	billingUrl = "https://app.dokploy.com/dashboard/settings/billing",
+	billingUrl = "https://example.com/dashboard/settings/billing",
 }: TemplateProps) => {
 	const dayLabel = daysRemaining === 1 ? "day" : "days";
 	const previewText =
 		daysRemaining === 1
-			? "Your Dokploy trial ends tomorrow"
-			: `Your Dokploy trial ends in ${daysRemaining} ${dayLabel}`;
+			? "Your openhost trial ends tomorrow"
+			: `Your openhost trial ends in ${daysRemaining} ${dayLabel}`;
 
 	return (
 		<Html>
@@ -46,13 +45,7 @@ export const TrialExpiringEmail = ({
 				<Body className="bg-[#f4f4f5] my-auto mx-auto font-sans">
 					<Container className="my-[40px] mx-auto max-w-[520px]">
 						<Section className="bg-[#09090b] rounded-t-xl px-[40px] py-[32px] text-center">
-							<Img
-								src="https://raw.githubusercontent.com/Dokploy/website/1305b14577d1516a79a2d121e54dc7406a6785d5/apps/docs/public/logo-dokploy-blackpng.png"
-								width="190"
-								height="120"
-								alt="Dokploy"
-								className="my-0 mx-auto"
-							/>
+							<BrandMark dark />
 						</Section>
 
 						<Section className="bg-white px-[40px] py-[32px]">
@@ -113,22 +106,7 @@ export const TrialExpiringEmail = ({
 
 						<Section className="bg-[#fafafa] rounded-b-xl px-[40px] py-[24px] text-center border-t border-solid border-[#e4e4e7]">
 							<Text className="text-[#a1a1aa] text-[12px] leading-[18px] m-0">
-								This is an automated email from{" "}
-								<Link
-									href="https://dokploy.com"
-									className="text-[#71717a] underline"
-								>
-									Dokploy Cloud
-								</Link>
-								. If you have any questions about your billing, please contact
-								our{" "}
-								<Link
-									href="https://discord.gg/2tBnJ3jDJc"
-									className="text-[#71717a] underline"
-								>
-									support team
-								</Link>
-								.
+								This is an automated email from openhost.
 							</Text>
 						</Section>
 					</Container>

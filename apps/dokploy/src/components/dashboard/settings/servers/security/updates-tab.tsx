@@ -1,6 +1,11 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import { formatDistanceToNow } from "date-fns";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Badge } from "~/components/ui/badge";
 import { api } from "~/utils/api";
 import { ErrorState, LoadingState, SectionHeader } from "./section-header";
 
@@ -14,7 +19,7 @@ export const UpdatesTab = ({ serverId }: Props) => {
 	const { data, isPending, isError, error, refetch, isRefetching } =
 		api.serverSecurity.pendingUpdates.useQuery({ serverId }, { retry: false });
 
-	if (isPending) return <LoadingState label="Checking pending updates..." />;
+	if (isPending) return <LoadingState label="Checking pending updates" />;
 	if (isError)
 		return (
 			<ErrorState
@@ -31,7 +36,7 @@ export const UpdatesTab = ({ serverId }: Props) => {
 		Date.now() - data.listsUpdatedAt > STALE_PACKAGE_LISTS_MS;
 
 	return (
-		<div className="flex flex-col gap-4">
+		<SpaceBetween size="l">
 			<SectionHeader
 				title="Updates"
 				description="Operating system security patches available for this server."
@@ -40,74 +45,90 @@ export const UpdatesTab = ({ serverId }: Props) => {
 			/>
 
 			{!data.supported ? (
-				<AlertBlock type="info">
+				<Alert type="info">
 					Update checks are only supported on Debian and Ubuntu servers.
-				</AlertBlock>
+				</Alert>
 			) : !data.checkSucceeded ? (
-				<AlertBlock type="error">
-					Couldn't read the pending updates from apt. Run{" "}
-					<code>apt list --upgradable</code> on the server to see the error.
-				</AlertBlock>
+				<Alert type="error" header="Couldn't read the pending updates from apt">
+					Run <Box variant="code">apt list --upgradable</Box> on the server to
+					see the error.
+				</Alert>
 			) : (
-				<div className="grid gap-4 md:grid-cols-2">
-					<div className="md:col-span-2">
-						{listsAreStale ? (
-							<AlertBlock type="warning">
-								The package lists{" "}
-								{data.listsUpdatedAt
-									? `were last refreshed ${formatDistanceToNow(data.listsUpdatedAt, { addSuffix: true })}`
-									: "have never been refreshed"}
-								, so this list may be missing updates. Run{" "}
-								<code>apt update</code> on the server to refresh them.
-							</AlertBlock>
-						) : (
-							<p className="text-xs text-muted-foreground">
-								Package lists refreshed{" "}
-								{formatDistanceToNow(data.listsUpdatedAt ?? 0, {
-									addSuffix: true,
-								})}
-								.
-							</p>
-						)}
-					</div>
-					<div className="rounded-lg border p-4">
-						<div className="flex items-center justify-between">
-							<h4 className="text-sm font-semibold">
-								Pending security updates
-							</h4>
-							<Badge variant={pending.length > 0 ? "yellow" : "green"}>
-								{pending.length}
-							</Badge>
-						</div>
-						{pending.length > 0 ? (
-							<div className="mt-3 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+				<SpaceBetween size="l">
+					{listsAreStale ? (
+						<Alert type="warning">
+							The package lists{" "}
+							{data.listsUpdatedAt
+								? `were last refreshed ${formatDistanceToNow(data.listsUpdatedAt, { addSuffix: true })}`
+								: "have never been refreshed"}
+							, so this list may be missing updates. Run{" "}
+							<Box variant="code">apt update</Box> on the server to refresh
+							them.
+						</Alert>
+					) : (
+						<Box variant="small" color="text-body-secondary">
+							Package lists refreshed{" "}
+							{formatDistanceToNow(data.listsUpdatedAt ?? 0, {
+								addSuffix: true,
+							})}
+							.
+						</Box>
+					)}
+					<Container header={<Header variant="h3">Status</Header>}>
+						<KeyValuePairs
+							columns={2}
+							items={[
+								{
+									label: "Pending security updates",
+									value: (
+										<StatusIndicator
+											type={pending.length > 0 ? "warning" : "success"}
+										>
+											{pending.length > 0
+												? `${pending.length} pending`
+												: "Up to date"}
+										</StatusIndicator>
+									),
+								},
+								{
+									label: "Reboot required",
+									value: (
+										<SpaceBetween size="xxs">
+											<StatusIndicator
+												type={data.rebootRequired ? "warning" : "success"}
+											>
+												{data.rebootRequired ? "Yes" : "No"}
+											</StatusIndicator>
+											<Box variant="small" color="text-body-secondary">
+												{data.rebootRequired
+													? `Updates to ${rebootRequiredBy.join(", ") || "system packages"} take effect after a reboot.`
+													: "No reboot is needed."}
+											</Box>
+										</SpaceBetween>
+									),
+								},
+							]}
+						/>
+					</Container>
+					{pending.length > 0 && (
+						<Container
+							header={
+								<Header variant="h3" counter={`(${pending.length})`}>
+									Packages with security updates
+								</Header>
+							}
+						>
+							<div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
 								{pending.map((pkg) => (
-									<Badge key={pkg} variant="blank" className="font-mono">
+									<Box key={pkg} variant="code">
 										{pkg}
-									</Badge>
+									</Box>
 								))}
 							</div>
-						) : (
-							<p className="mt-2 text-sm text-muted-foreground">
-								The server is up to date.
-							</p>
-						)}
-					</div>
-					<div className="rounded-lg border p-4">
-						<div className="flex items-center justify-between">
-							<h4 className="text-sm font-semibold">Reboot required</h4>
-							<Badge variant={data.rebootRequired ? "orange" : "green"}>
-								{data.rebootRequired ? "Yes" : "No"}
-							</Badge>
-						</div>
-						<p className="mt-2 text-sm text-muted-foreground">
-							{data.rebootRequired
-								? `Updates to ${rebootRequiredBy.join(", ") || "system packages"} take effect after a reboot.`
-								: "No reboot is needed."}
-						</p>
-					</div>
-				</div>
+						</Container>
+					)}
+				</SpaceBetween>
 			)}
-		</div>
+		</SpaceBetween>
 	);
 };

@@ -1,43 +1,18 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Tiles from "@cloudscape-design/components/tiles";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBoxIcon, PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
 import { dnsProviderIcons } from "~/components/icons/dns-provider-icons";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfCustom, RhfInput, RhfSelect } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const providerLabels = {
@@ -160,18 +135,36 @@ const extractErrorMessage = (err: unknown) => {
 
 interface Props {
 	dnsProviderId?: string;
+	/** Replaces the default trigger button. */
+	children?: ReactNode;
+	/** Controlled mode; without children no trigger is rendered. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
+type TestResult = { ok: true } | { ok: false; message?: string };
+
+export const HandleDnsProvider = ({
+	dnsProviderId,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	const [testResult, setTestResult] = useState<TestResult | null>(null);
 
 	const { data: provider } = api.dnsProvider.one.useQuery(
 		{ dnsProviderId: dnsProviderId || "" },
 		{ enabled: !!dnsProviderId && isOpen },
 	);
 
-	const { mutateAsync, isPending, error, isError } = dnsProviderId
+	const { mutateAsync, isPending, error, isError, reset } = dnsProviderId
 		? api.dnsProvider.update.useMutation()
 		: api.dnsProvider.create.useMutation();
 
@@ -184,6 +177,13 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 	});
 
 	const providerType = form.watch("providerType");
+
+	useEffect(() => {
+		if (isOpen) {
+			setTestResult(null);
+			reset();
+		}
+	}, [isOpen, reset]);
 
 	useEffect(() => {
 		if (provider) {
@@ -218,7 +218,7 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 		}
 	}, [provider, dnsProviderId, form, isOpen]);
 
-	const onSubmit = async (data: DnsProviderForm) => {
+	const onSubmit = form.handleSubmit(async (data) => {
 		const payload: any = {
 			name: data.name,
 			config: buildConfig(data),
@@ -226,16 +226,19 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 		};
 		await mutateAsync(payload)
 			.then(() => {
-				toast.success(
-					dnsProviderId ? "DNS provider updated" : "DNS provider created",
-				);
+				notify("success", {
+					header: dnsProviderId
+						? `Updated DNS provider ${data.name}`
+						: `Added DNS provider ${data.name}`,
+				});
 				utils.dnsProvider.all.invalidate();
 				setIsOpen(false);
 			})
 			.catch(() => {});
-	};
+	});
 
 	const onTestConnection = async () => {
+		setTestResult(null);
 		const isValid = await form.trigger();
 		if (!isValid) {
 			return;
@@ -245,350 +248,259 @@ export const HandleDnsProvider = ({ dnsProviderId }: Props) => {
 			config: buildConfig(data),
 			...(dnsProviderId && { dnsProviderId }),
 		})
-			.then(() => {
-				toast.success("Connection successful");
-			})
-			.catch((err) => {
-				toast.error("Connection failed", {
-					description: extractErrorMessage(err),
-				});
-			});
+			.then(() => setTestResult({ ok: true }))
+			.catch((err) =>
+				setTestResult({ ok: false, message: extractErrorMessage(err) }),
+			);
 	};
 
+	const showTrigger = open === undefined || children !== undefined;
+
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			{dnsProviderId ? (
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<DialogTrigger asChild>
+		<>
+			{showTrigger && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					{children ??
+						(dnsProviderId ? (
 							<Button
-								variant="ghost"
-								size="icon"
-								className="text-muted-foreground"
-							>
-								<PenBoxIcon className="size-4" />
-								<span className="sr-only">Edit provider</span>
-							</Button>
-						</DialogTrigger>
-					</TooltipTrigger>
-					<TooltipContent>Edit provider</TooltipContent>
-				</Tooltip>
-			) : (
-				<DialogTrigger asChild>
-					<Button>
-						<PlusIcon className="size-4" />
-						Add Provider
-					</Button>
-				</DialogTrigger>
+								variant="icon"
+								iconName="edit"
+								ariaLabel="Edit provider"
+							/>
+						) : (
+							<Button variant="primary">Add provider</Button>
+						))}
+				</Trigger>
 			)}
-			<DialogContent className="max-h-screen overflow-y-auto sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>
-						{dnsProviderId ? "Update DNS Provider" : "Add DNS Provider"}
-					</DialogTitle>
-					<DialogDescription>
-						Connect a DNS provider to create records for your domains
-						automatically instead of setting them up by hand.
-					</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				<Form {...form}>
-					<form
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
-					>
-						<FormField
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				size="medium"
+				header={dnsProviderId ? "Edit DNS provider" : "Add DNS provider"}
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel={dnsProviderId ? "Save changes" : "Add provider"}
+						onPrimary={() => void onSubmit()}
+						loading={isPending}
+						extra={
+							<Button
+								loading={isTesting}
+								onClick={() => void onTestConnection()}
+							>
+								Test connection
+							</Button>
+						}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void onSubmit();
+					}}
+				>
+					<SpaceBetween size="l">
+						<Box variant="p" color="text-body-secondary">
+							Connect a DNS provider to create records for your domains
+							automatically instead of setting them up by hand.
+						</Box>
+						{isError && (
+							<Alert type="error" header="Couldn't save the DNS provider">
+								{error?.message}
+							</Alert>
+						)}
+						{testResult &&
+							(testResult.ok ? (
+								<Alert
+									type="success"
+									dismissible
+									onDismiss={() => setTestResult(null)}
+								>
+									Connection successful.
+								</Alert>
+							) : (
+								<Alert
+									type="error"
+									header="Connection failed"
+									dismissible
+									onDismiss={() => setTestResult(null)}
+								>
+									{testResult.message}
+								</Alert>
+							))}
+						<RhfInput
 							control={form.control}
 							name="name"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Name</FormLabel>
-									<FormControl>
-										<Input placeholder="prod-cloudflare" {...field} />
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Name"
+							constraintText="Letters, numbers, dashes and underscores."
+							placeholder="prod-cloudflare"
 						/>
-						<FormField
+						<RhfCustom
 							control={form.control}
 							name="providerType"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Provider</FormLabel>
-									<Select
-										onValueChange={field.onChange}
-										value={field.value}
-										disabled={!!dnsProviderId}
-									>
-										<FormControl>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a provider" />
-											</SelectTrigger>
-										</FormControl>
-										<SelectContent>
-											{Object.entries(providerLabels).map(([value, label]) => {
-												const ProviderIcon =
-													dnsProviderIcons[value as ProviderType];
-												return (
-													<SelectItem key={value} value={value}>
-														<div className="flex flex-row items-center gap-2">
-															<ProviderIcon className="size-4 shrink-0" />
-															{label}
-														</div>
-													</SelectItem>
-												);
-											})}
-										</SelectContent>
-									</Select>
-									<FormMessage />
-								</FormItem>
+							label="Provider"
+							description={
+								dnsProviderId
+									? "The provider type can't be changed after creation."
+									: undefined
+							}
+							render={({ value, onChange }) => (
+								<Tiles
+									value={value}
+									onChange={({ detail }) => onChange(detail.value)}
+									columns={3}
+									items={Object.entries(providerLabels).map(([type, label]) => {
+										const ProviderIcon = dnsProviderIcons[type as ProviderType];
+										return {
+											value: type,
+											label,
+											disabled: !!dnsProviderId,
+											image: <ProviderIcon className="size-8" />,
+										};
+									})}
+								/>
 							)}
 						/>
 
 						{providerType === "cloudflare" && (
-							<FormField
+							<RhfInput
 								control={form.control}
 								name="apiToken"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>API Token</FormLabel>
-										<FormControl>
-											<Input type="password" {...field} />
-										</FormControl>
-										<FormDescription>
-											Create a token scoped to Zone → DNS → Edit for the zones
-											you want Dokploy to manage. Avoid the Global API Key.
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="API token"
+								type="password"
+								constraintText="Create a token scoped to Zone → DNS → Edit for the zones you want to manage. Avoid the Global API Key."
 							/>
 						)}
 
 						{providerType === "route53" && (
 							<>
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="accessKeyId"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Access Key ID</FormLabel>
-											<FormControl>
-												<Input {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Access key ID"
 								/>
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="secretAccessKey"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Secret Access Key</FormLabel>
-											<FormControl>
-												<Input type="password" {...field} />
-											</FormControl>
-											<FormDescription>
-												Use an IAM user/role scoped to{" "}
-												<code>route53:ListHostedZones</code>,{" "}
-												<code>route53:ListResourceRecordSets</code> and{" "}
-												<code>route53:ChangeResourceRecordSets</code> — avoid
-												root account credentials.
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Secret access key"
+									type="password"
+									constraintText={
+										<>
+											Use an IAM user or role scoped to{" "}
+											<code>route53:ListHostedZones</code>,{" "}
+											<code>route53:ListResourceRecordSets</code> and{" "}
+											<code>route53:ChangeResourceRecordSets</code>. Avoid root
+											account credentials.
+										</>
+									}
 								/>
 							</>
 						)}
 
 						{providerType === "porkbun" && (
 							<>
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="apiKey"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>API Key</FormLabel>
-											<FormControl>
-												<Input {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="API key"
 								/>
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="secretApiKey"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Secret API Key</FormLabel>
-											<FormControl>
-												<Input type="password" {...field} />
-											</FormControl>
-											<FormDescription>
-												Create API keys at porkbun.com/account/api and make sure
-												API access is enabled for the domains you want Dokploy
-												to manage.
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Secret API key"
+									type="password"
+									constraintText="Create API keys at porkbun.com/account/api and make sure API access is enabled for the domains you want to manage."
 								/>
 							</>
 						)}
 
 						{providerType === "infomaniak" && (
-							<FormField
+							<RhfInput
 								control={form.control}
 								name="apiToken"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>API Token</FormLabel>
-										<FormControl>
-											<Input type="password" {...field} />
-										</FormControl>
-										<FormDescription>
-											Create a token at manager.infomaniak.com with the{" "}
-											<code>domain:read</code>, <code>dns:read</code> and{" "}
-											<code>dns:write</code> scopes.
-										</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="API token"
+								type="password"
+								constraintText={
+									<>
+										Create a token at manager.infomaniak.com with the{" "}
+										<code>domain:read</code>, <code>dns:read</code> and{" "}
+										<code>dns:write</code> scopes.
+									</>
+								}
 							/>
 						)}
 
 						{providerType === "ovh" && (
 							<>
-								<FormField
+								<RhfSelect
 									control={form.control}
 									name="endpoint"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>API Endpoint</FormLabel>
-											<Select
-												onValueChange={field.onChange}
-												value={field.value}
-											>
-												<FormControl>
-													<SelectTrigger>
-														<SelectValue placeholder="Select an endpoint" />
-													</SelectTrigger>
-												</FormControl>
-												<SelectContent>
-													{Object.entries(ovhEndpointLabels).map(
-														([value, label]) => (
-															<SelectItem key={value} value={value}>
-																{label}
-															</SelectItem>
-														),
-													)}
-												</SelectContent>
-											</Select>
-											<FormMessage />
-										</FormItem>
+									label="API endpoint"
+									placeholder="Choose an endpoint"
+									options={Object.entries(ovhEndpointLabels).map(
+										([value, label]) => ({ value, label }),
 									)}
 								/>
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="applicationKey"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Application Key</FormLabel>
-											<FormControl>
-												<Input {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Application key"
 								/>
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="applicationSecret"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Application Secret</FormLabel>
-											<FormControl>
-												<Input type="password" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Application secret"
+									type="password"
 								/>
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="consumerKey"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Consumer Key</FormLabel>
-											<FormControl>
-												<Input type="password" {...field} />
-											</FormControl>
-											<FormDescription>
-												Create the three keys at once on
-												api.ovh.com/createToken, with exactly these five rights:
-												<br />
-												<code>GET /domain/zone</code>
-												<br />
-												<code>GET /domain/zone/*</code>
-												<br />
-												<code>POST /domain/zone/*</code>
-												<br />
-												<code>PUT /domain/zone/*</code>
-												<br />
-												<code>DELETE /domain/zone/*</code>
-												<br />
-												The first one lists your zones and has to be granted on
-												its own: OVH matches rights per exact path, so{" "}
-												<code>/domain/zone/*</code> does not cover it.
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Consumer key"
+									type="password"
+									constraintText={
+										<>
+											Create the three keys at once on api.ovh.com/createToken,
+											with exactly these five rights:
+											<br />
+											<code>GET /domain/zone</code>
+											<br />
+											<code>GET /domain/zone/*</code>
+											<br />
+											<code>POST /domain/zone/*</code>
+											<br />
+											<code>PUT /domain/zone/*</code>
+											<br />
+											<code>DELETE /domain/zone/*</code>
+											<br />
+											The first one lists your zones and has to be granted on
+											its own: OVH matches rights per exact path, so{" "}
+											<code>/domain/zone/*</code> does not cover it.
+										</>
+									}
 								/>
-								<FormField
+								<RhfInput
 									control={form.control}
 									name="zone"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Zone (optional)</FormLabel>
-											<FormControl>
-												<Input placeholder="example.com" {...field} />
-											</FormControl>
-											<FormDescription>
-												Restrict this provider to a single DNS zone: Dokploy
-												will only list and change records in it. Leave empty to
-												use every zone the credentials can access. When set, the{" "}
-												<code>GET /domain/zone</code> right is not needed. This
-												is enforced by Dokploy only, so also limit the OVH token
-												to that zone if you need a hard guarantee.
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Zone"
+									optional
+									placeholder="example.com"
+									constraintText={
+										<>
+											Restrict this provider to a single DNS zone: only records
+											in it are listed and changed. Leave empty to use every
+											zone the credentials can access. When set, the{" "}
+											<code>GET /domain/zone</code> right is not needed. This is
+											enforced here only, so also limit the OVH token to that
+											zone if you need a hard guarantee.
+										</>
+									}
 								/>
 							</>
 						)}
-
-						<DialogFooter className="flex w-full flex-row justify-between gap-2 sm:justify-between">
-							<Button
-								type="button"
-								variant="secondary"
-								isLoading={isTesting}
-								onClick={onTestConnection}
-							>
-								Test Connection
-							</Button>
-							<Button type="submit" isLoading={isPending}>
-								{dnsProviderId ? "Update" : "Create"}
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

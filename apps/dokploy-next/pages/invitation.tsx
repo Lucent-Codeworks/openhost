@@ -30,7 +30,6 @@ import { authClient } from "@/lib/auth-client";
 import { appRouter } from "@/server/api/root";
 import { api } from "@/utils/api";
 import { generateServerSideHelper } from "@/utils/create-server-helpers";
-import { useWhitelabelingPublic } from "@/utils/hooks/use-whitelabeling";
 
 const registerSchema = z
 	.object({
@@ -89,7 +88,6 @@ const Invitation = ({
 	userAlreadyExists,
 }: Props) => {
 	const router = useRouter();
-	const { config: whitelabeling } = useWhitelabelingPublic();
 	const { data } = api.user.getUserByToken.useQuery(
 		{
 			token,
@@ -160,19 +158,7 @@ const Invitation = ({
 				<div className="flex flex-col items-center gap-4 w-full">
 					<CardTitle className="text-2xl font-bold flex items-center gap-2">
 						<Link href="/" className="flex flex-row items-center gap-2">
-							<Logo
-								className="size-12"
-								logoUrl={
-									whitelabeling?.loginLogoUrl ||
-									whitelabeling?.logoUrl ||
-									undefined
-								}
-								logoLightUrl={
-									whitelabeling?.loginLogoLightUrl ||
-									whitelabeling?.logoLightUrl ||
-									undefined
-								}
-							/>
+							<Logo className="size-12" />
 						</Link>
 						Invitation
 					</CardTitle>
@@ -343,7 +329,6 @@ export async function getServerSideProps(ctx: GetServerSidePropsContext) {
 	const helpers = generateServerSideHelper(appRouter, ctx);
 	// Prefetch the public branding so the invitation logo and app name render
 	// correctly on the server (no flash of default branding).
-	await helpers.whitelabeling.getPublic.prefetch();
 
 	const { query } = ctx;
 

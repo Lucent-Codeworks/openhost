@@ -10,7 +10,6 @@ vi.mock("@dokploy/server/index", () => ({
 		return isCloud;
 	},
 	deleteOrganization: vi.fn(),
-	hasValidLicense: vi.fn(async () => false),
 	sendInvitationEmail: vi.fn(),
 	withInstanceOwnerLock: mockWithInstanceOwnerLock,
 }));

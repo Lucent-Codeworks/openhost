@@ -27,7 +27,6 @@ import {
 	findProjectById,
 	findRedisById,
 	findUserById,
-	hasActiveCloudServers,
 	IS_CLOUD,
 	updateProjectById,
 	updateUser,
@@ -93,11 +92,7 @@ export const projectRouter = createTRPCRouter({
 
 				const admin = await findUserById(ctx.user.ownerId);
 
-				if (
-					IS_CLOUD &&
-					admin.serversQuantity === 0 &&
-					!(await hasActiveCloudServers(ctx.session.activeOrganizationId))
-				) {
+				if (IS_CLOUD && admin.serversQuantity === 0) {
 					throw new TRPCError({
 						code: "NOT_FOUND",
 						message: "No servers available, Please subscribe to a plan",
@@ -278,6 +273,7 @@ export const projectRouter = createTRPCRouter({
 								columns: {
 									applicationId: true,
 									name: true,
+									serverId: true,
 									applicationStatus: true,
 								},
 							},
@@ -286,6 +282,7 @@ export const projectRouter = createTRPCRouter({
 								columns: {
 									libsqlId: true,
 									name: true,
+									serverId: true,
 									applicationStatus: true,
 								},
 							},
@@ -294,6 +291,7 @@ export const projectRouter = createTRPCRouter({
 								columns: {
 									mariadbId: true,
 									name: true,
+									serverId: true,
 									applicationStatus: true,
 								},
 							},
@@ -302,6 +300,7 @@ export const projectRouter = createTRPCRouter({
 								columns: {
 									mongoId: true,
 									name: true,
+									serverId: true,
 									applicationStatus: true,
 								},
 							},
@@ -310,6 +309,7 @@ export const projectRouter = createTRPCRouter({
 								columns: {
 									mysqlId: true,
 									name: true,
+									serverId: true,
 									applicationStatus: true,
 								},
 							},
@@ -321,6 +321,7 @@ export const projectRouter = createTRPCRouter({
 								columns: {
 									postgresId: true,
 									name: true,
+									serverId: true,
 									applicationStatus: true,
 								},
 							},
@@ -329,6 +330,7 @@ export const projectRouter = createTRPCRouter({
 								columns: {
 									redisId: true,
 									name: true,
+									serverId: true,
 									applicationStatus: true,
 								},
 							},
@@ -337,6 +339,7 @@ export const projectRouter = createTRPCRouter({
 								columns: {
 									composeId: true,
 									name: true,
+									serverId: true,
 									composeStatus: true,
 								},
 							},
@@ -365,6 +368,7 @@ export const projectRouter = createTRPCRouter({
 							columns: {
 								applicationId: true,
 								name: true,
+								serverId: true,
 								applicationStatus: true,
 							},
 						},
@@ -372,36 +376,47 @@ export const projectRouter = createTRPCRouter({
 							columns: {
 								mariadbId: true,
 								name: true,
+								serverId: true,
+								applicationStatus: true,
 							},
 						},
 						mongo: {
 							columns: {
 								mongoId: true,
 								name: true,
+								serverId: true,
+								applicationStatus: true,
 							},
 						},
 						mysql: {
 							columns: {
 								mysqlId: true,
 								name: true,
+								serverId: true,
+								applicationStatus: true,
 							},
 						},
 						postgres: {
 							columns: {
 								postgresId: true,
 								name: true,
+								serverId: true,
+								applicationStatus: true,
 							},
 						},
 						redis: {
 							columns: {
 								redisId: true,
 								name: true,
+								serverId: true,
+								applicationStatus: true,
 							},
 						},
 						compose: {
 							columns: {
 								composeId: true,
 								name: true,
+								serverId: true,
 								composeStatus: true,
 							},
 						},
@@ -409,6 +424,8 @@ export const projectRouter = createTRPCRouter({
 							columns: {
 								libsqlId: true,
 								name: true,
+								serverId: true,
+								applicationStatus: true,
 							},
 						},
 					},

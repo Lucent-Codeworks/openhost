@@ -1,21 +1,21 @@
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Form from "@cloudscape-design/components/form";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import type { CompletionSource } from "@codemirror/autocomplete";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { Eye, EyeOff } from "lucide-react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type Control, Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { RhfToggle } from "~/components/kit/rhf";
+import { CodeEditor } from "~/components/shared/code-editor";
 import { useEnvCompletionSource } from "~/components/shared/env-autocomplete";
-import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-} from "~/components/ui/form";
-import { Secrets } from "~/components/ui/secrets";
-import { Switch } from "~/components/ui/switch";
+import { VaultImportDialog } from "~/components/shared/vault-import-dialog";
 import { api } from "~/utils/api";
 
 const addEnvironmentSchema = z.object({
@@ -30,6 +30,98 @@ type EnvironmentSchema = z.infer<typeof addEnvironmentSchema>;
 interface Props {
 	applicationId: string;
 }
+
+/** Masked by default; masking also locks the editor so values aren't edited blind. */
+export const SecretsEditor = ({
+	title,
+	description,
+	value,
+	onChange,
+	placeholder,
+	completionSource,
+	vault,
+	lineWrapping = true,
+	className = "h-96 font-mono",
+	wrapperClassName,
+}: {
+	title: string;
+	description: ReactNode;
+	value: string;
+	onChange: (value: string) => void;
+	placeholder: string;
+	completionSource?: CompletionSource;
+	vault?: { projectId?: string; environmentId?: string };
+	lineWrapping?: boolean;
+	className?: string;
+	wrapperClassName?: string;
+}) => {
+	const [masked, setMasked] = useState(true);
+	return (
+		<SpaceBetween size="s">
+			<Header
+				variant="h3"
+				description={description}
+				actions={
+					<SpaceBetween direction="horizontal" size="xs">
+						{vault && (
+							<VaultImportDialog
+								projectId={vault.projectId}
+								environmentId={vault.environmentId}
+								currentEnv={value}
+								onImport={onChange}
+							/>
+						)}
+						<Button
+							iconSvg={masked ? <Eye /> : <EyeOff />}
+							onClick={() => setMasked((m) => !m)}
+						>
+							{masked ? "Show values" : "Hide values"}
+						</Button>
+					</SpaceBetween>
+				}
+			>
+				{title}
+			</Header>
+			<CodeEditor
+				style={
+					{
+						WebkitTextSecurity: masked ? "disc" : null,
+					} as CSSProperties
+				}
+				language="properties"
+				completionSource={completionSource}
+				disabled={masked}
+				lineWrapping={lineWrapping}
+				placeholder={placeholder}
+				className={className}
+				wrapperClassName={wrapperClassName}
+				value={value}
+				onChange={onChange}
+			/>
+		</SpaceBetween>
+	);
+};
+
+const SecretsField = ({
+	control,
+	name,
+	...props
+}: {
+	control: Control<EnvironmentSchema>;
+	name: "env" | "buildArgs" | "buildSecrets";
+} & Omit<Parameters<typeof SecretsEditor>[0], "value" | "onChange">) => (
+	<Controller
+		control={control}
+		name={name}
+		render={({ field }) => (
+			<SecretsEditor
+				{...props}
+				value={field.value ?? ""}
+				onChange={(next) => field.onChange(next)}
+			/>
+		)}
+	/>
+);
 
 export const ShowEnvironment = ({ applicationId }: Props) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
@@ -64,7 +156,6 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 		resolver: zodResolver(addEnvironmentSchema),
 	});
 
-	// Watch form values
 	const currentEnv = form.watch("env");
 	const currentBuildArgs = form.watch("buildArgs");
 	const currentBuildSecrets = form.watch("buildSecrets");
@@ -97,7 +188,7 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 			applicationId,
 		})
 			.then(async () => {
-				toast.success("Environments Added");
+				notify("success", { header: "Environment saved" });
 				// Otherwise the reset effect re-applies the pre-save cached value
 				utils.application.one.setData({ applicationId }, (prev) =>
 					prev ? { ...prev, ...formData } : prev,
@@ -106,7 +197,7 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 				await refetch();
 			})
 			.catch(() => {
-				toast.error("Error adding environment");
+				notify("error", { header: "Couldn't save the environment" });
 			});
 	};
 
@@ -119,7 +210,6 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 		});
 	};
 
-	// Add keyboard shortcut for Ctrl+S/Cmd+S
 	useEffect(() => {
 		const handleKeyDown = (e: KeyboardEvent) => {
 			if ((e.ctrlKey || e.metaKey) && e.code === "KeyS" && !isPending) {
@@ -134,122 +224,122 @@ export const ShowEnvironment = ({ applicationId }: Props) => {
 		};
 	}, [form, onSubmit, isPending]);
 
+	const isDockerfile = data?.buildType === "dockerfile";
+
 	return (
-		<Card className="bg-background px-6 pb-6">
-			<Form {...form}>
-				<form
-					onSubmit={form.handleSubmit(onSubmit)}
-					className="flex w-full flex-col gap-4"
-				>
-					<Secrets
-						name="env"
-						title="Environment Settings"
-						description={
-							<span>
-								You can add environment variables to your resource.
-								{hasChanges && (
-									<span className="text-yellow-500 ml-2">
-										(You have unsaved changes)
-									</span>
-								)}
-							</span>
-						}
-						placeholder={["NODE_ENV=production", "PORT=3000"].join("\n")}
-						completionSource={completionSource}
-						projectId={data?.environment?.projectId}
-						environmentId={data?.environment?.environmentId}
-					/>
-					{data?.buildType === "dockerfile" && (
-						<Secrets
-							name="buildArgs"
-							title="Build-time Arguments"
-							description={
-								<span>
-									Arguments are available only at build-time. See
-									documentation&nbsp;
-									<a
-										className="text-primary"
-										href="https://docs.docker.com/build/building/variables/"
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										here
-									</a>
-									.
-								</span>
-							}
-							placeholder="NPM_TOKEN=xyz"
-							completionSource={completionSource}
-						/>
-					)}
-					{data?.buildType === "dockerfile" && (
-						<Secrets
-							name="buildSecrets"
-							title="Build-time Secrets"
-							description={
-								<span>
-									Secrets are specially designed for sensitive information and
-									are only available at build-time. See documentation&nbsp;
-									<a
-										className="text-primary"
-										href="https://docs.docker.com/build/building/secrets/"
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										here
-									</a>
-									.
-								</span>
-							}
-							placeholder="NPM_TOKEN=xyz"
-							completionSource={completionSource}
-						/>
-					)}
-					{data?.buildType === "dockerfile" && (
-						<FormField
-							control={form.control}
-							name="createEnvFile"
-							render={({ field }) => (
-								<FormItem className="flex flex-row items-center justify-between p-3 border rounded-lg shadow-xs">
-									<div className="space-y-0.5">
-										<FormLabel>Create Environment File</FormLabel>
-										<FormDescription>
-											When enabled, an .env file will be created in the same
-											directory as your Dockerfile during the build process.
-											Disable this if you don't want to generate an environment
-											file.
-										</FormDescription>
-									</div>
-									<FormControl>
-										<Switch
-											checked={field.value}
-											onCheckedChange={field.onChange}
-											disabled={!canWrite}
-										/>
-									</FormControl>
-								</FormItem>
-							)}
-						/>
-					)}
-					{canWrite && (
-						<div className="flex flex-row justify-end gap-2">
+		<form
+			onSubmit={(event) => {
+				event.preventDefault();
+				void form.handleSubmit(onSubmit)();
+			}}
+		>
+			<Form
+				actions={
+					canWrite && (
+						<SpaceBetween direction="horizontal" size="xs">
 							{hasChanges && (
-								<Button type="button" variant="outline" onClick={handleCancel}>
+								<Button variant="link" onClick={handleCancel}>
 									Cancel
 								</Button>
 							)}
 							<Button
-								isLoading={isPending}
-								className="w-fit"
-								type="submit"
+								variant="primary"
+								loading={isPending}
 								disabled={!hasChanges}
+								onClick={() => void form.handleSubmit(onSubmit)()}
 							>
 								Save
 							</Button>
-						</div>
-					)}
-				</form>
+						</SpaceBetween>
+					)
+				}
+			>
+				<Container
+					header={
+						<Header
+							variant="h2"
+							description="Environment variables available to your application."
+							actions={
+								hasChanges && (
+									<StatusIndicator type="warning">
+										Unsaved changes
+									</StatusIndicator>
+								)
+							}
+						>
+							Environment
+						</Header>
+					}
+				>
+					<SpaceBetween size="xl">
+						<SecretsField
+							control={form.control}
+							name="env"
+							title="Environment variables"
+							description="Available to the running container."
+							placeholder={["NODE_ENV=production", "PORT=3000"].join("\n")}
+							completionSource={completionSource}
+							vault={{
+								projectId: data?.environment?.projectId,
+								environmentId: data?.environment?.environmentId,
+							}}
+						/>
+						{isDockerfile && (
+							<SecretsField
+								control={form.control}
+								name="buildArgs"
+								title="Build-time arguments"
+								description={
+									<>
+										Available only while building.{" "}
+										<Link
+											href="https://docs.docker.com/build/building/variables/"
+											external
+											fontSize="inherit"
+										>
+											Learn more
+										</Link>
+									</>
+								}
+								placeholder="NPM_TOKEN=xyz"
+								completionSource={completionSource}
+								vault={{}}
+							/>
+						)}
+						{isDockerfile && (
+							<SecretsField
+								control={form.control}
+								name="buildSecrets"
+								title="Build-time secrets"
+								description={
+									<>
+										For sensitive values; available only while building.{" "}
+										<Link
+											href="https://docs.docker.com/build/building/secrets/"
+											external
+											fontSize="inherit"
+										>
+											Learn more
+										</Link>
+									</>
+								}
+								placeholder="NPM_TOKEN=xyz"
+								completionSource={completionSource}
+								vault={{}}
+							/>
+						)}
+						{isDockerfile && (
+							<RhfToggle
+								control={form.control}
+								name="createEnvFile"
+								label="Create environment file"
+								description="Writes a .env file next to your Dockerfile during the build. Turn this off if you don't want one generated."
+								disabled={!canWrite}
+							/>
+						)}
+					</SpaceBetween>
+				</Container>
 			</Form>
-		</Card>
+		</form>
 	);
 };

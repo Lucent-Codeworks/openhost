@@ -1,9 +1,9 @@
-import { ExternalLink, Loader2, Trash2 } from "lucide-react";
+import Button from "@cloudscape-design/components/button";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
 import { useState } from "react";
-import { toast } from "sonner";
-import { DialogAction } from "~/components/shared/dialog-action";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
+import { notify } from "~/components/console/notify";
 import { api, type RouterOutputs } from "~/utils/api";
 
 type ServerService = RouterOutputs["server"]["getServices"][number];
@@ -71,11 +71,14 @@ export const useServerServices = (serverId: string, enabled: boolean) => {
 					await deleteLibsql({ libsqlId: service.id });
 					break;
 			}
-			toast.success(`${service.name} deleted successfully`);
+			notify("success", { header: `Deleted ${service.name}` });
 			await refetch();
 			utils.server.all.invalidate();
-		} catch (error: any) {
-			toast.error(error.message);
+		} catch (error) {
+			notify("error", {
+				header: `Couldn't delete ${service.name}`,
+				content: (error as Error).message,
+			});
 		} finally {
 			setDeletingId(null);
 		}
@@ -84,6 +87,8 @@ export const useServerServices = (serverId: string, enabled: boolean) => {
 	return { services, isLoading, deletingId, deleteService };
 };
 
+const serviceKey = (s: ServerService) => `${s.type}-${s.id}`;
+
 export const ServerServicesList = ({
 	services,
 	deletingId,
@@ -91,46 +96,65 @@ export const ServerServicesList = ({
 }: {
 	services: ServerService[];
 	deletingId: string | null;
-	onDelete: (service: ServerService) => void;
-}) => (
-	<div className="flex max-h-72 flex-col gap-2 overflow-y-auto pr-1">
-		{services.map((service) => (
-			<div
-				key={`${service.type}-${service.id}`}
-				className="flex items-center justify-between gap-2 rounded-lg border p-2"
-			>
-				<div className="flex min-w-0 flex-col gap-1">
-					<span className="truncate text-sm font-medium">{service.name}</span>
-					<Badge variant="outline" className="w-fit text-xs">
-						{serviceTypeLabel[service.type]}
-					</Badge>
-				</div>
-				<div className="flex shrink-0 items-center gap-1">
-					<a href={service.url} target="_blank" rel="noopener">
-						<Button variant="ghost" size="icon" className="h-8 w-8">
-							<ExternalLink className="h-4 w-4" />
-						</Button>
-					</a>
-					<DialogAction
-						title="Delete Service"
-						description={`This will permanently delete "${service.name}" and all its associated data.`}
-						onClick={() => onDelete(service)}
-					>
-						<Button
-							variant="ghost"
-							size="icon"
-							disabled={deletingId === service.id}
-							className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-						>
-							{deletingId === service.id ? (
-								<Loader2 className="h-4 w-4 animate-spin" />
-							) : (
-								<Trash2 className="h-4 w-4" />
-							)}
-						</Button>
-					</DialogAction>
-				</div>
-			</div>
-		))}
-	</div>
-);
+	onDelete: (service: ServerService) => Promise<void>;
+}) => {
+	const [confirming, setConfirming] = useState<string | null>(null);
+
+	return (
+		<Table
+			variant="embedded"
+			items={services}
+			trackBy={serviceKey}
+			columnDefinitions={[
+				{
+					id: "name",
+					header: "Service",
+					cell: (s) => (
+						<Link href={s.url} external>
+							{s.name}
+						</Link>
+					),
+				},
+				{
+					id: "type",
+					header: "Type",
+					cell: (s) => serviceTypeLabel[s.type] ?? s.type,
+				},
+				{
+					id: "actions",
+					header: "Actions",
+					cell: (s) =>
+						confirming === serviceKey(s) ? (
+							<SpaceBetween direction="horizontal" size="xxs">
+								<Button
+									variant="inline-link"
+									loading={deletingId === s.id}
+									onClick={async () => {
+										await onDelete(s);
+										setConfirming(null);
+									}}
+								>
+									Confirm delete
+								</Button>
+								<Button
+									variant="inline-link"
+									disabled={deletingId === s.id}
+									onClick={() => setConfirming(null)}
+								>
+									Cancel
+								</Button>
+							</SpaceBetween>
+						) : (
+							<Button
+								variant="inline-link"
+								disabled={!!deletingId}
+								onClick={() => setConfirming(serviceKey(s))}
+							>
+								Delete
+							</Button>
+						),
+				},
+			]}
+		/>
+	);
+};

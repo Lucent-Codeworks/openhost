@@ -1,52 +1,24 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ExpandableSection from "@cloudscape-design/components/expandable-section";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Code2, FileInput, Globe2, HardDrive, HelpCircle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput, RhfTextarea } from "~/components/kit/rhf";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { warnSkippedDomains } from "~/components/shared/skipped-domains-toast";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import { ScrollArea } from "~/components/ui/scroll-area";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Separator } from "~/components/ui/separator";
-import { Textarea } from "~/components/ui/textarea";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
 import { slugify } from "~/lib/slug";
-import { api } from "~/utils/api";
+import { api, type RouterOutputs } from "~/utils/api";
 import { APP_NAME_MESSAGE, APP_NAME_REGEX } from "~/utils/schema";
+import { NameField, ServerField, toServerId } from "./new-service-fields";
 
 const AddImportSchema = z.object({
 	name: z.string().min(1, { message: "Name is required" }),
@@ -54,443 +26,214 @@ const AddImportSchema = z.object({
 		.string()
 		.min(1, { message: "App name is required" })
 		.regex(APP_NAME_REGEX, { message: APP_NAME_MESSAGE }),
-	base64: z.string().min(1, { message: "Base64 content is required" }),
+	base64: z.string().min(1, { message: "Paste the exported compose" }),
 	serverId: z.string().optional(),
 });
 
 type AddImport = z.infer<typeof AddImportSchema>;
-
-type TemplateInfo = {
-	compose: string;
-	template: {
-		domains: Array<{
-			serviceName: string;
-			port: number;
-			path?: string;
-			host?: string;
-		}>;
-		envs: string[];
-		mounts: Array<{ filePath: string; content: string }>;
-	};
-};
+type Preview = RouterOutputs["compose"]["previewTemplate"];
 
 interface Props {
 	environmentId: string;
 	projectName?: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
-export const AddImport = ({ environmentId, projectName }: Props) => {
+export const AddImport = ({
+	environmentId,
+	projectName,
+	open,
+	onOpenChange,
+}: Props) => {
 	const utils = api.useUtils();
-	const [visible, setVisible] = useState(false);
-	const [previewOpen, setPreviewOpen] = useState(false);
-	const [mountOpen, setMountOpen] = useState(false);
-	const [selectedMount, setSelectedMount] = useState<{
-		filePath: string;
-		content: string;
-	} | null>(null);
-	const [templateInfo, setTemplateInfo] = useState<TemplateInfo | null>(null);
-
 	const slug = slugify(projectName);
-	const { data: isCloud } = api.settings.isCloud.useQuery();
-	const { data: servers } = api.server.withSSHKey.useQuery();
-	const shouldShowServerDropdown = !!(servers && servers.length > 0);
-
-	const { mutateAsync: previewTemplate, isPending: isProcessing } =
-		api.compose.previewTemplate.useMutation();
-	const { mutateAsync: createCompose, isPending: isCreating } =
-		api.compose.create.useMutation();
-	const { mutateAsync: importCompose, isPending: isImporting } =
-		api.compose.import.useMutation();
+	const [preview, setPreview] = useState<Preview | null>(null);
+	const [error, setError] = useState<string>();
+	const previewTemplate = api.compose.previewTemplate.useMutation();
+	const createCompose = api.compose.create.useMutation();
+	const importCompose = api.compose.import.useMutation();
 
 	const form = useForm<AddImport>({
 		defaultValues: { name: "", appName: `${slug}-`, base64: "" },
 		resolver: zodResolver(AddImportSchema),
 	});
 
-	const resetAll = () => {
+	useEffect(() => {
+		if (!open) return;
 		form.reset({ name: "", appName: `${slug}-`, base64: "" });
-		setTemplateInfo(null);
-		setPreviewOpen(false);
-		setMountOpen(false);
-		setSelectedMount(null);
-	};
+		setPreview(null);
+		setError(undefined);
+	}, [open, form, slug]);
 
-	const handleOpenChange = (open: boolean) => {
-		if (!open) resetAll();
-		setVisible(open);
-	};
-
-	const handleLoad = async (data: AddImport) => {
+	const onPreview = async (data: AddImport) => {
+		setError(undefined);
 		try {
-			const result = await previewTemplate({
-				appName: data.appName,
-				base64: data.base64.trim(),
-				serverId: data.serverId === "dokploy" ? undefined : data.serverId,
-			});
-			setTemplateInfo(result);
-			setPreviewOpen(true);
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error processing template",
+			setPreview(
+				await previewTemplate.mutateAsync({
+					appName: data.appName,
+					base64: data.base64.trim(),
+					serverId: toServerId(data.serverId),
+				}),
 			);
+		} catch (e) {
+			setError(e instanceof Error ? e.message : "Couldn't read the export.");
 		}
 	};
 
-	const handleImport = async () => {
+	const onImport = async () => {
 		const data = form.getValues();
+		setError(undefined);
 		try {
-			const compose = await createCompose({
+			const compose = await createCompose.mutateAsync({
 				name: data.name,
 				appName: data.appName,
 				environmentId,
 				composeType: "docker-compose",
-				serverId: data.serverId === "dokploy" ? undefined : data.serverId,
+				serverId: toServerId(data.serverId),
 			});
-			const { skippedDomains } = await importCompose({
+			const { skippedDomains } = await importCompose.mutateAsync({
 				composeId: compose.composeId,
 				base64: data.base64.trim(),
 			});
-			toast.success("Compose imported successfully");
+			notify("success", { header: `Compose ${data.name} imported` });
 			warnSkippedDomains(skippedDomains);
 			await utils.environment.one.invalidate({ environmentId });
-			resetAll();
-			setVisible(false);
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error importing compose",
-			);
+			onOpenChange(false);
+		} catch (e) {
+			setError(e instanceof Error ? e.message : "Couldn't import the compose.");
 		}
 	};
 
-	const handleCancelPreview = () => {
-		setPreviewOpen(false);
-		setTemplateInfo(null);
-	};
-
 	return (
-		<>
-			<Dialog open={visible} onOpenChange={handleOpenChange}>
-				<DialogTrigger className="w-full">
-					<DropdownMenuItem
-						className="w-full cursor-pointer space-x-3"
-						onSelect={(e) => e.preventDefault()}
-					>
-						<FileInput className="size-4 text-muted-foreground" />
-						<span>Import</span>
-					</DropdownMenuItem>
-				</DialogTrigger>
-				<DialogContent className="sm:max-w-xl">
-					<DialogHeader>
-						<DialogTitle>Import Compose</DialogTitle>
-						<DialogDescription>
-							Paste a base64-encoded compose export to preview and import it
-						</DialogDescription>
-					</DialogHeader>
-
-					<Form {...form}>
-						<form
-							id="hook-form-import"
-							onSubmit={form.handleSubmit(handleLoad)}
-							className="grid w-full gap-4"
-						>
-							<FormField
+		<Modal
+			visible={open}
+			onDismiss={() => onOpenChange(false)}
+			size={preview ? "large" : "medium"}
+			header={
+				<Header
+					description={
+						preview
+							? "Check what the export contains before importing it."
+							: "Paste a base64 compose export to preview and import it."
+					}
+				>
+					Import compose
+				</Header>
+			}
+			footer={
+				preview ? (
+					<ModalFooter
+						onCancel={() => onOpenChange(false)}
+						extra={<Button onClick={() => setPreview(null)}>Back</Button>}
+						primaryLabel="Import"
+						onPrimary={onImport}
+						loading={createCompose.isPending || importCompose.isPending}
+					/>
+				) : (
+					<ModalFooter
+						onCancel={() => onOpenChange(false)}
+						primaryLabel="Preview"
+						onPrimary={form.handleSubmit(onPreview)}
+						loading={previewTemplate.isPending}
+					/>
+				)
+			}
+		>
+			<SpaceBetween size="l">
+				{error && (
+					<Alert type="error" header="Import failed">
+						{error}
+					</Alert>
+				)}
+				{preview ? (
+					<ImportPreview preview={preview} />
+				) : (
+					<form onSubmit={form.handleSubmit(onPreview)}>
+						<SpaceBetween size="l">
+							<NameField
 								control={form.control}
-								name="name"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Name</FormLabel>
-										<FormControl>
-											<Input
-												placeholder="My App"
-												{...field}
-												onChange={(e) => {
-													const val = e.target.value || "";
-													form.setValue(
-														"appName",
-														`${slug}-${slugify(val.trim())}`,
-													);
-													field.onChange(val);
-												}}
-											/>
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
+								setValue={form.setValue}
+								projectSlug={slug}
+								placeholder="My app"
 							/>
-
-							{shouldShowServerDropdown && (
-								<FormField
-									control={form.control}
-									name="serverId"
-									render={({ field }) => (
-										<FormItem>
-											<TooltipProvider delayDuration={0}>
-												<Tooltip>
-													<TooltipTrigger asChild>
-														<FormLabel className="break-all w-fit flex flex-row gap-1 items-center">
-															Select a Server {!isCloud ? "(Optional)" : ""}
-															<HelpCircle className="size-4 text-muted-foreground" />
-														</FormLabel>
-													</TooltipTrigger>
-													<TooltipContent
-														className="z-999 w-[300px]"
-														align="start"
-														side="top"
-													>
-														<span>
-															If no server is selected, the compose will be
-															deployed on the server where the user is logged
-															in.
-														</span>
-													</TooltipContent>
-												</Tooltip>
-											</TooltipProvider>
-											<Select
-												onValueChange={field.onChange}
-												defaultValue={
-													field.value || (!isCloud ? "dokploy" : undefined)
-												}
-											>
-												<SelectTrigger>
-													<SelectValue
-														placeholder={
-															!isCloud ? "Dokploy" : "Select a Server"
-														}
-													/>
-												</SelectTrigger>
-												<SelectContent>
-													<SelectGroup>
-														{!isCloud && (
-															<SelectItem value="dokploy">
-																<span className="flex items-center gap-2 justify-between w-full">
-																	<span>Dokploy</span>
-																	<span className="text-muted-foreground text-xs self-center">
-																		Default
-																	</span>
-																</span>
-															</SelectItem>
-														)}
-														{servers?.map((server) => (
-															<SelectItem
-																key={server.serverId}
-																value={server.serverId}
-															>
-																<span className="flex items-center gap-2 justify-between w-full">
-																	<span>{server.name}</span>
-																	<span className="text-muted-foreground text-xs self-center">
-																		{server.ipAddress}
-																	</span>
-																</span>
-															</SelectItem>
-														))}
-														<SelectLabel>
-															Servers (
-															{(servers?.length ?? 0) + (!isCloud ? 1 : 0)})
-														</SelectLabel>
-													</SelectGroup>
-												</SelectContent>
-											</Select>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-							)}
-
-							<FormField
+							<ServerField control={form.control} name="serverId" />
+							<RhfInput
 								control={form.control}
 								name="appName"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>App Name</FormLabel>
-										<FormControl>
-											<Input placeholder="my-app" {...field} />
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="App name"
+								description="The name of the Docker service."
 							/>
-
-							<FormField
+							<RhfTextarea
 								control={form.control}
 								name="base64"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Configuration (Base64)</FormLabel>
-										<FormControl>
-											<Textarea
-												placeholder="Paste your base64-encoded compose export here..."
-												className="font-mono resize-none h-32"
-												{...field}
-											/>
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Export"
+								description="The base64 string from Export on another compose."
+								rows={6}
 							/>
-
-							<div className="flex justify-end">
-								<Button
-									type="submit"
-									variant="outline"
-									isLoading={isCreating || isProcessing}
-								>
-									Load
-								</Button>
-							</div>
-						</form>
-					</Form>
-				</DialogContent>
-			</Dialog>
-
-			{/* Preview modal */}
-			<Dialog
-				open={previewOpen}
-				onOpenChange={(open) => !open && handleCancelPreview()}
-			>
-				<DialogContent className="max-w-[60vw]">
-					<DialogHeader>
-						<DialogTitle className="text-2xl font-bold">
-							Template Information
-						</DialogTitle>
-						<DialogDescription className="space-y-2">
-							<p>Review the template information before importing</p>
-							<AlertBlock type="warning">
-								Warning: This will remove all existing environment variables,
-								mounts, and domains from this service.
-							</AlertBlock>
-						</DialogDescription>
-					</DialogHeader>
-
-					<div className="flex flex-col gap-6">
-						<div className="space-y-4">
-							<div className="flex items-center gap-2">
-								<Code2 className="h-5 w-5 text-primary" />
-								<h3 className="text-lg font-semibold">Docker Compose</h3>
-							</div>
-							<CodeEditor
-								language="yaml"
-								value={templateInfo?.compose || ""}
-								className="font-mono"
-								readOnly
-							/>
-						</div>
-
-						{templateInfo?.template.domains &&
-							templateInfo.template.domains.length > 0 && (
-								<>
-									<Separator />
-									<div className="space-y-4">
-										<div className="flex items-center gap-2">
-											<Globe2 className="h-5 w-5 text-primary" />
-											<h3 className="text-lg font-semibold">Domains</h3>
-										</div>
-										<div className="grid grid-cols-1 gap-3">
-											{templateInfo.template.domains.map((domain, index) => (
-												<div
-													key={index}
-													className="rounded-lg border bg-card p-3 text-card-foreground shadow-xs"
-												>
-													<div className="font-medium">
-														{domain.serviceName}
-													</div>
-													<div className="text-sm text-muted-foreground space-y-1">
-														<div>Port: {domain.port}</div>
-														{domain.host && <div>Host: {domain.host}</div>}
-														{domain.path && <div>Path: {domain.path}</div>}
-													</div>
-												</div>
-											))}
-										</div>
-									</div>
-								</>
-							)}
-
-						{templateInfo?.template.envs &&
-							templateInfo.template.envs.length > 0 && (
-								<>
-									<Separator />
-									<div className="space-y-4">
-										<div className="flex items-center gap-2">
-											<Code2 className="h-5 w-5 text-primary" />
-											<h3 className="text-lg font-semibold">
-												Environment Variables
-											</h3>
-										</div>
-										<div className="grid grid-cols-1 gap-2">
-											{templateInfo.template.envs.map((env, index) => (
-												<div
-													key={index}
-													className="rounded-lg truncate border bg-card p-2 font-mono text-sm"
-												>
-													{env}
-												</div>
-											))}
-										</div>
-									</div>
-								</>
-							)}
-
-						{templateInfo?.template.mounts &&
-							templateInfo.template.mounts.length > 0 && (
-								<>
-									<Separator />
-									<div className="space-y-4">
-										<div className="flex items-center gap-2">
-											<HardDrive className="h-5 w-5 text-primary" />
-											<h3 className="text-lg font-semibold">Mounts</h3>
-										</div>
-										<div className="grid grid-cols-1 gap-2">
-											{templateInfo.template.mounts.map((mount, index) => (
-												<div
-													key={index}
-													className="rounded-lg border bg-card p-2 font-mono text-sm hover:bg-accent cursor-pointer transition-colors"
-													onClick={() => {
-														setSelectedMount(mount);
-														setMountOpen(true);
-													}}
-												>
-													{mount.filePath}
-												</div>
-											))}
-										</div>
-									</div>
-								</>
-							)}
-					</div>
-
-					<div className="flex justify-end gap-2 pt-4">
-						<Button variant="outline" onClick={handleCancelPreview}>
-							Cancel
-						</Button>
-						<Button isLoading={isImporting} onClick={handleImport}>
-							Import
-						</Button>
-					</div>
-				</DialogContent>
-			</Dialog>
-
-			{/* Mount content modal */}
-			<Dialog open={mountOpen} onOpenChange={setMountOpen}>
-				<DialogContent className="max-w-[50vw]">
-					<DialogHeader>
-						<DialogTitle className="text-xl font-bold">
-							{selectedMount?.filePath}
-						</DialogTitle>
-						<DialogDescription>Mount File Content</DialogDescription>
-					</DialogHeader>
-					<ScrollArea className="h-[45vh] pr-4">
-						<CodeEditor
-							language="yaml"
-							value={selectedMount?.content || ""}
-							className="font-mono"
-							readOnly
-						/>
-					</ScrollArea>
-					<div className="flex justify-end gap-2 pt-4">
-						<Button onClick={() => setMountOpen(false)}>Close</Button>
-					</div>
-				</DialogContent>
-			</Dialog>
-		</>
+						</SpaceBetween>
+					</form>
+				)}
+			</SpaceBetween>
+		</Modal>
 	);
 };
+
+const ImportPreview = ({ preview }: { preview: Preview }) => (
+	<SpaceBetween size="m">
+		<ExpandableSection headerText="Docker compose" defaultExpanded>
+			<CodeEditor lineWrapping value={preview.compose} disabled />
+		</ExpandableSection>
+		<Table
+			variant="embedded"
+			header={
+				<Header counter={`(${preview.template.domains.length})`}>
+					Domains
+				</Header>
+			}
+			items={preview.template.domains}
+			columnDefinitions={[
+				{ id: "service", header: "Service", cell: (d) => d.serviceName },
+				{ id: "port", header: "Port", cell: (d) => d.port },
+				{ id: "host", header: "Host", cell: (d) => d.host || "Generated" },
+				{ id: "path", header: "Path", cell: (d) => d.path || "/" },
+			]}
+			empty={<Box color="text-status-inactive">No domains.</Box>}
+		/>
+		<ExpandableSection
+			headerText="Environment variables"
+			headerCounter={`(${preview.template.envs.length})`}
+		>
+			{preview.template.envs.length ? (
+				<CodeEditor
+					language="properties"
+					lineWrapping
+					value={preview.template.envs.join("\n")}
+					disabled
+				/>
+			) : (
+				<Box color="text-status-inactive">None.</Box>
+			)}
+		</ExpandableSection>
+		<ExpandableSection
+			headerText="Mounts"
+			headerCounter={`(${preview.template.mounts.length})`}
+		>
+			{preview.template.mounts.length ? (
+				<SpaceBetween size="m">
+					{preview.template.mounts.map((mount) => (
+						<ExpandableSection
+							key={mount.filePath}
+							variant="footer"
+							headerText={mount.filePath}
+						>
+							<CodeEditor lineWrapping value={mount.content} disabled />
+						</ExpandableSection>
+					))}
+				</SpaceBetween>
+			) : (
+				<Box color="text-status-inactive">None.</Box>
+			)}
+		</ExpandableSection>
+	</SpaceBetween>
+);

@@ -1,17 +1,17 @@
-import {
-	ArrowUpRightIcon,
-	BoxIcon,
-	CheckCircle2,
-	GitBranchIcon,
-	Loader2,
-} from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Tiles from "@cloudscape-design/components/tiles";
 import { useEffect, useState } from "react";
-import ConfettiExplosion from "react-confetti-explosion";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { cn } from "~/lib/utils";
+import { notify } from "~/components/console/notify";
+import { StatusIndicator } from "~/components/console/status-indicator";
 import { api } from "~/utils/api";
+import { Confetti } from "../steps/complete-step";
 import { ScreenHeading } from "./screen-heading";
 import { trackOnboarding } from "./track";
 
@@ -40,13 +40,11 @@ const TEMPLATES = [
 const OWN_OPTIONS = [
 	{
 		id: "git",
-		icon: GitBranchIcon,
 		title: "From a Git repository",
 		desc: "GitHub, GitLab or any Git URL.",
 	},
 	{
 		id: "image",
-		icon: BoxIcon,
 		title: "From a Docker image",
 		desc: "Any public or private image.",
 	},
@@ -205,9 +203,10 @@ export const DeployScreen = ({ onFinish, onDeployed }: Props) => {
 			});
 			setDeployment(started);
 		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error deploying the template",
-			);
+			notify("error", {
+				header: "Couldn't deploy the template",
+				content: error instanceof Error ? error.message : undefined,
+			});
 		} finally {
 			setIsStarting(false);
 		}
@@ -221,107 +220,63 @@ export const DeployScreen = ({ onFinish, onDeployed }: Props) => {
 			storeDeploy(null);
 			await onFinish(target);
 		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error creating the project",
-			);
+			notify("error", {
+				header: "Couldn't create the project",
+				content: error instanceof Error ? error.message : undefined,
+			});
 			setIsLeaving(null);
 		}
 	};
 
-	const ownOptions = (
-		<div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-border rounded-2xl overflow-hidden border">
-			{OWN_OPTIONS.map((option) => (
-				<button
-					key={option.id}
-					type="button"
-					disabled={isLeaving !== null || isStarting || isDeploying}
-					onClick={() => handleOwnCode(option.id)}
-					className="group flex flex-col items-start justify-between gap-6 bg-background p-6 text-left transition-colors hover:bg-muted/40 disabled:opacity-60"
-				>
-					<div className="flex flex-col gap-3">
-						<span className="flex size-10 items-center justify-center rounded-lg border bg-muted/40">
-							<option.icon className="size-5" aria-hidden />
-						</span>
-						<div>
-							<p className="font-medium">{option.title}</p>
-							<p className="mt-1 text-sm text-muted-foreground">
-								{option.desc}
-							</p>
-						</div>
-					</div>
-					<span className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted-foreground transition-colors group-hover:text-foreground">
-						{isLeaving === option.id ? (
-							<>
-								<Loader2 className="size-3.5 animate-spin" />
-								Opening...
-							</>
-						) : (
-							"Open my project →"
-						)}
-					</span>
-				</button>
-			))}
-		</div>
+	const ownOptions = (title: string) => (
+		<Container header={<Header variant="h2">{title}</Header>}>
+			<ColumnLayout columns={2}>
+				{OWN_OPTIONS.map((option) => (
+					<SpaceBetween key={option.id} size="xs">
+						<Box variant="h4">{option.title}</Box>
+						<Box color="text-body-secondary">{option.desc}</Box>
+						<Button
+							loading={isLeaving === option.id}
+							disabled={
+								(isLeaving !== null && isLeaving !== option.id) ||
+								isStarting ||
+								isDeploying
+							}
+							onClick={() => handleOwnCode(option.id)}
+						>
+							Open my project
+						</Button>
+					</SpaceBetween>
+				))}
+			</ColumnLayout>
+		</Container>
 	);
 
 	if (deployment && deployStatus === "done") {
 		return (
-			<section className="flex flex-col gap-10">
-				<div className="fixed inset-x-0 top-0 flex justify-center pointer-events-none">
-					<ConfettiExplosion
-						duration={3000}
-						force={0.35}
-						particleCount={200}
-						width={1200}
-						zIndex={60}
-					/>
-				</div>
+			<SpaceBetween size="xl">
+				<Confetti />
 				<ScreenHeading
-					eyebrow={
-						<>
-							<CheckCircle2 className="size-3.5" />
-							Live
-						</>
-					}
+					eyebrow="Live"
 					title={`${template?.name ?? "Your app"} is running.`}
 				>
 					Your first deploy worked, on your own server. Open it, or deploy your
 					own app next.
 				</ScreenHeading>
-
 				{deployment.url && (
-					<div className="flex flex-col overflow-hidden rounded-2xl border">
-						<div className="flex items-center gap-2 border-b bg-muted/30 px-5 py-3">
-							<span className="size-2 shrink-0 rounded-full bg-green-500" />
-							<span className="font-mono text-xs text-muted-foreground">
-								Reachable now
-							</span>
-						</div>
-						<a
-							href={deployment.url}
-							target="_blank"
-							rel="noreferrer"
-							className="flex items-center justify-between gap-3 p-5 transition-colors hover:bg-muted/40"
-						>
-							<span className="truncate font-mono text-sm">
+					<Container>
+						<SpaceBetween size="xs">
+							<StatusIndicator type="success">Reachable now</StatusIndicator>
+							<Link href={deployment.url} external>
 								{deployment.url}
-							</span>
-							<ArrowUpRightIcon className="size-4 shrink-0" />
-						</a>
-					</div>
+							</Link>
+						</SpaceBetween>
+					</Container>
 				)}
-
-				<div className="flex flex-col gap-4">
-					<span className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">
-						Next, your own code
-					</span>
-					{ownOptions}
-				</div>
-
+				{ownOptions("Next, your own code")}
 				<Button
-					size="lg"
-					className="w-fit px-8"
-					isLoading={isLeaving === "dashboard"}
+					variant="primary"
+					loading={isLeaving === "dashboard"}
 					onClick={async () => {
 						setIsLeaving("dashboard");
 						storeDeploy(null);
@@ -330,114 +285,73 @@ export const DeployScreen = ({ onFinish, onDeployed }: Props) => {
 				>
 					Go to my project
 				</Button>
-			</section>
+			</SpaceBetween>
 		);
 	}
 
 	return (
-		<section className="flex flex-col gap-10">
-			<ScreenHeading
-				eyebrow={
-					<>
-						<CheckCircle2 className="size-3.5" />
-						Server connected
-					</>
-				}
-				title="Ship something."
-			>
+		<SpaceBetween size="xl">
+			<ScreenHeading eyebrow="Server connected" title="Ship something.">
 				Your server is ready. Deploy something to it right away.
 			</ScreenHeading>
-
-			<div className="flex flex-col gap-4">
-				<div className="flex flex-wrap items-baseline justify-between gap-2">
-					<span className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">
+			<Container
+				header={
+					<Header
+						variant="h2"
+						description="One click, with no repository or build settings. See an app running on your server before you connect your own code."
+						info={<Box variant="small">Recommended</Box>}
+					>
 						Start from a template
-					</span>
-					<span className="rounded-full bg-primary px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-primary-foreground">
-						Recommended
-					</span>
-				</div>
-				<div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-border rounded-2xl overflow-hidden border">
-					{TEMPLATES.map((item) => {
-						const selected = templateId === item.id;
-						return (
-							<button
-								key={item.id}
-								type="button"
-								aria-pressed={selected}
-								disabled={isStarting || isDeploying}
-								onClick={() => setTemplateId(item.id)}
-								className={cn(
-									"relative flex items-center gap-4 p-5 text-left transition-colors disabled:opacity-60",
-									selected ? "bg-muted" : "bg-background hover:bg-muted/40",
-								)}
-							>
-								<span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background">
-									<img
-										src={`https://templates.dokploy.com/blueprints/${item.id}/${item.logo}`}
-										alt=""
-										className="size-5 object-contain"
-									/>
-								</span>
-								<span className="flex flex-col">
-									<span className="font-medium">{item.name}</span>
-									<span className="text-sm text-muted-foreground">
-										{item.desc}
-									</span>
-								</span>
-								<span
-									aria-hidden
-									className={cn(
-										"ml-auto flex size-4 shrink-0 items-center justify-center rounded-full border",
-										selected ? "border-primary" : "border-muted-foreground/40",
-									)}
-								>
-									{selected && (
-										<span className="size-2 rounded-full bg-primary" />
-									)}
-								</span>
-							</button>
-						);
-					})}
-				</div>
-				<p className="text-sm text-muted-foreground">
-					One click, with no repository or build settings. See an app running on
-					your server before you connect your own code.
-				</p>
-				{deployStatus === "error" && (
-					<AlertBlock type="error">
-						The deployment failed. Try another template, or open the project to
-						read the logs.
-					</AlertBlock>
-				)}
-				{isDeploying ? (
-					<div
-						className="flex items-center gap-3 rounded-2xl border p-5 text-sm text-muted-foreground"
-						aria-live="polite"
-					>
-						<Loader2 className="size-4 shrink-0 animate-spin" />
-						Deploying {template?.name} to your server. This usually takes a
-						minute or two.
-					</div>
-				) : (
-					<Button
-						size="lg"
-						className="w-fit px-8"
-						isLoading={isStarting}
-						disabled={!serverId || !template}
-						onClick={handleDeploy}
-					>
-						{template ? `Deploy ${template.name}` : "Pick a template"}
-					</Button>
-				)}
-			</div>
-
-			<div className="flex flex-col gap-4 border-t pt-10">
-				<span className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">
-					Or deploy your own code
-				</span>
-				{ownOptions}
-			</div>
-		</section>
+					</Header>
+				}
+				footer={
+					isDeploying ? (
+						<div aria-live="polite">
+							<StatusIndicator type="loading">
+								Deploying {template?.name} to your server. This usually takes a
+								minute or two.
+							</StatusIndicator>
+						</div>
+					) : (
+						<Button
+							variant="primary"
+							loading={isStarting}
+							disabled={!serverId || !template}
+							onClick={handleDeploy}
+						>
+							{template ? `Deploy ${template.name}` : "Pick a template"}
+						</Button>
+					)
+				}
+			>
+				<SpaceBetween size="l">
+					<Tiles
+						value={templateId || null}
+						onChange={({ detail }) => setTemplateId(detail.value)}
+						columns={2}
+						items={TEMPLATES.map((item) => ({
+							value: item.id,
+							label: item.name,
+							description: item.desc,
+							disabled: isStarting || isDeploying,
+							image: (
+								<img
+									src={`https://templates.dokploy.com/blueprints/${item.id}/${item.logo}`}
+									alt=""
+									className="size-8 object-contain"
+								/>
+							),
+						}))}
+					/>
+					{deployStatus === "error" && (
+						<Alert type="error">
+							The deployment failed. Try another template, or open the project
+							to read the logs.
+						</Alert>
+					)}
+				</SpaceBetween>
+			</Container>
+			{ownOptions("Or deploy your own code")}
+		</SpaceBetween>
 	);
 };

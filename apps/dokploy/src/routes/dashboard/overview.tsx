@@ -1,9 +1,9 @@
+import Tabs from "@cloudscape-design/components/tabs";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { ShowOverviewBackups } from "~/components/dashboard/overview/show-overview-backups";
 import { ShowOverviewDeployments } from "~/components/dashboard/overview/show-overview-deployments";
 import { ShowOverviewDomains } from "~/components/dashboard/overview/show-overview-domains";
 import { ShowOverviewServices } from "~/components/dashboard/overview/show-overview-services";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { api } from "~/utils/api";
 
 const DEFAULT_TAB = "services";
@@ -51,33 +51,43 @@ function Overview() {
 	};
 
 	return (
-		<Tabs value={activeTab} onValueChange={setTab}>
-			<TabsList>
-				<TabsTrigger value="services">Services</TabsTrigger>
-				{canSeeBackups && <TabsTrigger value="backups">Backups</TabsTrigger>}
-				{canSeeDomains && <TabsTrigger value="domains">Domains</TabsTrigger>}
-				{canSeeDeployments && (
-					<TabsTrigger value="deployments">Deployments</TabsTrigger>
-				)}
-			</TabsList>
-			<TabsContent value="services">
-				<ShowOverviewServices />
-			</TabsContent>
-			{canSeeBackups && (
-				<TabsContent value="backups">
-					<ShowOverviewBackups />
-				</TabsContent>
-			)}
-			{canSeeDomains && (
-				<TabsContent value="domains">
-					<ShowOverviewDomains />
-				</TabsContent>
-			)}
-			{canSeeDeployments && (
-				<TabsContent value="deployments">
-					<ShowOverviewDeployments />
-				</TabsContent>
-			)}
-		</Tabs>
+		<Tabs
+			activeTabId={activeTab}
+			onChange={({ detail }) => setTab(detail.activeTabId)}
+			tabs={[
+				{
+					id: "services",
+					label: "Services",
+					content: <ShowOverviewServices />,
+				},
+				...(canSeeBackups
+					? [
+							{
+								id: "backups",
+								label: "Backups",
+								content: <ShowOverviewBackups />,
+							},
+						]
+					: []),
+				...(canSeeDomains
+					? [
+							{
+								id: "domains",
+								label: "Domains",
+								content: <ShowOverviewDomains />,
+							},
+						]
+					: []),
+				...(canSeeDeployments
+					? [
+							{
+								id: "deployments",
+								label: "Deployments",
+								content: <ShowOverviewDeployments />,
+							},
+						]
+					: []),
+			]}
+		/>
 	);
 }

@@ -6,8 +6,6 @@ import {
 	organization,
 	server,
 } from "@dokploy/server/db/schema";
-import { isNotCloudServer } from "@dokploy/server/services/cloud-server";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
 import { getWebServerSettings } from "@dokploy/server/services/web-server-settings";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
@@ -102,7 +100,7 @@ export const findPlanServersByUserId = async (userId: string) => {
 	const orgs = await db.query.organization.findMany({
 		where: eq(organization.ownerId, userId),
 		with: {
-			servers: { where: isNotCloudServer() },
+			servers: true,
 		},
 	});
 
@@ -335,13 +333,10 @@ export const getAccessibleServerIds = async (session: {
 		return new Set(allOrgServers.map((s) => s.serverId));
 	}
 
-	const licensed = await hasValidLicense(activeOrganizationId);
-
-	if (!licensed) {
-		return new Set(allOrgServers.map((s) => s.serverId));
-	}
-
-	return new Set(memberRecord?.accessedServers ?? []);
+	const assigned = new Set(memberRecord?.accessedServers ?? []);
+	return new Set(
+		allOrgServers.map((s) => s.serverId).filter((id) => assigned.has(id)),
+	);
 };
 
 export const assertServerAccess = async (

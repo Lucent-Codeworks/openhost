@@ -1,102 +1,49 @@
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import {
-	type ChartConfig,
-	ChartContainer,
-	ChartTooltip,
-	ChartTooltipContent,
-} from "~/components/ui/chart";
+import AreaChart from "@cloudscape-design/components/area-chart";
+import Box from "@cloudscape-design/components/box";
 import { api } from "~/utils/api";
-
-export interface RequestDistributionChartProps {
-	dateRange?: {
-		from: Date | undefined;
-		to: Date | undefined;
-	};
-}
-
-const chartConfig = {
-	views: {
-		label: "Page Views",
-	},
-	count: {
-		label: "Count",
-		color: "hsl(var(--chart-1))",
-	},
-} satisfies ChartConfig;
+import type { DateRange } from "./show-requests";
 
 export const RequestDistributionChart = ({
 	dateRange,
-}: RequestDistributionChartProps) => {
-	const { data: stats } = api.settings.readStats.useQuery(
+}: {
+	dateRange: DateRange;
+}) => {
+	const { data: stats = [], isLoading } = api.settings.readStats.useQuery(
 		{
-			dateRange: dateRange
-				? {
-						start: dateRange.from?.toISOString(),
-						end: dateRange.to?.toISOString(),
-					}
-				: undefined,
+			dateRange: {
+				start: dateRange.from?.toISOString(),
+				end: dateRange.to?.toISOString(),
+			},
 		},
-		{
-			refetchInterval: 1333,
-		},
+		{ refetchInterval: 1333 },
 	);
 
 	return (
-		<ChartContainer
-			config={chartConfig}
-			className="aspect-auto h-[200px] w-full"
-		>
-			<AreaChart
-				accessibilityLayer
-				data={stats || []}
-				margin={{
-					top: 10,
-					left: 12,
-					right: 12,
-					bottom: 0,
-				}}
-			>
-				<CartesianGrid vertical={false} />
-				<XAxis
-					dataKey="hour"
-					tickLine={false}
-					axisLine={false}
-					tickMargin={8}
-					tickFormatter={(value) =>
-						new Date(value).toLocaleTimeString([], {
-							hour: "2-digit",
-							minute: "2-digit",
-						})
-					}
-				/>
-				<YAxis
-					tickLine={false}
-					axisLine={false}
-					tickMargin={8}
-					allowDataOverflow={false}
-					domain={[0, "auto"]}
-				/>
-				<ChartTooltip
-					cursor={false}
-					content={<ChartTooltipContent indicator="line" />}
-					labelFormatter={(value) =>
-						new Date(value).toLocaleString([], {
-							month: "short",
-							day: "numeric",
-							hour: "2-digit",
-							minute: "2-digit",
-						})
-					}
-				/>
-				<Area
-					dataKey="count"
-					type="monotone"
-					isAnimationActive={false}
-					fill="hsl(var(--chart-1))"
-					fillOpacity={0.4}
-					stroke="hsl(var(--chart-1))"
-				/>
-			</AreaChart>
-		</ChartContainer>
+		<AreaChart
+			height={200}
+			statusType={isLoading ? "loading" : "finished"}
+			loadingText="Loading requests"
+			series={[
+				{
+					title: "Requests",
+					type: "area",
+					data: stats.map((s) => ({ x: new Date(s.hour), y: s.count })),
+				},
+			]}
+			xScaleType="time"
+			xTitle="Time"
+			yTitle="Requests"
+			hideFilter
+			hideLegend
+			i18nStrings={{
+				xTickFormatter: (d) =>
+					d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+			}}
+			empty={
+				<Box textAlign="center" color="inherit">
+					No requests in this range.
+				</Box>
+			}
+		/>
 	);
 };

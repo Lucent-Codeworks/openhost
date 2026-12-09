@@ -1,14 +1,10 @@
-import { Settings } from "lucide-react";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import { useState } from "react";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -17,40 +13,37 @@ interface Props {
 }
 
 export const ShowNodeConfig = ({ nodeId, serverId }: Props) => {
-	const { data } = api.swarm.getNodeInfo.useQuery({
-		nodeId,
-		serverId,
-	});
+	const [visible, setVisible] = useState(false);
+	const { data, isLoading } = api.swarm.getNodeInfo.useQuery(
+		{ nodeId, serverId },
+		{ enabled: visible },
+	);
 	return (
-		<Dialog>
-			<DialogTrigger asChild>
-				<Button variant="outline" size="sm">
-					<Settings className="h-4 w-4 mr-2" />
-					Config
-				</Button>
-			</DialogTrigger>
-			<DialogContent className={"sm:max-w-5xl"}>
-				<DialogHeader>
-					<DialogTitle>Node Config</DialogTitle>
-					<DialogDescription>
-						See in detail the metadata of this node
-					</DialogDescription>
-				</DialogHeader>
-				<div className="text-wrap rounded-lg border p-4 text-sm sm:max-w-236 bg-card max-h-[70vh] overflow-auto ">
-					<code>
-						<pre className="whitespace-pre-wrap wrap-break-word items-center justify-center">
-							{/* {JSON.stringify(data, null, 2)} */}
-							<CodeEditor
-								language="json"
-								lineWrapping={false}
-								lineNumbers={false}
-								readOnly
-								value={JSON.stringify(data, null, 2)}
-							/>
-						</pre>
-					</code>
-				</div>
-			</DialogContent>
-		</Dialog>
+		<>
+			<Button onClick={() => setVisible(true)}>Config</Button>
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="large"
+				header={
+					<Header description="The node's full metadata.">Node config</Header>
+				}
+				footer={
+					<ModalFooter onCancel={() => setVisible(false)} cancelLabel="Close" />
+				}
+			>
+				{isLoading ? (
+					<StatusIndicator type="loading">Loading the config</StatusIndicator>
+				) : (
+					<CodeEditor
+						language="json"
+						lineNumbers={false}
+						readOnly
+						wrapperClassName="h-[60vh] font-mono"
+						value={JSON.stringify(data, null, 2)}
+					/>
+				)}
+			</Modal>
+		</>
 	);
 };

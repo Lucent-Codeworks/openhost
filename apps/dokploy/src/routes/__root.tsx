@@ -8,50 +8,57 @@ import {
 } from "@tanstack/react-router";
 import { ThemeProvider } from "next-themes";
 import type { ReactNode } from "react";
+import { useCloudscapeSetup } from "~/components/console/cloudscape-setup";
 import { SearchCommand } from "~/components/dashboard/search-command";
 import { Analytics } from "~/components/shared/analytics";
 import { ErrorPage } from "~/components/shared/error-page";
 import { SensitiveActionDialog } from "~/components/shared/sensitive-action-dialog";
-import { Toaster } from "~/components/ui/sonner";
-import { TooltipProvider } from "~/components/ui/tooltip";
 import { fetchDocumentProps } from "~/lib/api-fetch";
 import type { DocumentProps } from "~/lib/endpoints";
 import type { RouterContext } from "~/router";
 import appCss from "../styles.css?url";
 
 const DEFAULT_DESCRIPTION =
-	"The Open Source alternative to Netlify, Vercel, Heroku.";
+	"Deploy and run applications and databases on your own servers.";
 
 const NavigationProgress = () => {
 	const loading = useRouterState({ select: (s) => s.status === "pending" });
 	if (!loading) return null;
 	return (
-		<div className="fixed inset-x-0 top-0 z-[9999] h-[3px] animate-pulse bg-[hsl(var(--sidebar-ring))]" />
+		<div className="fixed inset-x-0 top-0 z-[9999] h-[3px] animate-pulse bg-primary" />
 	);
+};
+
+const CloudscapeSetup = () => {
+	useCloudscapeSetup();
+	return null;
 };
 
 const Providers = ({ children }: { children: ReactNode }) => {
 	return (
-		<TooltipProvider>
-			<ThemeProvider
-				attribute="class"
-				defaultTheme="system"
-				enableSystem
-				disableTransitionOnChange
-			>
-				<NavigationProgress />
-				<Analytics />
-				<Toaster richColors />
-				<SearchCommand />
-				<SensitiveActionDialog />
-				{children}
-			</ThemeProvider>
-		</TooltipProvider>
+		<ThemeProvider
+			attribute="class"
+			defaultTheme="system"
+			enableSystem
+			disableTransitionOnChange
+		>
+			<CloudscapeSetup />
+			<NavigationProgress />
+			<Analytics />
+			<SearchCommand />
+			<SensitiveActionDialog />
+			{children}
+		</ThemeProvider>
 	);
 };
 
 const RootDocument = ({ children }: { children: ReactNode }) => (
-	<html lang="en" className="font-sans" suppressHydrationWarning>
+	<html
+		lang="en"
+		className="font-sans"
+		data-ui="console"
+		suppressHydrationWarning
+	>
 		<head>
 			<HeadContent />
 		</head>
@@ -63,13 +70,8 @@ const RootDocument = ({ children }: { children: ReactNode }) => (
 );
 
 const documentHead = (props: DocumentProps | undefined) => {
-	const title = props?.appName || "Dokploy";
-	const description = props?.appDescription || DEFAULT_DESCRIPTION;
-	let ogImage = props?.ogImageUrl || "/og.png";
-	if (ogImage.startsWith("/") && props?.baseUrl) {
-		ogImage = `${props.baseUrl}${ogImage}`;
-	}
-	const favicon = props?.faviconHref || "/icon.svg";
+	const title = "openhost";
+	const ogImage = props?.baseUrl ? `${props.baseUrl}/og.png` : "/og.png";
 
 	return {
 		meta: [
@@ -77,29 +79,13 @@ const documentHead = (props: DocumentProps | undefined) => {
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
 			{ title },
 			{ property: "og:title", content: title },
-			{ property: "og:description", content: description },
+			{ property: "og:description", content: DEFAULT_DESCRIPTION },
 			{ property: "og:image", content: ogImage },
 		],
 		links: [
 			{ rel: "stylesheet", href: appCss },
-			...(props?.faviconLightHref
-				? [
-						{
-							rel: "icon",
-							href: favicon,
-							media: "(prefers-color-scheme: dark)",
-						},
-						{
-							rel: "icon",
-							href: props.faviconLightHref,
-							media: "(prefers-color-scheme: light)",
-						},
-					]
-				: [{ rel: "icon", href: favicon }]),
+			{ rel: "icon", href: "/icon.svg" },
 		],
-		styles: props?.customCss
-			? [{ id: "whitelabeling-styles", children: props.customCss }]
-			: [],
 	};
 };
 

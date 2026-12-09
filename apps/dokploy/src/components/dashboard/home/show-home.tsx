@@ -1,39 +1,40 @@
-import { Link, type LinkProps, linkOptions } from "@tanstack/react-router";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
 import { formatDistanceToNow } from "date-fns";
-import { ArrowRight, Server, SquareStack } from "lucide-react";
+import type { ReactNode } from "react";
 import { useMemo } from "react";
-import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
+import { serviceHref } from "~/components/console/service-link";
+import { DEPLOY_STATUS } from "~/components/console/service-status";
+import { StatusIndicator } from "~/components/console/status-indicator";
+import { useFollow } from "~/components/console/use-follow";
 import { api } from "~/utils/api";
 
 type DeploymentStatus = "idle" | "running" | "done" | "error";
 
-const statusDotClass: Record<string, string> = {
-	done: "bg-emerald-500",
-	running: "bg-amber-500",
-	error: "bg-red-500",
-	idle: "bg-muted-foreground/40",
-};
-
+// The centralized deployments query returns a loose union; only the
+// fields read here matter.
 function getServiceInfo(d: any) {
 	const app = d.application;
 	const comp = d.compose;
 	const serverName: string =
-		d.server?.name ?? app?.server?.name ?? comp?.server?.name ?? "Dokploy";
+		d.server?.name ?? app?.server?.name ?? comp?.server?.name ?? "This server";
 	if (app?.environment?.project && app.environment) {
 		return {
 			name: app.name as string,
 			environment: app.environment.name as string,
 			projectName: app.environment.project.name as string,
 			serverName,
-			link: linkOptions({
-				to: "/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId",
-				params: {
-					projectId: app.environment.project.projectId,
-					environmentId: app.environment.environmentId,
-					applicationId: app.applicationId,
-				},
-			}),
+			href: serviceHref(
+				app.environment.project.projectId,
+				app.environment.environmentId,
+				{ id: app.applicationId, type: "application" },
+			),
 		};
 	}
 	if (comp?.environment?.project && comp.environment) {
@@ -42,88 +43,34 @@ function getServiceInfo(d: any) {
 			environment: comp.environment.name as string,
 			projectName: comp.environment.project.name as string,
 			serverName,
-			link: linkOptions({
-				to: "/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId",
-				params: {
-					projectId: comp.environment.project.projectId,
-					environmentId: comp.environment.environmentId,
-					composeId: comp.composeId,
-				},
-			}),
+			href: serviceHref(
+				comp.environment.project.projectId,
+				comp.environment.environmentId,
+				{ id: comp.composeId, type: "compose" },
+			),
 		};
 	}
 	return null;
 }
 
-function StatCard({
+const Stat = ({
 	label,
 	value,
-	delta,
-	to,
+	detail,
 }: {
 	label: string;
-	value: string;
-	delta?: string;
-	to?: LinkProps["to"];
-}) {
-	const content = (
-		<div
-			className={`rounded-xl border bg-background p-5 min-h-[140px] flex flex-col justify-between h-full ${
-				to ? "transition-colors hover:bg-muted/40 cursor-pointer" : ""
-			}`}
-		>
-			<span className="text-xs uppercase tracking-wider text-muted-foreground">
-				{label}
-			</span>
-			<div className="flex flex-col gap-1">
-				<span className="text-3xl font-semibold tracking-tight">{value}</span>
-				{delta && (
-					<span className="text-xs text-muted-foreground">{delta}</span>
-				)}
-			</div>
-		</div>
-	);
-
-	if (to) {
-		return (
-			<Link to={to} className="block h-full">
-				{content}
-			</Link>
-		);
-	}
-
-	return content;
-}
-
-function StatusListCard({
-	label,
-	items,
-}: {
-	label: string;
-	items: { dotClass: string; label: string; count: number }[];
-}) {
-	return (
-		<div className="rounded-xl border bg-background p-5 min-h-[140px] flex flex-col gap-3">
-			<span className="text-xs uppercase tracking-wider text-muted-foreground">
-				{label}
-			</span>
-			<ul className="flex flex-col gap-1.5">
-				{items.map((item) => (
-					<li key={item.label} className="flex items-center gap-2.5 text-sm">
-						<span
-							className={`size-2 rounded-full shrink-0 ${item.dotClass}`}
-							aria-hidden
-						/>
-						<span className="font-semibold tabular-nums w-8">{item.count}</span>
-						<span className="text-muted-foreground">{item.label}</span>
-					</li>
-				))}
-			</ul>
-		</div>
-	);
-}
+	value: ReactNode;
+	detail?: ReactNode;
+}) => (
+	<Container fitHeight>
+		<Box variant="awsui-key-label">{label}</Box>
+		<Box variant="awsui-value-large">{value}</Box>
+		{detail && <Box color="text-body-secondary">{detail}</Box>}
+	</Container>
+);
 
 export const ShowHome = () => {
+	const follow = useFollow();
 	const { data: auth } = api.user.get.useQuery();
 	const { data: homeStats } = api.project.homeStats.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
@@ -192,142 +139,145 @@ export const ShowHome = () => {
 		return { value: String(lastCount), delta };
 	}, [deployments]);
 
+	const rows = recentDeployments.flatMap((d) => {
+		const info = getServiceInfo(d);
+		return info ? [{ deployment: d, info }] : [];
+	});
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar p-2.5 rounded-xl min-h-[85vh]">
-				<div className="rounded-xl bg-background shadow-md p-6 flex flex-col gap-6 h-full">
-					<div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-						<h1 className="text-3xl font-semibold tracking-tight">
-							{firstName ? `Welcome back, ${firstName}` : "Welcome back"}
-						</h1>
-						<Button asChild variant="secondary" className="w-fit">
-							<Link to="/dashboard/projects">
-								Go to projects
-								<ArrowRight className="size-4" />
-							</Link>
-						</Button>
-					</div>
-
-					<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-						<StatCard
-							label="Projects"
-							value={String(totals.projects)}
-							delta={`${totals.environments} ${totals.environments === 1 ? "environment" : "environments"}`}
-							to="/dashboard/projects"
-						/>
-						<StatCard
-							label="Services"
-							value={String(totals.services)}
-							delta={`${totals.applications} apps · ${totals.compose} compose · ${totals.databases} db`}
-						/>
-						<StatCard
-							label="Deploys / 7d"
-							value={deployStats.value}
-							delta={deployStats.delta}
-						/>
-						<StatusListCard
-							label="Status"
-							items={[
-								{
-									dotClass: "bg-emerald-500",
-									label: "running",
-									count: statusBreakdown.running,
-								},
-								{
-									dotClass: "bg-red-500",
-									label: "errored",
-									count: statusBreakdown.error,
-								},
-								{
-									dotClass: "bg-muted-foreground/40",
-									label: "idle",
-									count: statusBreakdown.idle,
-								},
-							]}
-						/>
-					</div>
-
-					<div className="rounded-xl border bg-background">
-						<div className="flex items-center justify-between px-5 py-4 border-b">
-							<div className="flex items-center gap-2">
-								<SquareStack className="size-4 text-muted-foreground" />
-								<h2 className="text-sm font-semibold">Recent deployments</h2>
-							</div>
-							{canReadDeployments && (
-								<Link
-									to="/dashboard/overview"
-									search={{ tab: "deployments" }}
-									className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+		<SpaceBetween size="l">
+			<Header
+				variant="h1"
+				actions={
+					<Button
+						href="/dashboard/projects"
+						onFollow={follow}
+						variant="primary"
+					>
+						Go to projects
+					</Button>
+				}
+			>
+				{firstName ? `Welcome back, ${firstName}` : "Welcome back"}
+			</Header>
+			<ColumnLayout columns={4}>
+				<Stat
+					label="Projects"
+					value={totals.projects}
+					detail={`${totals.environments} ${totals.environments === 1 ? "environment" : "environments"}`}
+				/>
+				<Stat
+					label="Services"
+					value={totals.services}
+					detail={`${totals.applications} apps · ${totals.compose} compose · ${totals.databases} databases`}
+				/>
+				<Stat
+					label="Deploys in the last 7 days"
+					value={deployStats.value}
+					detail={deployStats.delta}
+				/>
+				<Container fitHeight>
+					<Box variant="awsui-key-label">Status</Box>
+					<SpaceBetween size="xxs">
+						<StatusIndicator type="success">
+							{statusBreakdown.running} running
+						</StatusIndicator>
+						<StatusIndicator type="error">
+							{statusBreakdown.error} errored
+						</StatusIndicator>
+						<StatusIndicator type="stopped">
+							{statusBreakdown.idle} idle
+						</StatusIndicator>
+					</SpaceBetween>
+				</Container>
+			</ColumnLayout>
+			<Table
+				variant="container"
+				header={
+					<Header
+						actions={
+							canReadDeployments && (
+								<Button
+									href="/dashboard/overview?tab=deployments"
+									onFollow={follow}
 								>
-									view all →
-								</Link>
-							)}
-						</div>
-						{!canReadDeployments ? (
-							<div className="min-h-[400px] flex flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground p-10">
-								<SquareStack className="size-8 opacity-40" />
-								<span>You do not have permission to view deployments.</span>
-							</div>
-						) : recentDeployments.length === 0 ? (
-							<div className="min-h-[400px] flex flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground p-10">
-								<SquareStack className="size-8 opacity-40" />
-								<span>No deployments yet.</span>
-							</div>
-						) : (
-							<ul className="divide-y">
-								{recentDeployments.map((d) => {
-									const info = getServiceInfo(d);
-									if (!info) return null;
-									const status = (d.status ?? "idle") as DeploymentStatus;
-									return (
-										<li
-											key={d.deploymentId}
-											className="flex items-center hover:bg-muted/40 transition-colors"
-										>
-											<Link
-												{...info.link}
-												className="flex flex-1 min-w-0 items-center gap-4 py-4 pl-5 last:pr-5"
-											>
-												<span
-													className={`size-2 rounded-full shrink-0 ${statusDotClass[status] ?? statusDotClass.idle}`}
-													aria-hidden
-												/>
-												<div className="flex flex-col min-w-0 flex-1">
-													<span className="text-sm truncate">{info.name}</span>
-													<span className="text-xs text-muted-foreground truncate">
-														{info.projectName} · {info.environment}
-													</span>
-												</div>
-												<span className="text-xs text-muted-foreground w-36 hidden lg:flex items-center justify-end gap-1.5 truncate">
-													<Server className="size-3 shrink-0" />
-													<span className="truncate">{info.serverName}</span>
-												</span>
-												<span className="text-xs text-muted-foreground w-20 text-right hidden sm:inline">
-													{status}
-												</span>
-												<span className="text-xs text-muted-foreground w-24 text-right hidden md:inline">
-													{formatDistanceToNow(new Date(d.createdAt), {
-														addSuffix: true,
-													})}
-												</span>
-											</Link>
-											{canReadLogs && (
-												<Link
-													{...info.link}
-													search={{ tab: "logs" }}
-													className="py-4 pl-4 pr-5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-												>
-													logs →
-												</Link>
-											)}
-										</li>
-									);
-								})}
-							</ul>
-						)}
-					</div>
-				</div>
-			</Card>
-		</div>
+									View all
+								</Button>
+							)
+						}
+					>
+						Recent deployments
+					</Header>
+				}
+				items={canReadDeployments ? rows : []}
+				trackBy={(r) => r.deployment.deploymentId}
+				loading={canReadDeployments && !deployments}
+				loadingText="Loading deployments"
+				columnDefinitions={[
+					{
+						id: "service",
+						header: "Service",
+						isRowHeader: true,
+						cell: ({ info }) => (
+							<Link href={info.href} onFollow={follow}>
+								{info.name}
+							</Link>
+						),
+					},
+					{
+						id: "project",
+						header: "Project",
+						cell: ({ info }) => `${info.projectName} / ${info.environment}`,
+					},
+					{
+						id: "status",
+						header: "Status",
+						cell: ({ deployment }) => {
+							const status =
+								DEPLOY_STATUS[
+									(deployment.status ?? "idle") as DeploymentStatus
+								];
+							return (
+								<StatusIndicator type={status.type}>
+									{status.label}
+								</StatusIndicator>
+							);
+						},
+					},
+					{
+						id: "server",
+						header: "Server",
+						cell: ({ info }) => info.serverName,
+					},
+					{
+						id: "when",
+						header: "Started",
+						cell: ({ deployment }) =>
+							formatDistanceToNow(new Date(deployment.createdAt), {
+								addSuffix: true,
+							}),
+					},
+					...(canReadLogs
+						? [
+								{
+									id: "logs",
+									header: "",
+									cell: ({ info }: (typeof rows)[number]) => (
+										<Link href={`${info.href}?tab=logs`} onFollow={follow}>
+											Logs
+										</Link>
+									),
+								},
+							]
+						: []),
+				]}
+				empty={
+					<Box textAlign="center" color="text-status-inactive">
+						{canReadDeployments
+							? "No deployments yet."
+							: "You don't have permission to view deployments."}
+					</Box>
+				}
+			/>
+		</SpaceBetween>
 	);
 };

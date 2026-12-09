@@ -1,33 +1,27 @@
-import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Loader2 } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Checkbox from "@cloudscape-design/components/checkbox";
+import Container from "@cloudscape-design/components/container";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
-import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
+import { notify } from "~/components/console/notify";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Label } from "~/components/ui/label";
 import { api } from "~/utils/api";
 import { validateAndFormatYAML } from "../application/advanced/traefik/update-traefik-config";
 
-const UpdateServerMiddlewareConfigSchema = z.object({
-	traefikConfig: z.string(),
-});
-
-type UpdateServerMiddlewareConfig = z.infer<
-	typeof UpdateServerMiddlewareConfigSchema
->;
+const PLACEHOLDER = `http:
+  routers:
+    router-name:
+      rule: Host('domain.com')
+      service: container-name
+      entryPoints:
+        - web
+      tls: false
+      middlewares: []`;
 
 interface Props {
 	path: string;
@@ -35,163 +29,111 @@ interface Props {
 }
 
 export const ShowTraefikFile = ({ path, serverId }: Props) => {
-	const {
-		data,
-		refetch,
-		isLoading: isLoadingFile,
-	} = api.settings.readTraefikFile.useQuery(
-		{
-			path,
-			serverId,
-		},
-		{
-			enabled: !!path,
-		},
+	const { data, refetch, isLoading } = api.settings.readTraefikFile.useQuery(
+		{ path, serverId },
+		{ enabled: !!path },
 	);
-	const [canEdit, setCanEdit] = useState(true);
-	const [skipYamlValidation, setSkipYamlValidation] = useState(false);
-
-	const { mutateAsync, isPending, error, isError } =
+	const { mutateAsync, isPending, error } =
 		api.settings.updateTraefikFile.useMutation();
-
-	const form = useForm<UpdateServerMiddlewareConfig>({
-		defaultValues: {
-			traefikConfig: "",
-		},
-		disabled: canEdit,
-		resolver: zodResolver(UpdateServerMiddlewareConfigSchema),
-	});
+	const [value, setValue] = useState("");
+	const [locked, setLocked] = useState(true);
+	const [skipValidation, setSkipValidation] = useState(false);
+	const [yamlError, setYamlError] = useState<string>();
 
 	useEffect(() => {
-		form.reset({
-			traefikConfig: data || "",
-		});
-	}, [form, form.reset, data]);
+		setValue(data || "");
+		setYamlError(undefined);
+	}, [data]);
 
-	const onSubmit = async (data: UpdateServerMiddlewareConfig) => {
-		if (!skipYamlValidation) {
-			const { valid, error } = validateAndFormatYAML(data.traefikConfig);
-			if (!valid) {
-				form.setError("traefikConfig", {
-					type: "manual",
-					message: error || "Invalid YAML",
-				});
+	useEffect(() => {
+		setLocked(true);
+	}, [path]);
+
+	const save = async () => {
+		if (!skipValidation) {
+			const result = validateAndFormatYAML(value);
+			if (!result.valid) {
+				setYamlError(result.error || "Invalid YAML");
 				return;
 			}
 		}
-		form.clearErrors("traefikConfig");
-		await mutateAsync({
-			traefikConfig: data.traefikConfig,
-			path,
-			serverId,
-		})
-			.then(async () => {
-				toast.success("Traefik config Updated");
+		setYamlError(undefined);
+		await mutateAsync({ traefikConfig: value, path, serverId })
+			.then(() => {
+				notify("success", { header: "Traefik file saved" });
 				refetch();
 			})
-			.catch(() => {
-				toast.error("Error updating the Traefik config");
-			});
+			.catch(() =>
+				notify("error", { header: "Couldn't save the Traefik file" }),
+			);
 	};
 
 	return (
-		<div>
-			{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-			<Form {...form}>
-				<form
-					onSubmit={form.handleSubmit(onSubmit)}
-					className="w-full relative z-5"
-				>
-					<div className="flex flex-col overflow-auto">
-						{isLoadingFile ? (
-							<div className="w-full flex-col gap-2 flex items-center justify-center h-[55vh]">
-								<span className="text-muted-foreground text-lg font-medium">
-									Loading...
-								</span>
-								<Loader2 className="animate-spin size-8 text-muted-foreground" />
-							</div>
-						) : (
-							<FormField
-								control={form.control}
-								name="traefikConfig"
-								render={({ field }) => (
-									<FormItem className="relative">
-										<FormLabel>Traefik config</FormLabel>
-										<FormDescription className="break-all">
-											{path}
-										</FormDescription>
-										<FormControl>
-											<CodeEditor
-												lineWrapping
-												wrapperClassName="h-140 font-mono"
-												placeholder={`http:
-routers:
-    router-name:
-        rule: Host('domain.com')
-        service: container-name
-        entryPoints:
-            - web
-        tls: false
-        middlewares: []
-                                                    `}
-												{...field}
-											/>
-										</FormControl>
-
-										<pre>
-											<FormMessage />
-										</pre>
-										<div className="flex justify-end absolute z-50 right-6 top-8">
-											<Button
-												className="shadow-xs"
-												variant="secondary"
-												type="button"
-												onClick={async () => {
-													setCanEdit(!canEdit);
-												}}
-											>
-												{canEdit ? "Unlock" : "Lock"}
-											</Button>
-										</div>
-									</FormItem>
-								)}
-							/>
-						)}
-					</div>
-					<div className="flex flex-col gap-4">
-						<div className="flex items-center space-x-2">
-							<Checkbox
-								id="skip-yaml-validation"
-								checked={skipYamlValidation}
-								onCheckedChange={(checked) =>
-									setSkipYamlValidation(checked === true)
-								}
-							/>
-							<Label
-								htmlFor="skip-yaml-validation"
-								className="text-sm font-normal cursor-pointer"
-							>
-								Skip YAML validation (for Go templating)
-							</Label>
-						</div>
-						<p className="text-sm text-muted-foreground -mt-2">
-							Traefik supports Go templating in dynamic configs (e.g.{" "}
-							<code className="text-xs">{"{{range}}"}</code>). Configs using
-							templates will fail standard YAML validation. Check this to save
-							without validation.
-						</p>
-						<div className="flex justify-end">
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description={<span className="break-all">{path}</span>}
+					actions={
+						<SpaceBetween direction="horizontal" size="xs">
 							<Button
-								isLoading={isPending}
-								disabled={canEdit || isLoadingFile}
-								type="submit"
+								iconName={locked ? "lock-private" : "unlocked"}
+								onClick={() => setLocked((l) => !l)}
 							>
-								Update
+								{locked ? "Unlock" : "Lock"}
 							</Button>
-						</div>
-					</div>
-				</form>
-			</Form>
-		</div>
+							<Button
+								variant="primary"
+								loading={isPending}
+								disabled={locked || isLoading}
+								onClick={save}
+							>
+								Save
+							</Button>
+						</SpaceBetween>
+					}
+				>
+					Traefik config
+				</Header>
+			}
+		>
+			<SpaceBetween size="m">
+				{error && <Alert type="error">{error.message}</Alert>}
+				{isLoading ? (
+					<StatusIndicator type="loading">Loading the file</StatusIndicator>
+				) : (
+					<FormField
+						stretch
+						errorText={yamlError && <pre>{yamlError}</pre>}
+						constraintText={locked ? "Unlock the file to edit it." : undefined}
+					>
+						<CodeEditor
+							lineWrapping
+							wrapperClassName="h-140 font-mono"
+							placeholder={PLACEHOLDER}
+							value={value}
+							onChange={setValue}
+							disabled={locked}
+						/>
+					</FormField>
+				)}
+				<FormField
+					description={
+						<>
+							Traefik dynamic configs can use Go templates (e.g.{" "}
+							<Box variant="code">{"{{range}}"}</Box>), which fail standard YAML
+							validation.
+						</>
+					}
+				>
+					<Checkbox
+						checked={skipValidation}
+						onChange={({ detail }) => setSkipValidation(detail.checked)}
+					>
+						Skip YAML validation
+					</Checkbox>
+				</FormField>
+			</SpaceBetween>
+		</Container>
 	);
 };

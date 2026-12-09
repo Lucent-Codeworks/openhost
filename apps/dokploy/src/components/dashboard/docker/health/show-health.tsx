@@ -1,34 +1,16 @@
-import {
-	AlertTriangle,
-	Cpu,
-	Download,
-	HardDrive,
-	Loader2,
-	Network,
-	RefreshCw,
-	Server as ServerIcon,
-} from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import ProgressBar from "@cloudscape-design/components/progress-bar";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
 import { useState } from "react";
 import { CodeEditor } from "~/components/shared/code-editor";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { Progress } from "~/components/ui/progress";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -84,7 +66,7 @@ export const ShowHealth = ({ serverId }: Props) => {
 	const buildHealthReport = () => {
 		if (!health) return "";
 		const lines: string[] = [];
-		lines.push("# Dokploy server health report");
+		lines.push("# Server health report");
 		lines.push(`Generated: ${new Date(health.checkedAt).toLocaleString()}`);
 		lines.push(
 			`Window: ${SINCE_HOURS_OPTIONS.find((o) => o.value === sinceHours)?.label ?? `${sinceHours}h`}`,
@@ -177,278 +159,210 @@ export const ShowHealth = ({ serverId }: Props) => {
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement("a");
 		a.href = url;
-		a.download = `dokploy-health-report-${new Date().toISOString().replace(/[:.]/g, "-")}.md`;
+		a.download = `server-health-report-${new Date().toISOString().replace(/[:.]/g, "-")}.md`;
 		a.click();
 		URL.revokeObjectURL(url);
 	};
 
+	const windowLabel =
+		SINCE_HOURS_OPTIONS.find((o) => o.value === sinceHours)?.label ??
+		`${sinceHours}h`;
+	const ok = health && !health.error;
+
 	return (
-		<div className="flex flex-col gap-4 w-full">
-			<Card className="bg-sidebar p-1.5 sm:p-2.5 rounded-xl w-full">
-				<div className="rounded-xl bg-background shadow-md p-6 flex flex-col gap-4">
-					<div className="flex items-center justify-between gap-4 flex-wrap">
-						<div>
-							<h3 className="text-lg font-medium">Server diagnostics</h3>
-							<p className="text-sm text-muted-foreground max-w-xl">
-								Runs a read-only check over SSH (inotify limits, disk, Docker
-								network pool, daemon errors). Runs automatically when you open
-								this tab — click Re-check to refresh.
-							</p>
-						</div>
-						<div className="flex items-center gap-2">
-							<Select
-								value={String(sinceHours)}
-								onValueChange={(v) => setSinceHours(Number(v))}
-							>
-								<SelectTrigger className="w-[160px]">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{SINCE_HOURS_OPTIONS.map((opt) => (
-										<SelectItem key={opt.value} value={String(opt.value)}>
-											{opt.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<Button onClick={() => refetch()} disabled={isFetching}>
-								{isFetching ? (
-									<Loader2 className="size-4 animate-spin mr-2" />
-								) : (
-									<RefreshCw className="size-4 mr-2" />
-								)}
-								{isFetched ? "Re-check" : "Check server health"}
-							</Button>
-							{health && !health.error && (
-								<Button variant="outline" onClick={handleDownload}>
-									<Download className="size-4 mr-2" />
-									Download report
+		<SpaceBetween size="l">
+			<Container
+				header={
+					<Header
+						variant="h2"
+						description="A read-only check over SSH: inotify limits, disk, the Docker network pool and daemon errors. It runs when you open this tab."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Select
+									selectedOption={{
+										value: String(sinceHours),
+										label: windowLabel,
+									}}
+									onChange={({ detail }) =>
+										setSinceHours(Number(detail.selectedOption.value))
+									}
+									options={SINCE_HOURS_OPTIONS.map((o) => ({
+										value: String(o.value),
+										label: o.label,
+									}))}
+									ariaLabel="Time window"
+								/>
+								<Button
+									iconName="refresh"
+									loading={isFetching}
+									onClick={() => refetch()}
+								>
+									{isFetched ? "Check again" : "Check server health"}
 								</Button>
-							)}
-						</div>
-					</div>
-
-					{isFetching && !health && (
-						<div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground border border-dashed rounded-xl">
-							<Loader2 className="size-8 animate-spin" />
-							<span>Checking server health…</span>
-						</div>
-					)}
-
-					{health?.error && (
-						<div className="text-sm text-destructive border border-destructive/30 bg-destructive/10 rounded-lg p-3">
-							Couldn't read server health: {health.error}
-						</div>
-					)}
-
-					{health && !health.error && (
-						<div
-							className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 transition-opacity ${isFetching ? "opacity-50" : ""}`}
-						>
-							<Card className="p-4">
-								<div className="flex items-center gap-2 text-sm font-medium mb-2">
-									<ServerIcon className="size-4 text-muted-foreground" />
-									Containers &amp; services
-								</div>
-								<div className="text-2xl font-semibold">
-									{health.containers.containerCount}
-								</div>
-								<div className="text-xs text-muted-foreground">
-									containers · {health.containers.serviceCount} swarm services
-								</div>
-							</Card>
-
-							<Card className="p-4">
-								<div className="flex items-center gap-2 text-sm font-medium mb-2">
-									<Cpu className="size-4 text-muted-foreground" />
-									Host resources
-								</div>
-								<div className="text-sm">
-									Memory: {bytesToGb(health.resources.memUsedBytes)} /{" "}
-									{bytesToGb(health.resources.memTotalBytes)} GB
-								</div>
-								<Progress value={memUsedPct} className="h-2 mt-1" />
-								<div className="text-xs text-muted-foreground mt-2">
-									{health.resources.cpuCount} CPU cores
-								</div>
-							</Card>
-
-							<Card className="p-4">
-								<div className="flex items-center gap-2 text-sm font-medium mb-2">
-									<HardDrive className="size-4 text-muted-foreground" />
-									Disk (/)
-								</div>
-								<div className="text-sm">
-									{bytesToGb(health.disk.usedBytes)} /{" "}
-									{bytesToGb(health.disk.totalBytes)} GB
-								</div>
-								<Progress value={diskUsedPct} className="h-2 mt-1" />
-							</Card>
-
-							<Card className="p-4">
-								<div className="flex items-center justify-between gap-2 text-sm font-medium mb-2">
-									<span className="flex items-center gap-2">
-										<AlertTriangle className="size-4 text-muted-foreground" />
-										Inotify
-									</span>
-									<Badge
-										variant={health.inotify.persisted ? "default" : "secondary"}
-									>
-										{health.inotify.persisted ? "persisted" : "runtime only"}
-									</Badge>
-								</div>
-								<div className="text-sm">
-									max_user_instances: {health.inotify.currentInstances} /{" "}
-									{health.inotify.maxInstances.toLocaleString()} (
-									{inotifyUsedPct}%)
-								</div>
-								<Progress value={inotifyUsedPct} className="h-2 mt-1" />
-								<div className="text-xs text-muted-foreground mt-2">
-									max_user_watches: {health.inotify.maxWatches.toLocaleString()}{" "}
-									· max_queued_events:{" "}
-									{health.inotify.maxQueuedEvents.toLocaleString()}
-								</div>
-							</Card>
-
-							<Card className="p-4">
-								<div className="flex items-center gap-2 text-sm font-medium mb-2">
-									<Network className="size-4 text-muted-foreground" />
-									Docker networks
-								</div>
-								<div className="text-2xl font-semibold">
-									{health.dockerNetworks.count}
-								</div>
-								<div className="text-xs text-muted-foreground">
-									The default Docker address pool is exhausted around ~30
-									networks unless <code>default-address-pools</code> is
-									configured in <code>/etc/docker/daemon.json</code>.
-									{health.dockerNetworks.addressPools
-										? " Custom pool detected on this server."
-										: ""}
-								</div>
-							</Card>
-
-							{health.reservation && (
-								<Card className="p-4">
-									<div className="flex items-center gap-2 text-sm font-medium mb-2">
-										<Cpu className="size-4 text-muted-foreground" />
-										Memory/CPU reservation
-									</div>
-									<div className="text-sm">
-										{bytesToGb(health.reservation.memoryReservedBytes)} GB
-										reserved ·{" "}
-										{nanoCpusToCores(health.reservation.cpuReservedNanoCpus)}{" "}
-										CPUs reserved
-									</div>
-									<div className="text-xs text-muted-foreground mt-2">
-										Across {health.reservation.appCount} Application services.
-										{health.reservation.unsupportedComposeCount > 0
-											? ` ${health.reservation.unsupportedComposeCount} Compose service(s) on this server aren't included — reservations aren't tracked per-service for Compose.`
-											: ""}
-									</div>
-								</Card>
-							)}
-						</div>
-					)}
-
-					{health &&
-						!health.error &&
-						(health.dockerNetworks.usage.length > 0 ||
-							health.dockerNetworks.usageError) && (
-							<div className="flex flex-col gap-2">
-								<h4 className="text-sm font-medium flex items-center gap-2">
-									<Network className="size-4 text-muted-foreground" />
-									Network IP usage
-								</h4>
-								<p className="text-xs text-muted-foreground">
-									IPs assigned to containers vs. the subnet's usable capacity,
-									per network — including reserved networks like{" "}
-									<code>dokploy-network</code>. A network stuck near 100% blocks
-									new containers from starting even when the host has plenty of
-									other resources free.
-								</p>
-								{health.dockerNetworks.usageError ? (
-									<div className="text-sm text-destructive border border-destructive/30 bg-destructive/10 rounded-lg p-3">
-										Couldn't read network IP usage:{" "}
-										{health.dockerNetworks.usageError}
-									</div>
-								) : (
-									<div className="rounded-lg border overflow-x-auto">
-										<Table>
-											<TableHeader>
-												<TableRow>
-													<TableHead>Network</TableHead>
-													<TableHead>Driver</TableHead>
-													<TableHead>Subnet</TableHead>
-													<TableHead>IPs in use</TableHead>
-													<TableHead>Usage</TableHead>
-												</TableRow>
-											</TableHeader>
-											<TableBody>
-												{health.dockerNetworks.usage.map((n) => (
-													<TableRow key={n.name}>
-														<TableCell className="font-medium">
-															{n.name}
-														</TableCell>
-														<TableCell className="text-muted-foreground">
-															{n.driver}
-														</TableCell>
-														<TableCell className="text-muted-foreground">
-															{n.subnet ?? "Auto"}
-														</TableCell>
-														<TableCell className="text-muted-foreground">
-															{n.capacity !== null
-																? `${n.containersInUse} / ${n.capacity}`
-																: n.containersInUse}
-														</TableCell>
-														<TableCell>
-															{n.percentUsed !== null ? (
-																<Badge
-																	variant={
-																		n.percentUsed >= 90
-																			? "red"
-																			: n.percentUsed >= 70
-																				? "yellow"
-																				: "green"
-																	}
-																>
-																	{n.percentUsed}%
-																</Badge>
-															) : (
-																<span className="text-muted-foreground text-xs">
-																	—
-																</span>
-															)}
-														</TableCell>
-													</TableRow>
-												))}
-											</TableBody>
-										</Table>
-									</div>
+								{ok && (
+									<Button iconName="download" onClick={handleDownload}>
+										Download report
+									</Button>
 								)}
+							</SpaceBetween>
+						}
+					>
+						Server diagnostics
+					</Header>
+				}
+			>
+				{isFetching && !health ? (
+					<StatusIndicator type="loading">
+						Checking server health
+					</StatusIndicator>
+				) : health?.error ? (
+					<Alert type="error" header="Couldn't read server health">
+						{health.error}
+					</Alert>
+				) : ok ? (
+					<div className={isFetching ? "opacity-50" : undefined}>
+						<ColumnLayout columns={3} variant="text-grid" minColumnWidth={220}>
+							<div>
+								<Box variant="awsui-key-label">Containers and services</Box>
+								<Box variant="awsui-value-large">
+									{health.containers.containerCount}
+								</Box>
+								<Box fontSize="body-s" color="text-body-secondary">
+									containers · {health.containers.serviceCount} swarm services
+								</Box>
 							</div>
-						)}
-
-					{health && !health.error && (
-						<div className="flex flex-col gap-2">
-							<h4 className="text-sm font-medium">
-								Docker daemon errors (
-								{SINCE_HOURS_OPTIONS.find(
-									(o) => o.value === sinceHours,
-								)?.label.toLowerCase()}
-								)
-							</h4>
-							<CodeEditor
-								value={daemonErrorsText}
-								language="shell"
-								disabled
-								lineWrapping
-								wrapperClassName="h-64 rounded-lg border"
+							<ProgressBar
+								label="Memory"
+								value={memUsedPct}
+								description={`${bytesToGb(health.resources.memUsedBytes)} / ${bytesToGb(health.resources.memTotalBytes)} GB`}
+								additionalInfo={`${health.resources.cpuCount} CPU cores`}
 							/>
-						</div>
-					)}
-				</div>
-			</Card>
-		</div>
+							<ProgressBar
+								label="Disk (/)"
+								value={diskUsedPct}
+								description={`${bytesToGb(health.disk.usedBytes)} / ${bytesToGb(health.disk.totalBytes)} GB`}
+							/>
+							<ProgressBar
+								label="Inotify instances"
+								value={inotifyUsedPct}
+								description={`${health.inotify.currentInstances} / ${health.inotify.maxInstances.toLocaleString()} · ${health.inotify.persisted ? "persisted in sysctl" : "runtime only"}`}
+								additionalInfo={`max_user_watches ${health.inotify.maxWatches.toLocaleString()} · max_queued_events ${health.inotify.maxQueuedEvents.toLocaleString()}`}
+							/>
+							<div>
+								<Box variant="awsui-key-label">Docker networks</Box>
+								<Box variant="awsui-value-large">
+									{health.dockerNetworks.count}
+								</Box>
+								<Box fontSize="body-s" color="text-body-secondary">
+									The default address pool runs out around 30 networks unless{" "}
+									<Box variant="code">default-address-pools</Box> is set in{" "}
+									<Box variant="code">/etc/docker/daemon.json</Box>.
+									{health.dockerNetworks.addressPools
+										? " This server has a custom pool."
+										: ""}
+								</Box>
+							</div>
+							{health.reservation && (
+								<div>
+									<Box variant="awsui-key-label">Memory and CPU reserved</Box>
+									<Box>
+										{bytesToGb(health.reservation.memoryReservedBytes)} GB ·{" "}
+										{nanoCpusToCores(health.reservation.cpuReservedNanoCpus)}{" "}
+										CPUs
+									</Box>
+									<Box fontSize="body-s" color="text-body-secondary">
+										Across {health.reservation.appCount} application services.
+										{health.reservation.unsupportedComposeCount > 0
+											? ` ${health.reservation.unsupportedComposeCount} compose services aren't included; their reservations aren't tracked per service.`
+											: ""}
+									</Box>
+								</div>
+							)}
+						</ColumnLayout>
+					</div>
+				) : null}
+			</Container>
+			{ok &&
+				(health.dockerNetworks.usageError ? (
+					<Alert type="error" header="Couldn't read network IP usage">
+						{health.dockerNetworks.usageError}
+					</Alert>
+				) : (
+					health.dockerNetworks.usage.length > 0 && (
+						<Table
+							variant="container"
+							items={health.dockerNetworks.usage}
+							trackBy="name"
+							header={
+								<Header
+									variant="h2"
+									description="IPs assigned to containers against each subnet's usable capacity, reserved networks included. A network near 100% stops new containers from starting even when the host has room."
+								>
+									Network IP usage
+								</Header>
+							}
+							columnDefinitions={[
+								{
+									id: "name",
+									header: "Network",
+									isRowHeader: true,
+									cell: (n) => n.name,
+								},
+								{ id: "driver", header: "Driver", cell: (n) => n.driver },
+								{
+									id: "subnet",
+									header: "Subnet",
+									cell: (n) => n.subnet ?? "Auto",
+								},
+								{
+									id: "inUse",
+									header: "IPs in use",
+									cell: (n) =>
+										n.capacity !== null
+											? `${n.containersInUse} / ${n.capacity}`
+											: n.containersInUse,
+								},
+								{
+									id: "usage",
+									header: "Usage",
+									cell: (n) =>
+										n.percentUsed === null ? (
+											"-"
+										) : (
+											<StatusIndicator
+												type={
+													n.percentUsed >= 90
+														? "error"
+														: n.percentUsed >= 70
+															? "warning"
+															: "success"
+												}
+											>
+												{n.percentUsed}%
+											</StatusIndicator>
+										),
+								},
+							]}
+						/>
+					)
+				))}
+			{ok && (
+				<Container
+					header={
+						<Header variant="h2" description={windowLabel}>
+							Docker daemon errors
+						</Header>
+					}
+				>
+					<CodeEditor
+						value={daemonErrorsText}
+						language="shell"
+						disabled
+						lineWrapping
+						wrapperClassName="h-64"
+					/>
+				</Container>
+			)}
+		</SpaceBetween>
 	);
 };

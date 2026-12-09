@@ -139,11 +139,11 @@ export const registerConnectedServer = async ({
 		return resolved.status === "expired"
 			? {
 					status: 410,
-					message: "This command expired. Generate a new one in Dokploy.",
+					message: "This command expired. Generate a new one in openhost.",
 				}
 			: {
 					status: 400,
-					message: "This command is not valid. Generate a new one in Dokploy.",
+					message: "This command is not valid. Generate a new one in openhost.",
 				};
 	}
 	if (!ipAddress) {
@@ -179,7 +179,7 @@ export const registerConnectedServer = async ({
 	if (!org) {
 		return {
 			status: 403,
-			message: "You cannot create more servers. Upgrade your plan in Dokploy.",
+			message: "You cannot create more servers. Upgrade your plan in openhost.",
 		};
 	}
 
@@ -226,7 +226,7 @@ export const registerConnectedServer = async ({
 			return {
 				status: 403,
 				message:
-					"You cannot create more servers. Upgrade your plan in Dokploy.",
+					"You cannot create more servers. Upgrade your plan in openhost.",
 			};
 		}
 
@@ -262,7 +262,7 @@ export const registerConnectedServer = async ({
 
 	return {
 		status: 200,
-		message: `Server "${newServer.name.replace(/\p{Cc}/gu, "")}" is connected. ${setup ? "Dokploy is installing Docker and the rest of its requirements now. Go back to Dokploy to follow the progress." : "Go back to Dokploy to complete the setup."}`,
+		message: `Server "${newServer.name.replace(/\p{Cc}/gu, "")}" is connected. ${setup ? "openhost is installing Docker and the rest of its requirements now. Go back to openhost to follow the progress." : "Go back to openhost to complete the setup."}`,
 		serverId: newServer.serverId,
 	};
 };

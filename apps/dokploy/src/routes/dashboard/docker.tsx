@@ -1,3 +1,4 @@
+import Tabs from "@cloudscape-design/components/tabs";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { ShowDiskUsage } from "~/components/dashboard/docker/disk-usage/show-disk-usage";
 import { ShowDockerEvents } from "~/components/dashboard/docker/events/show-docker-events";
@@ -10,8 +11,6 @@ import { ShowNodes } from "~/components/dashboard/settings/cluster/nodes/show-no
 import { ShowSwarmContainers } from "~/components/dashboard/swarm/containers/show-swarm-containers";
 import SwarmMonitorCard from "~/components/dashboard/swarm/monitoring-card";
 import { ServerFilter } from "~/components/shared/server-filter";
-import { Card } from "~/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { api } from "~/utils/api";
 
 const DEFAULT_TAB = "containers";
@@ -68,66 +67,79 @@ function Dashboard() {
 		});
 	};
 
+	const swarmTabs = (serverId?: string) => (
+		<Tabs
+			activeTabId={activeSwarmTab}
+			onChange={({ detail }) => setSwarmTab(detail.activeTabId)}
+			tabs={[
+				{
+					id: "overview",
+					label: "Overview",
+					content: <SwarmMonitorCard serverId={serverId} />,
+				},
+				{
+					id: "containers",
+					label: "Containers",
+					content: <ShowSwarmContainers serverId={serverId} />,
+				},
+				{
+					id: "nodes",
+					label: "Nodes",
+					content: <ShowNodes serverId={serverId} />,
+				},
+			]}
+		/>
+	);
+
 	return (
 		<ServerFilter>
 			{(serverId) => (
-				<Tabs value={activeTab} onValueChange={setTab}>
-					<TabsList>
-						<TabsTrigger value="containers">Containers</TabsTrigger>
-						<TabsTrigger value="swarm">Swarm</TabsTrigger>
-						<TabsTrigger value="images">Images</TabsTrigger>
-						<TabsTrigger value="volumes">Volumes</TabsTrigger>
-						<TabsTrigger value="networks">Networks</TabsTrigger>
-						<TabsTrigger value="events">Events</TabsTrigger>
-						<TabsTrigger value="disk-usage">Disk Usage</TabsTrigger>
-						{canSeeHealth && <TabsTrigger value="health">Health</TabsTrigger>}
-					</TabsList>
-					<TabsContent value="containers">
-						<ShowContainers serverId={serverId} />
-					</TabsContent>
-					<TabsContent value="swarm">
-						<Tabs value={activeSwarmTab} onValueChange={setSwarmTab}>
-							<TabsList>
-								<TabsTrigger value="overview">Overview</TabsTrigger>
-								<TabsTrigger value="containers">Containers</TabsTrigger>
-								<TabsTrigger value="nodes">Nodes</TabsTrigger>
-							</TabsList>
-							<TabsContent value="overview">
-								<SwarmMonitorCard serverId={serverId} />
-							</TabsContent>
-							<TabsContent value="containers">
-								<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl mx-auto w-full">
-									<div className="rounded-xl bg-background shadow-md p-4 sm:p-6">
-										<ShowSwarmContainers serverId={serverId} />
-									</div>
-								</Card>
-							</TabsContent>
-							<TabsContent value="nodes">
-								<ShowNodes serverId={serverId} />
-							</TabsContent>
-						</Tabs>
-					</TabsContent>
-					<TabsContent value="images">
-						<ShowImages serverId={serverId} />
-					</TabsContent>
-					<TabsContent value="volumes">
-						<ShowVolumes serverId={serverId} />
-					</TabsContent>
-					<TabsContent value="networks">
-						<ShowNetworks serverId={serverId} />
-					</TabsContent>
-					<TabsContent value="events">
-						<ShowDockerEvents serverId={serverId} />
-					</TabsContent>
-					<TabsContent value="disk-usage">
-						<ShowDiskUsage serverId={serverId} />
-					</TabsContent>
-					{canSeeHealth && (
-						<TabsContent value="health">
-							<ShowHealth serverId={serverId} />
-						</TabsContent>
-					)}
-				</Tabs>
+				<Tabs
+					activeTabId={activeTab}
+					onChange={({ detail }) => setTab(detail.activeTabId)}
+					tabs={[
+						{
+							id: "containers",
+							label: "Containers",
+							content: <ShowContainers serverId={serverId} />,
+						},
+						{ id: "swarm", label: "Swarm", content: swarmTabs(serverId) },
+						{
+							id: "images",
+							label: "Images",
+							content: <ShowImages serverId={serverId} />,
+						},
+						{
+							id: "volumes",
+							label: "Volumes",
+							content: <ShowVolumes serverId={serverId} />,
+						},
+						{
+							id: "networks",
+							label: "Networks",
+							content: <ShowNetworks serverId={serverId} />,
+						},
+						{
+							id: "events",
+							label: "Events",
+							content: <ShowDockerEvents serverId={serverId} />,
+						},
+						{
+							id: "disk-usage",
+							label: "Disk usage",
+							content: <ShowDiskUsage serverId={serverId} />,
+						},
+						...(canSeeHealth
+							? [
+									{
+										id: "health",
+										label: "Health",
+										content: <ShowHealth serverId={serverId} />,
+									},
+								]
+							: []),
+					]}
+				/>
 			)}
 		</ServerFilter>
 	);

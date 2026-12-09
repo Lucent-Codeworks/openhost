@@ -4,13 +4,12 @@ import {
 	Head,
 	Heading,
 	Html,
-	Img,
-	Link,
 	Preview,
 	Section,
 	Tailwind,
 	Text,
 } from "@react-email/components";
+import { BrandMark } from "../brand";
 import { emailTailwindConfig } from "../tailwind-config";
 
 export type TemplateProps = {
@@ -33,13 +32,7 @@ export const AccountDeletionCodeTemplate = ({
 				<Body className="bg-[#f4f4f5] my-auto mx-auto font-sans">
 					<Container className="my-[40px] mx-auto max-w-[520px]">
 						<Section className="bg-[#09090b] rounded-t-xl px-[40px] py-[32px] text-center">
-							<Img
-								src="https://raw.githubusercontent.com/Dokploy/website/1305b14577d1516a79a2d121e54dc7406a6785d5/apps/docs/public/logo-dokploy-blackpng.png"
-								width="190"
-								height="120"
-								alt="Dokploy"
-								className="my-0 mx-auto"
-							/>
+							<BrandMark dark />
 						</Section>
 
 						<Section className="bg-white px-[40px] py-[32px]">
@@ -48,7 +41,7 @@ export const AccountDeletionCodeTemplate = ({
 							</Heading>
 							<Text className="text-[#71717a] text-[14px] leading-[22px] m-0 mb-[24px]">
 								Hello {userName}, we received a request to permanently delete
-								your Dokploy account. Enter the code below to confirm it.
+								your openhost account. Enter the code below to confirm it.
 							</Text>
 
 							<Section className="text-center mb-[24px]">
@@ -67,14 +60,7 @@ export const AccountDeletionCodeTemplate = ({
 						<Section className="bg-[#fafafa] rounded-b-xl px-[40px] py-[24px] text-center border-t border-solid border-[#e4e4e7]">
 							<Text className="text-[#a1a1aa] text-[12px] leading-[18px] m-0">
 								If you did not request this, someone else may have access to
-								your account. Change your password and contact{" "}
-								<Link
-									href="https://dokploy.com"
-									className="text-[#71717a] underline"
-								>
-									Dokploy support
-								</Link>
-								.
+								your account. Change your password right away.
 							</Text>
 						</Section>
 					</Container>

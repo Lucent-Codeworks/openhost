@@ -15,7 +15,6 @@ import {
 } from "@dokploy/server/db/schema";
 import { setServicesAssignedTo } from "@dokploy/server/services/assignment";
 import { SERVICE_TYPES } from "@dokploy/server/services/project-export-import/queries";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import {
@@ -57,11 +56,6 @@ const resolveRole = async (
 ): Promise<ReturnType<typeof ac.newRole> | null> => {
 	if (staticRoles[roleName]) {
 		return staticRoles[roleName];
-	}
-
-	const licensed = await hasValidLicense(organizationId);
-	if (!licensed) {
-		return null;
 	}
 
 	const customRoles = await db.query.organizationRole.findMany({

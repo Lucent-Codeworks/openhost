@@ -1,30 +1,19 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import Link from "@cloudscape-design/components/link";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
 import { GitlabIcon } from "~/components/icons/data-tools-icons";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { CardContent } from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 import { useUrl } from "~/utils/hooks/use-url";
 
@@ -54,12 +43,24 @@ const Schema = z.object({
 
 type Schema = z.infer<typeof Schema>;
 
-export const AddGitlabProvider = () => {
+interface Props {
+	/** Controlled mode; the built-in trigger button is hidden. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+}
+
+export const AddGitlabProvider = ({ open, onOpenChange }: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
 	const url = useUrl();
 	const { data: auth } = api.user.get.useQuery();
-	const { mutateAsync, error, isError } = api.gitlab.create.useMutation();
+	const { mutateAsync, error, isError, reset } =
+		api.gitlab.create.useMutation();
 	const webhookUrl = `${url}/api/providers/gitlab/callback`;
 
 	const form = useForm({
@@ -78,6 +79,7 @@ export const AddGitlabProvider = () => {
 	const gitlabUrl = form.watch("gitlabUrl");
 
 	useEffect(() => {
+		if (!isOpen) return;
 		form.reset({
 			applicationId: "",
 			applicationSecret: "",
@@ -87,9 +89,10 @@ export const AddGitlabProvider = () => {
 			gitlabUrl: "https://gitlab.com",
 			gitlabInternalUrl: "",
 		});
-	}, [form, isOpen]);
+		reset();
+	}, [form, isOpen, webhookUrl, reset]);
 
-	const onSubmit = async (data: Schema) => {
+	const onSubmit = form.handleSubmit(async (data: Schema) => {
 		await mutateAsync({
 			applicationId: data.applicationId || "",
 			secret: data.applicationSecret || "",
@@ -102,204 +105,127 @@ export const AddGitlabProvider = () => {
 		})
 			.then(async () => {
 				await utils.gitProvider.getAll.invalidate();
-				toast.success("GitLab created successfully");
+				notify("success", { header: "Added the GitLab provider" });
 				setIsOpen(false);
 			})
-			.catch(() => {
-				toast.error("Error configuring GitLab");
-			});
-	};
+			.catch(() => {});
+	});
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button
-					variant="default"
-					className="flex items-center space-x-1 bg-purple-700 text-white hover:bg-purple-600"
+		<>
+			{open === undefined && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					<Button iconSvg={<GitlabIcon />}>GitLab</Button>
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header="Connect GitLab"
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel="Configure GitLab app"
+						onPrimary={() => void onSubmit()}
+						loading={form.formState.isSubmitting}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void onSubmit();
+					}}
 				>
-					<GitlabIcon />
-					<span>GitLab</span>
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl  ">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						GitLab Provider <GitlabIcon className="size-5" />
-					</DialogTitle>
-				</DialogHeader>
-
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				<Form {...form}>
-					<form
-						id="hook-form-add-gitlab"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-1"
-					>
-						<CardContent className="p-0">
-							<div className="flex flex-col gap-4">
-								<p className="text-muted-foreground text-sm">
-									To integrate your GitLab account, you need to create a new
-									application in your GitLab settings. Follow these steps:
-								</p>
-								<ol className="list-decimal list-inside text-sm text-muted-foreground">
-									<li className="flex flex-row gap-2 items-center">
-										Go to your GitLab profile settings{" "}
-										<a
-											href={`${gitlabUrl}/-/profile/applications`}
-											target="_blank"
-											rel="noopener"
-										>
-											<ExternalLink className="w-fit text-primary size-4" />
-										</a>
-									</li>
-									<li>Navigate to Applications</li>
-									<li>
-										Create a new application with the following details:
-										<ul className="list-disc list-inside ml-4">
-											<li>Name: Dokploy</li>
-											<li>
-												Redirect URI:{" "}
-												<span className="text-primary">{webhookUrl}</span>{" "}
-											</li>
-											<li>Scopes: api, read_user, read_repository</li>
-										</ul>
-									</li>
-									<li>
-										After creating, you'll receive an Application ID and Secret,
-										copy them and paste them below.
-									</li>
-								</ol>
-								<FormField
-									control={form.control}
-									name="name"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Name</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="gitlabUrl"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Gitlab URL</FormLabel>
-											<FormControl>
-												<Input placeholder="https://gitlab.com/" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="gitlabInternalUrl"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Internal URL (Optional)</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="http://gitlab:80"
-													{...field}
-													value={field.value ?? ""}
-												/>
-											</FormControl>
-											<FormDescription>
-												Use when GitLab runs on the same instance as Dokploy.
-												Used for OAuth token exchange to reach GitLab via
-												internal network (e.g. Docker service name).
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="redirectUri"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Redirect URI</FormLabel>
-											<FormControl>
-												<Input
-													disabled
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="applicationId"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Application ID</FormLabel>
-											<FormControl>
-												<Input placeholder="Application ID" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="applicationSecret"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Application Secret</FormLabel>
-											<FormControl>
-												<Input
-													type="password"
-													placeholder="Application Secret"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="groupName"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>
-												Group Name (Optional, Comma-Separated List)
-											</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="For organization/group access use the slug name of the group eg: my-org"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<Button isLoading={form.formState.isSubmitting}>
-									Configure GitLab App
-								</Button>
-							</div>
-						</CardContent>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					<SpaceBetween size="l">
+						{isError && (
+							<Alert type="error" header="Couldn't configure GitLab">
+								{error?.message}
+							</Alert>
+						)}
+						<Box variant="div" color="text-body-secondary">
+							To connect your GitLab account, create an application in your
+							GitLab settings:
+							<ol>
+								<li>
+									Open your{" "}
+									<Link href={`${gitlabUrl}/-/profile/applications`} external>
+										GitLab profile settings
+									</Link>
+								</li>
+								<li>Go to Applications</li>
+								<li>
+									Create an application with these details:
+									<ul>
+										<li>Name: openhost</li>
+										<li>
+											Redirect URI:{" "}
+											<CopyToClipboard
+												variant="inline"
+												textToCopy={webhookUrl}
+												copySuccessText="Redirect URI copied"
+												copyErrorText="Couldn't copy the redirect URI"
+											/>
+										</li>
+										<li>Scopes: api, read_user, read_repository</li>
+									</ul>
+								</li>
+								<li>
+									Copy the application ID and secret you receive and paste them
+									below.
+								</li>
+							</ol>
+						</Box>
+						<RhfInput
+							control={form.control}
+							name="name"
+							label="Name"
+							placeholder="my-personal-account"
+						/>
+						<RhfInput
+							control={form.control}
+							name="gitlabUrl"
+							label="GitLab URL"
+							placeholder="https://gitlab.com/"
+						/>
+						<RhfInput
+							control={form.control}
+							name="gitlabInternalUrl"
+							label="Internal URL"
+							optional
+							placeholder="http://gitlab:80"
+							description="Use when GitLab runs on the same instance as openhost. The OAuth token exchange then reaches GitLab over the internal network (for example a Docker service name)."
+						/>
+						<RhfInput
+							control={form.control}
+							name="redirectUri"
+							label="Redirect URI"
+							disabled
+						/>
+						<RhfInput
+							control={form.control}
+							name="applicationId"
+							label="Application ID"
+							placeholder="Application ID"
+						/>
+						<RhfInput
+							control={form.control}
+							name="applicationSecret"
+							label="Application secret"
+							type="password"
+							placeholder="Application secret"
+						/>
+						<RhfInput
+							control={form.control}
+							name="groupName"
+							label="Group names"
+							optional
+							constraintText="Comma-separated. For organization or group access, use the group's slug, for example my-org."
+							placeholder="my-org"
+						/>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

@@ -1,47 +1,22 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import FormField from "@cloudscape-design/components/form-field";
+import Link from "@cloudscape-design/components/link";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Toggle from "@cloudscape-design/components/toggle";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { HelpCircle, Plus, Settings2, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { type ReactNode, useEffect, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input, NumberInput } from "~/components/ui/input";
-import { Secrets } from "~/components/ui/secrets";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput, RhfSelect, RhfToggle } from "~/components/kit/rhf";
+import { TokenListField } from "~/components/kit/token-list-field";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
+import { SecretsEditor } from "../environment/show";
 
 const schema = z
 	.object({
@@ -75,23 +50,35 @@ type Schema = z.infer<typeof schema>;
 
 interface Props {
 	applicationId: string;
+	/** Replaces the default button, e.g. with a console action. */
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const ShowPreviewSettings = ({ applicationId }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
-	const [isEnabled, setIsEnabled] = useState(false);
+export const ShowPreviewSettings = ({
+	applicationId,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const { mutateAsync: updateApplication, isPending } =
 		api.application.update.useMutation();
-
+	const toggleActive = api.application.update.useMutation();
 	const { data, refetch } = api.application.one.useQuery({ applicationId });
-	const { data: haveValidLicense } =
-		api.licenseKey.haveValidLicenseKey.useQuery();
-	const { mutateAsync: setPreviewForwardAuth, isPending: isSettingSso } =
-		api.forwardAuth.setPreviewEnabled.useMutation();
+	const setPreviewSso = api.forwardAuth.setPreviewEnabled.useMutation();
 
 	const form = useForm<Schema>({
 		defaultValues: {
 			env: "",
+			buildArgs: "",
+			buildSecrets: "",
 			wildcardDomain: "*.sslip.io",
 			port: 3000,
 			previewLimit: 3,
@@ -103,17 +90,14 @@ export const ShowPreviewSettings = ({ applicationId }: Props) => {
 		},
 		resolver: zodResolver(schema),
 	});
-
-	const previewHttps = form.watch("previewHttps");
-	const wildcardDomain = form.watch("wildcardDomain");
-	const isTraefikMeDomain = wildcardDomain?.includes("sslip.io") || false;
-
-	useEffect(() => {
-		setIsEnabled(data?.isPreviewDeploymentsActive || false);
-	}, [data?.isPreviewDeploymentsActive]);
+	const [previewHttps, certificateType, wildcardDomain] = useWatch({
+		control: form.control,
+		name: ["previewHttps", "previewCertificateType", "wildcardDomain"],
+	});
+	const isSslip = wildcardDomain?.includes("sslip.io") || false;
 
 	useEffect(() => {
-		if (data) {
+		if (data && visible)
 			form.reset({
 				env: data.previewEnv || "",
 				buildArgs: data.previewBuildArgs || "",
@@ -129,18 +113,17 @@ export const ShowPreviewSettings = ({ applicationId }: Props) => {
 				previewRequireCollaboratorPermissions:
 					data.previewRequireCollaboratorPermissions ?? true,
 			});
-		}
-	}, [data]);
+	}, [data, visible]);
 
-	const onSubmit = async (formData: Schema) => {
-		updateApplication({
+	const onSubmit = form.handleSubmit(async (formData) => {
+		await updateApplication({
+			applicationId,
 			previewEnv: formData.env,
 			previewBuildArgs: formData.buildArgs,
 			previewBuildSecrets: formData.buildSecrets,
 			previewWildcard: formData.wildcardDomain,
 			previewPort: formData.port,
 			previewLabels: formData.previewLabels,
-			applicationId,
 			previewLimit: formData.previewLimit,
 			previewHttps: formData.previewHttps,
 			previewPath: formData.previewPath,
@@ -150,442 +133,259 @@ export const ShowPreviewSettings = ({ applicationId }: Props) => {
 				formData.previewRequireCollaboratorPermissions,
 		})
 			.then(() => {
-				toast.success("Preview Deployments settings updated");
+				notify("success", { header: "Preview settings saved" });
+				setVisible(false);
 			})
-			.catch((error) => {
-				toast.error(error.message);
-			});
-	};
+			.catch((error) =>
+				notify("error", {
+					header: "Error saving preview settings",
+					content: error.message,
+				}),
+			);
+	});
+
+	const setActive = (checked: boolean) =>
+		toggleActive
+			.mutateAsync({ applicationId, isPreviewDeploymentsActive: checked })
+			.then(() => {
+				refetch();
+				notify("success", {
+					header: checked
+						? "Preview deployments enabled"
+						: "Preview deployments disabled",
+				});
+			})
+			.catch((error) =>
+				notify("error", {
+					header: "Error updating preview deployments",
+					content: error.message,
+				}),
+			);
+
+	const setSso = (checked: boolean) =>
+		setPreviewSso
+			.mutateAsync({ applicationId, enabled: checked })
+			.then(() => {
+				refetch();
+				notify("success", {
+					header: checked
+						? "SSO enabled for preview deployments"
+						: "SSO disabled for preview deployments",
+				});
+			})
+			.catch((error) =>
+				notify("error", {
+					header: "Error updating SSO",
+					content: error.message,
+				}),
+			);
+
+	const isDockerfile = data?.buildType === "dockerfile";
+
 	return (
-		<div>
-			<Dialog open={isOpen} onOpenChange={setIsOpen}>
-				<DialogTrigger asChild>
-					<Button variant="outline">
-						<Settings2 className="size-4" />
-						Configure
-					</Button>
-				</DialogTrigger>
-				<DialogContent className="sm:max-w-5xl w-full">
-					<DialogHeader>
-						<DialogTitle>Preview Deployment Settings</DialogTitle>
-						<DialogDescription>
-							Adjust the settings for preview deployments of this application,
-							including environment variables, build options, and deployment
-							rules.
-						</DialogDescription>
-					</DialogHeader>
-					<div className="grid gap-4">
-						{isTraefikMeDomain && (
-							<AlertBlock type="info">
-								<strong>Note:</strong> sslip.io is a public HTTP service and
-								does not support SSL/HTTPS. HTTPS and certificate options will
-								not have any effect.
-							</AlertBlock>
+		<>
+			{children ? (
+				<Trigger onOpen={() => setVisible(true)}>{children}</Trigger>
+			) : (
+				open === undefined && (
+					<Button onClick={() => setVisible(true)}>Settings</Button>
+				)
+			)}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="large"
+				header="Preview deployment settings"
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						primaryLabel="Save"
+						onPrimary={onSubmit}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						onSubmit();
+					}}
+				>
+					<SpaceBetween size="l">
+						<ColumnLayout columns={2}>
+							<FormField description="Saved immediately. Each pull request gets its own deployment.">
+								<Toggle
+									checked={data?.isPreviewDeploymentsActive ?? false}
+									disabled={toggleActive.isPending}
+									onChange={({ detail }) => setActive(detail.checked)}
+								>
+									Enable preview deployments
+								</Toggle>
+							</FormField>
+							<FormField description="Saved immediately. Visitors sign in with your identity provider.">
+								<Toggle
+									checked={data?.previewForwardAuthEnabled ?? false}
+									disabled={setPreviewSso.isPending}
+									onChange={({ detail }) => setSso(detail.checked)}
+								>
+									Protect previews with SSO
+								</Toggle>
+							</FormField>
+						</ColumnLayout>
+						{isSslip && (
+							<Alert type="info">
+								sslip.io is a public service without HTTPS, so the HTTPS and
+								certificate options have no effect with it.
+							</Alert>
 						)}
-						<Form {...form}>
-							<form
-								onSubmit={form.handleSubmit(onSubmit)}
-								id="hook-form-delete-application"
-								className="grid w-full gap-4"
-							>
-								<div className="grid gap-4 lg:grid-cols-2">
-									<FormField
-										control={form.control}
-										name="wildcardDomain"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Wildcard Domain</FormLabel>
-												<FormControl>
-													<Input placeholder="*.sslip.io" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-									<FormField
-										control={form.control}
-										name="previewPath"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Preview Path</FormLabel>
-												<FormControl>
-													<Input placeholder="/" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-									<FormField
-										control={form.control}
-										name="port"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Port</FormLabel>
-												<FormControl>
-													<NumberInput placeholder="3000" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-									<FormField
-										control={form.control}
-										name="previewLabels"
-										render={({ field }) => (
-											<FormItem className="md:col-span-2">
-												<div className="flex items-center gap-2">
-													<FormLabel>Preview Labels</FormLabel>
-													<TooltipProvider>
-														<Tooltip>
-															<TooltipTrigger asChild>
-																<HelpCircle className="size-4 text-muted-foreground hover:text-foreground transition-colors cursor-pointer" />
-															</TooltipTrigger>
-															<TooltipContent>
-																<p>
-																	Add a labels that will trigger a preview
-																	deployment for a pull request. If no labels
-																	are specified, all pull requests will trigger
-																	a preview deployment.
-																</p>
-															</TooltipContent>
-														</Tooltip>
-													</TooltipProvider>
-												</div>
-												<div className="flex flex-wrap gap-2 mb-2">
-													{field.value?.map((label, index) => (
-														<Badge
-															key={index}
-															variant="secondary"
-															className="flex items-center gap-1"
-														>
-															{label}
-															<X
-																className="size-3 cursor-pointer hover:text-destructive"
-																onClick={() => {
-																	const newLabels = [...(field.value || [])];
-																	newLabels.splice(index, 1);
-																	field.onChange(newLabels);
-																}}
-															/>
-														</Badge>
-													))}
-												</div>
-												<div className="flex gap-2">
-													<FormControl>
-														<Input
-															placeholder="Enter a label (e.g. enhancements, needs-review)"
-															onKeyDown={(e) => {
-																if (e.key === "Enter") {
-																	e.preventDefault();
-																	const input = e.currentTarget;
-																	const label = input.value.trim();
-																	if (label) {
-																		field.onChange([
-																			...(field.value || []),
-																			label,
-																		]);
-																		input.value = "";
-																	}
-																}
-															}}
-														/>
-													</FormControl>
-													<Button
-														type="button"
-														variant="outline"
-														size="icon"
-														onClick={() => {
-															const input = document.querySelector(
-																'input[placeholder*="Enter a label"]',
-															) as HTMLInputElement;
-															const label = input.value.trim();
-															if (label) {
-																field.onChange([...(field.value || []), label]);
-																input.value = "";
-															}
-														}}
-													>
-														<Plus className="size-4" />
-													</Button>
-												</div>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-									<FormField
-										control={form.control}
-										name="previewLimit"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Preview Limit</FormLabel>
-												<FormControl>
-													<NumberInput placeholder="3000" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-									<FormField
-										control={form.control}
-										name="previewHttps"
-										render={({ field }) => (
-											<FormItem className="flex flex-row items-center justify-between p-3 mt-4 border rounded-lg shadow-xs">
-												<div className="space-y-0.5">
-													<FormLabel>HTTPS</FormLabel>
-													<FormDescription>
-														Automatically provision SSL Certificate.
-													</FormDescription>
-													<FormMessage />
-												</div>
-												<FormControl>
-													<Switch
-														checked={field.value}
-														onCheckedChange={field.onChange}
-													/>
-												</FormControl>
-											</FormItem>
-										)}
-									/>
-									{previewHttps && (
-										<FormField
-											control={form.control}
-											name="previewCertificateType"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>Certificate Provider</FormLabel>
-													<Select
-														onValueChange={field.onChange}
-														defaultValue={field.value || ""}
-													>
-														<FormControl>
-															<SelectTrigger>
-																<SelectValue placeholder="Select a certificate provider" />
-															</SelectTrigger>
-														</FormControl>
-
-														<SelectContent>
-															<SelectItem value="none">None</SelectItem>
-															<SelectItem value={"letsencrypt"}>
-																Let's Encrypt
-															</SelectItem>
-															<SelectItem value={"custom"}>
-																Custom Resolver
-															</SelectItem>
-														</SelectContent>
-													</Select>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-									)}
-
-									{form.watch("previewCertificateType") === "custom" && (
-										<FormField
-											control={form.control}
-											name="previewCustomCertResolver"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>Certificate Provider</FormLabel>
-													<FormControl>
-														<Input
-															placeholder="my-custom-resolver"
-															{...field}
-														/>
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-									)}
-								</div>
-								<div className="grid gap-4 lg:grid-cols-2">
-									<div className="flex flex-row items-center justify-between rounded-lg border p-4 col-span-2">
-										<div className="space-y-0.5">
-											<FormLabel className="text-base">
-												Enable preview deployments
-											</FormLabel>
-											<FormDescription>
-												Enable or disable preview deployments for this
-												application.
-											</FormDescription>
-										</div>
-										<Switch
-											checked={isEnabled}
-											onCheckedChange={(checked) => {
-												updateApplication({
-													isPreviewDeploymentsActive: checked,
-													applicationId,
-												})
-													.then(() => {
-														refetch();
-														toast.success(
-															checked
-																? "Preview deployments enabled"
-																: "Preview deployments disabled",
-														);
-													})
-													.catch((error) => {
-														toast.error(error.message);
-													});
-											}}
-										/>
-									</div>
-								</div>
-
-								{(haveValidLicense || data?.previewForwardAuthEnabled) && (
-									<div className="flex flex-row items-center justify-between rounded-lg border p-4">
-										<div className="space-y-0.5">
-											<FormLabel className="text-base">
-												Protect previews with SSO
-											</FormLabel>
-											<FormDescription>
-												Require visitors to log in through your identity
-												provider.
-											</FormDescription>
-										</div>
-										<Switch
-											checked={data?.previewForwardAuthEnabled ?? false}
-											disabled={isSettingSso}
-											onCheckedChange={(checked) => {
-												setPreviewForwardAuth({
-													applicationId,
-													enabled: checked,
-												})
-													.then(() => {
-														refetch();
-														toast.success(
-															checked
-																? "SSO enabled for preview deployments"
-																: "SSO disabled for preview deployments",
-														);
-													})
-													.catch((error) => {
-														toast.error(error.message);
-													});
-											}}
-										/>
-									</div>
-								)}
-
-								<div className="grid gap-4 lg:grid-cols-2">
-									<FormField
-										control={form.control}
-										name="previewRequireCollaboratorPermissions"
-										render={({ field }) => (
-											<FormItem className="flex flex-row items-center justify-between p-3 mt-4 border rounded-lg shadow-xs col-span-2">
-												<div className="space-y-0.5">
-													<FormLabel>
-														Require Collaborator Permissions
-													</FormLabel>
-													<FormDescription>
-														Require collaborator permissions to preview
-														deployments, valid roles are:
-														<ul>
-															<li>Admin</li>
-															<li>Maintain</li>
-															<li>Write</li>
-														</ul>
-													</FormDescription>
-												</div>
-												<FormControl>
-													<Switch
-														checked={field.value}
-														onCheckedChange={field.onChange}
-													/>
-												</FormControl>
-											</FormItem>
-										)}
-									/>
-								</div>
-
-								<FormField
-									control={form.control}
-									name="env"
-									render={() => (
-										<FormItem>
-											<FormControl>
-												<Secrets
-													name="env"
-													title="Environment Settings"
-													description="You can add environment variables to your resource."
-													placeholder={[
-														"NODE_ENV=production",
-														"PORT=3000",
-													].join("\n")}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+						<ColumnLayout columns={2}>
+							<RhfInput
+								control={form.control}
+								name="wildcardDomain"
+								label="Wildcard domain"
+								placeholder="*.sslip.io"
+							/>
+							<RhfInput
+								control={form.control}
+								name="previewPath"
+								label="Path"
+								placeholder="/"
+							/>
+							<RhfInput
+								control={form.control}
+								name="port"
+								label="Container port"
+								type="number"
+								placeholder="3000"
+							/>
+							<RhfInput
+								control={form.control}
+								name="previewLimit"
+								label="Preview limit"
+								description="The most preview deployments kept at once."
+								type="number"
+								placeholder="3"
+							/>
+						</ColumnLayout>
+						<Controller
+							control={form.control}
+							name="previewLabels"
+							render={({ field, fieldState }) => (
+								<TokenListField
+									value={field.value}
+									onChange={field.onChange}
+									errorText={fieldState.error?.message}
+									label={
+										<span>
+											Pull request labels <i>- optional</i>
+										</span>
+									}
+									description="Only pull requests with one of these labels get a preview."
+									placeholder="needs-review"
+									emptyText="No labels. Every pull request gets a preview."
 								/>
-								{data?.buildType === "dockerfile" && (
-									<Secrets
-										name="buildArgs"
-										title="Build-time Arguments"
+							)}
+						/>
+						<ColumnLayout columns={2}>
+							<RhfToggle
+								control={form.control}
+								name="previewHttps"
+								label="HTTPS"
+								description="Provision a certificate for preview domains."
+							/>
+							{previewHttps && (
+								<RhfSelect
+									control={form.control}
+									name="previewCertificateType"
+									label="Certificate provider"
+									options={[
+										{ label: "None", value: "none" },
+										{ label: "Let's Encrypt", value: "letsencrypt" },
+										{ label: "Custom resolver", value: "custom" },
+									]}
+								/>
+							)}
+							{previewHttps && certificateType === "custom" && (
+								<RhfInput
+									control={form.control}
+									name="previewCustomCertResolver"
+									label="Certificate resolver"
+									placeholder="my-custom-resolver"
+								/>
+							)}
+						</ColumnLayout>
+						<RhfToggle
+							control={form.control}
+							name="previewRequireCollaboratorPermissions"
+							label="Require collaborator permissions"
+							description="Only pull requests from users with the Admin, Maintain or Write role get a preview."
+						/>
+						<Controller
+							control={form.control}
+							name="env"
+							render={({ field }) => (
+								<SecretsEditor
+									title="Environment variables"
+									description="Added to every preview deployment."
+									value={field.value}
+									onChange={field.onChange}
+									placeholder={"NODE_ENV=production\nPORT=3000"}
+								/>
+							)}
+						/>
+						{isDockerfile && (
+							<Controller
+								control={form.control}
+								name="buildArgs"
+								render={({ field }) => (
+									<SecretsEditor
+										title="Build arguments"
 										description={
-											<span>
-												Arguments are available only at build-time. See
-												documentation&nbsp;
-												<a
-													className="text-primary"
+											<>
+												Available only at build time.{" "}
+												<Link
+													external
 													href="https://docs.docker.com/build/building/variables/"
-													target="_blank"
-													rel="noopener noreferrer"
 												>
-													here
-												</a>
-												.
-											</span>
+													Docker docs
+												</Link>
+											</>
 										}
+										value={field.value}
+										onChange={field.onChange}
 										placeholder="NPM_TOKEN=xyz"
 									/>
 								)}
-								{data?.buildType === "dockerfile" && (
-									<Secrets
-										name="buildSecrets"
-										title="Build-time Secrets"
+							/>
+						)}
+						{isDockerfile && (
+							<Controller
+								control={form.control}
+								name="buildSecrets"
+								render={({ field }) => (
+									<SecretsEditor
+										title="Build secrets"
 										description={
-											<span>
-												Secrets are specially designed for sensitive information
-												and are only available at build-time. See
-												documentation&nbsp;
-												<a
-													className="text-primary"
+											<>
+												For sensitive values, available only at build time.{" "}
+												<Link
+													external
 													href="https://docs.docker.com/build/building/secrets/"
-													target="_blank"
-													rel="noopener noreferrer"
 												>
-													here
-												</a>
-												.
-											</span>
+													Docker docs
+												</Link>
+											</>
 										}
+										value={field.value}
+										onChange={field.onChange}
 										placeholder="NPM_TOKEN=xyz"
 									/>
 								)}
-							</form>
-						</Form>
-					</div>
-					<DialogFooter>
-						<Button
-							variant="secondary"
-							onClick={() => {
-								setIsOpen(false);
-							}}
-						>
-							Cancel
-						</Button>
-						<Button
-							isLoading={isPending}
-							form="hook-form-delete-application"
-							type="submit"
-						>
-							Save
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-			{/* */}
-		</div>
+							/>
+						)}
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

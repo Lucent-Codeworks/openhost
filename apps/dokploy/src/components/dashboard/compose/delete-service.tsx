@@ -1,34 +1,19 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import type { ServiceType } from "@dokploy/server/db/schema";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { useNavigate } from "@tanstack/react-router";
-import copy from "copy-to-clipboard";
-import { Copy, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfCheckbox, RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const deleteComposeSchema = z.object({
@@ -43,12 +28,32 @@ type DeleteCompose = z.infer<typeof deleteComposeSchema>;
 interface Props {
 	id: string;
 	type: ServiceType | "application";
+	/** Replaces the default button, e.g. with a menu item. */
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const DeleteService = ({ id, type }: Props) => {
+export const DeleteService = ({
+	id,
+	type,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const canDelete = permissions?.service.delete ?? false;
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const [error, setError] = useState<string | null>(null);
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+		if (next) {
+			form.reset();
+			setError(null);
+		}
+	};
 
 	const queryMap = {
 		postgres: () =>
@@ -90,8 +95,9 @@ export const DeleteService = ({ id, type }: Props) => {
 		resolver: zodResolver(deleteComposeSchema),
 	});
 
+	const expectedName = `${data?.name}/${data?.appName}`;
+
 	const onSubmit = async (formData: DeleteCompose) => {
-		const expectedName = `${data?.name}/${data?.appName}`;
 		if (formData.projectName === expectedName) {
 			const { deleteVolumes } = formData;
 			await mutateAsync({
@@ -113,15 +119,20 @@ export const DeleteService = ({ id, type }: Props) => {
 							environmentId: result?.environment?.environmentId ?? "",
 						},
 					});
-					toast.success("Service deleted successfully");
+					notify("success", {
+						header: `Deleted ${data?.name}`,
+						keepOnNavigate: true,
+					});
 					setIsOpen(false);
 				})
-				.catch(() => {
-					toast.error("Error deleting the service");
+				.catch((e: unknown) => {
+					setError(
+						e instanceof Error ? e.message : "Couldn't delete the service",
+					);
 				});
 		} else {
 			form.setError("projectName", {
-				message: `Project name must match "${expectedName}"`,
+				message: `Type "${expectedName}" exactly`,
 			});
 		}
 	};
@@ -134,121 +145,78 @@ export const DeleteService = ({ id, type }: Props) => {
 
 	if (!canDelete) return null;
 
+	const submit = form.handleSubmit(onSubmit);
+	const showTrigger = children !== undefined || open === undefined;
+
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-red-500/10 "
-					isLoading={isPending}
+		<>
+			{showTrigger && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					{children ?? <Button loading={isPending}>Delete</Button>}
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header="Delete service"
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel="Delete"
+						onPrimary={() => void submit()}
+						loading={isPending}
+						disabled={!!isDisabled}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void submit();
+					}}
 				>
-					<Trash2 className="size-4 text-primary group-hover:text-red-500" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>Are you absolutely sure?</DialogTitle>
-					<DialogDescription>
-						This action cannot be undone. This will permanently delete the
-						service. If you are sure please enter the service name to delete
-						this service.
-					</DialogDescription>
-				</DialogHeader>
-				<div className="grid gap-4">
-					<Form {...form}>
-						<form
-							onSubmit={form.handleSubmit(onSubmit)}
-							id="hook-form-delete-compose"
-							className="grid w-full gap-4"
-						>
-							<FormField
+					<SpaceBetween size="l">
+						{error && (
+							<Alert type="error" header="Couldn't delete the service">
+								{error}
+							</Alert>
+						)}
+						{isDisabled && (
+							<Alert type="warning">
+								You can't delete the service while it's deploying. Wait for the
+								build to finish, then try again.
+							</Alert>
+						)}
+						<Box variant="p">
+							Permanently delete <b>{data?.name}</b>? You can't undo this
+							action.
+						</Box>
+						<RhfInput
+							control={form.control}
+							name="projectName"
+							label={
+								<span>
+									To confirm, type{" "}
+									<CopyToClipboard
+										variant="inline"
+										textToCopy={expectedName}
+										copySuccessText="Copied"
+										copyErrorText="Couldn't copy"
+									/>
+								</span>
+							}
+							placeholder={expectedName}
+						/>
+						{type === "compose" && (
+							<RhfCheckbox
 								control={form.control}
-								name="projectName"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel className="flex items-center gap-2">
-											<span>
-												To confirm, type{" "}
-												<Badge
-													className="p-2 rounded-md ml-1 mr-1 hover:border-primary hover:text-primary-foreground hover:bg-primary hover:cursor-pointer"
-													variant="outline"
-													onClick={() => {
-														if (data?.name && data?.appName) {
-															copy(`${data.name}/${data.appName}`);
-															toast.success("Copied to clipboard. Be careful!");
-														}
-													}}
-												>
-													{data?.name}/{data?.appName}&nbsp;
-													<Copy className="h-4 w-4 ml-1 text-muted-foreground" />
-												</Badge>{" "}
-												in the box below:
-											</span>
-										</FormLabel>
-										<FormControl>
-											<Input
-												placeholder="Enter compose name to confirm"
-												{...field}
-											/>
-										</FormControl>
-										<FormMessage />
-									</FormItem>
-								)}
+								name="deleteVolumes"
+								label="Delete volumes associated with this compose service"
 							/>
-							{type === "compose" && (
-								<FormField
-									control={form.control}
-									name="deleteVolumes"
-									render={({ field }) => (
-										<FormItem>
-											<div className="flex items-center">
-												<FormControl>
-													<Checkbox
-														checked={field.value}
-														onCheckedChange={field.onChange}
-													/>
-												</FormControl>
-
-												<FormLabel className="ml-2">
-													Delete volumes associated with this compose
-												</FormLabel>
-											</div>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-							)}
-						</form>
-					</Form>
-				</div>
-				{isDisabled && (
-					<AlertBlock type="warning" className="w-full mt-5">
-						Cannot delete the service while it is running. Please wait for the
-						build to finish and then try again.
-					</AlertBlock>
-				)}
-				<DialogFooter>
-					<Button
-						variant="secondary"
-						onClick={() => {
-							setIsOpen(false);
-						}}
-					>
-						Cancel
-					</Button>
-
-					<Button
-						isLoading={isPending}
-						disabled={isDisabled}
-						form="hook-form-delete-compose"
-						type="submit"
-						variant="destructive"
-					>
-						Confirm
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+						)}
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

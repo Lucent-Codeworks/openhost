@@ -1,32 +1,19 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Checkbox from "@cloudscape-design/components/checkbox";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { type ReactNode, useEffect, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { EnterpriseFeatureLocked } from "~/components/proprietary/enterprise-feature-gate";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Switch } from "~/components/ui/switch";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfToggle } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api, type RouterOutputs } from "~/utils/api";
 
 /** Shape returned by project.allForPermissions (admin only). Used for the permissions UI. */
@@ -197,29 +184,113 @@ const addPermissions = z.object({
 
 type AddPermissions = z.infer<typeof addPermissions>;
 
+const CAPABILITIES = [
+	{
+		name: "canCreateProjects",
+		label: "Create projects",
+		description: "Allow the user to create projects.",
+	},
+	{
+		name: "canDeleteProjects",
+		label: "Delete projects",
+		description: "Allow the user to delete projects.",
+	},
+	{
+		name: "canCreateServices",
+		label: "Create services",
+		description: "Allow the user to create services.",
+	},
+	{
+		name: "canDeleteServices",
+		label: "Delete services",
+		description: "Allow the user to delete services.",
+	},
+	{
+		name: "canCreateEnvironments",
+		label: "Create environments",
+		description: "Allow the user to create environments.",
+	},
+	{
+		name: "canDeleteEnvironments",
+		label: "Delete environments",
+		description: "Allow the user to delete environments.",
+	},
+	{
+		name: "canAccessToTraefikFiles",
+		label: "Access Traefik files",
+		description: "Allow the user to open the Traefik files tab.",
+	},
+	{
+		name: "canAccessToDocker",
+		label: "Access Docker",
+		description: "Allow the user to open the Docker tab.",
+	},
+	{
+		name: "canAccessToAPI",
+		label: "Access the API and CLI",
+		description: "Allow the user to use the API and CLI.",
+	},
+	{
+		name: "canAccessToSSHKeys",
+		label: "Access SSH keys",
+		description: "Allow the user to open the SSH keys section.",
+	},
+	{
+		name: "canAccessToGitProviders",
+		label: "Access Git providers",
+		description: "Allow the user to open the Git providers section.",
+	},
+] as const;
+
+const without = (list: string[], remove: string[]) =>
+	list.filter((id) => !remove.includes(id));
+
+const withId = (list: string[], id: string) =>
+	list.includes(id) ? list : [...list, id];
+
+const EmptyNote = ({ children }: { children: ReactNode }) => (
+	<Box variant="small" color="text-body-secondary">
+		{children}
+	</Box>
+);
+
 interface Props {
 	userId: string;
 	role?: string;
+	/** Controlled mode, for opening from a ButtonDropdown item. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+	/** The element that opens the modal; defaults to an "Edit permissions" button. */
+	children?: ReactNode;
 }
 
-export const AddUserPermissions = ({ userId, role }: Props) => {
+export const AddUserPermissions = ({
+	userId,
+	role,
+	open,
+	onOpenChange,
+	children,
+}: Props) => {
 	const isCustomRole = !!role && !["owner", "admin", "member"].includes(role);
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const { data: projects } = api.project.allForPermissions.useQuery(undefined, {
 		enabled: isOpen,
 	});
-	const { data: haveValidLicense } =
-		api.licenseKey.haveValidLicenseKey.useQuery();
 
 	const { data: gitProviders } = api.gitProvider.allForPermissions.useQuery(
 		undefined,
 		{
-			enabled: isOpen && !!haveValidLicense,
+			enabled: isOpen,
 		},
 	);
 
 	const { data: servers } = api.server.allForPermissions.useQuery(undefined, {
-		enabled: isOpen && !!haveValidLicense,
+		enabled: isOpen,
 	});
 
 	const { data, refetch } = api.user.one.useQuery(
@@ -279,6 +350,109 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 		}
 	}, [form, form.reset, data, isOpen]);
 
+	const [
+		accessedProjects = [],
+		accessedEnvironments = [],
+		accessedServices = [],
+		accessedGitProviders = [],
+		accessedServers = [],
+	] = useWatch({
+		control: form.control,
+		name: [
+			"accessedProjects",
+			"accessedEnvironments",
+			"accessedServices",
+			"accessedGitProviders",
+			"accessedServers",
+		],
+	}) as (string[] | undefined)[];
+
+	const setList = (
+		name:
+			| "accessedProjects"
+			| "accessedEnvironments"
+			| "accessedServices"
+			| "accessedGitProviders"
+			| "accessedServers",
+		value: string[],
+	) => form.setValue(name, value as never, { shouldDirty: true });
+
+	type Project = NonNullable<typeof projects>[number];
+	type Env = Project["environments"][number];
+
+	// Unchecking a parent drops everything inside it; checking a child selects
+	// its parents, since access to a service is useless without its project.
+	const toggleProject = (project: Project, checked: boolean) => {
+		if (checked) {
+			setList("accessedProjects", withId(accessedProjects, project.projectId));
+			return;
+		}
+		setList("accessedProjects", without(accessedProjects, [project.projectId]));
+		setList(
+			"accessedEnvironments",
+			without(
+				accessedEnvironments,
+				project.environments.map((env) => env.environmentId),
+			),
+		);
+		setList(
+			"accessedServices",
+			without(
+				accessedServices,
+				project.environments.flatMap((env) =>
+					extractServices(env).map((service) => service.id),
+				),
+			),
+		);
+	};
+
+	const toggleEnvironment = (project: Project, env: Env, checked: boolean) => {
+		if (checked) {
+			setList(
+				"accessedEnvironments",
+				withId(accessedEnvironments, env.environmentId),
+			);
+			setList("accessedProjects", withId(accessedProjects, project.projectId));
+			return;
+		}
+		setList(
+			"accessedEnvironments",
+			without(accessedEnvironments, [env.environmentId]),
+		);
+		setList(
+			"accessedServices",
+			without(
+				accessedServices,
+				extractServices(env).map((service) => service.id),
+			),
+		);
+	};
+
+	const toggleService = (
+		project: Project,
+		env: Env,
+		serviceId: string,
+		checked: boolean,
+	) => {
+		if (checked) {
+			setList("accessedServices", withId(accessedServices, serviceId));
+			setList(
+				"accessedEnvironments",
+				withId(accessedEnvironments, env.environmentId),
+			);
+			setList("accessedProjects", withId(accessedProjects, project.projectId));
+			return;
+		}
+		setList("accessedServices", without(accessedServices, [serviceId]));
+	};
+
+	const toggleIn = (
+		name: "accessedGitProviders" | "accessedServers",
+		list: string[],
+		id: string,
+		checked: boolean,
+	) => setList(name, checked ? withId(list, id) : without(list, [id]));
+
 	const onSubmit = async (data: AddPermissions) => {
 		await mutateAsync({
 			id: userId,
@@ -300,764 +474,226 @@ export const AddUserPermissions = ({ userId, role }: Props) => {
 			canCreateEnvironments: data.canCreateEnvironments,
 		})
 			.then(async () => {
-				toast.success("Permissions updated");
+				notify("success", { header: "Updated permissions" });
 				refetch();
 				setIsOpen(false);
 			})
 			.catch(() => {
-				toast.error("Error updating the permissions");
+				// The mutation error is shown in the modal.
 			});
 	};
+
+	const submit = form.handleSubmit(onSubmit);
+
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger className="" asChild>
-				<DropdownMenuItem
-					className="w-full cursor-pointer"
-					onSelect={(e) => e.preventDefault()}
+		<>
+			{open === undefined && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					{children ?? <Button>Edit permissions</Button>}
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				size="large"
+				header={
+					<Header description="Choose what this user can do and which resources they can access.">
+						Edit permissions
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel="Save changes"
+						onPrimary={() => void submit()}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void submit();
+					}}
 				>
-					Add Permissions
-				</DropdownMenuItem>
-			</DialogTrigger>
-			<DialogContent className="max-h-[85vh]  sm:max-w-4xl">
-				<DialogHeader>
-					<DialogTitle>Permissions</DialogTitle>
-					<DialogDescription>Add or remove permissions</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-
-				<Form {...form}>
-					<form
-						id="hook-form-add-permissions"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid  grid-cols-1 md:grid-cols-2  w-full gap-4"
-					>
-						{isCustomRole && (
-							<div className="md:col-span-2 rounded-lg border p-3 bg-muted/50 text-sm text-muted-foreground">
-								This user has a custom role assigned. Capabilities are defined
-								by the role. You can still manage which projects, environments,
-								and services they can access below.
-							</div>
+					<SpaceBetween size="l">
+						{isError && (
+							<Alert type="error" header="Couldn't update the permissions">
+								{error?.message}
+							</Alert>
 						)}
-						{!isCustomRole && (
-							<>
-								<FormField
-									control={form.control}
-									name="canCreateProjects"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Create Projects</FormLabel>
-												<FormDescription>
-													Allow the user to create projects
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canDeleteProjects"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Delete Projects</FormLabel>
-												<FormDescription>
-													Allow the user to delete projects
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canCreateServices"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Create Services</FormLabel>
-												<FormDescription>
-													Allow the user to create services
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canDeleteServices"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Delete Services</FormLabel>
-												<FormDescription>
-													Allow the user to delete services
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canCreateEnvironments"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Create Environments</FormLabel>
-												<FormDescription>
-													Allow the user to create environments
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canDeleteEnvironments"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Delete Environments</FormLabel>
-												<FormDescription>
-													Allow the user to delete environments
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canAccessToTraefikFiles"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Access to Traefik Files</FormLabel>
-												<FormDescription>
-													Allow the user to access to the Traefik Tab Files
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canAccessToDocker"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Access to Docker</FormLabel>
-												<FormDescription>
-													Allow the user to access to the Docker Tab
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canAccessToAPI"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Access to API/CLI</FormLabel>
-												<FormDescription>
-													Allow the user to access to the API/CLI
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canAccessToSSHKeys"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Access to SSH Keys</FormLabel>
-												<FormDescription>
-													Allow to users to access to the SSH Keys section
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="canAccessToGitProviders"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Access to Git Providers</FormLabel>
-												<FormDescription>
-													Allow to users to access to the Git Providers section
-												</FormDescription>
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-							</>
-						)}
-						<FormField
-							control={form.control}
-							name="accessedProjects"
-							render={() => (
-								<FormItem className="md:col-span-2">
-									<div className="mb-4">
-										<FormLabel className="text-base">Projects</FormLabel>
-										<FormDescription>
-											Select the Projects that the user can access
-										</FormDescription>
-									</div>
-									{projects?.length === 0 && (
-										<p className="text-sm text-muted-foreground">
-											No projects found
-										</p>
-									)}
-									<div className="grid md:grid-cols-1 gap-4">
-										{projects?.map((project, projectIndex) => {
-											return (
-												<FormField
-													key={`project-${projectIndex}`}
-													control={form.control}
-													name="accessedProjects"
-													render={({ field }) => {
-														return (
-															<FormItem
-																key={project.projectId}
-																className="flex flex-col items-start rounded-lg p-4 border"
-															>
-																{/* Project Header */}
-																<div className="flex flex-row gap-4 items-center w-full">
-																	<FormControl>
-																		<Checkbox
-																			checked={field.value?.includes(
-																				project.projectId,
-																			)}
-																			onCheckedChange={(checked) => {
-																				if (checked) {
-																					// Add the project
-																					field.onChange([
-																						...(field.value || []),
-																						project.projectId,
-																					]);
-																				} else {
-																					// Remove the project
-																					field.onChange(
-																						field.value?.filter(
-																							(value) =>
-																								value !== project.projectId,
-																						),
-																					);
-
-																					// Also remove all environments and services from this project
-																					const currentEnvs =
-																						form.getValues(
-																							"accessedEnvironments",
-																						) || [];
-																					const currentServices =
-																						form.getValues(
-																							"accessedServices",
-																						) || [];
-
-																					// Get all environment IDs from this project
-																					const projectEnvIds =
-																						project.environments.map(
-																							(env) => env.environmentId,
-																						);
-
-																					// Get all service IDs from this project
-																					const projectServiceIds =
-																						project.environments.flatMap(
-																							(env) =>
-																								extractServices(env).map(
-																									(service) => service.id,
-																								),
-																						);
-
-																					// Remove environments and services from this project
-																					form.setValue(
-																						"accessedEnvironments",
-																						currentEnvs.filter(
-																							(envId) =>
-																								!projectEnvIds.includes(envId),
-																						),
-																					);
-																					form.setValue(
-																						"accessedServices",
-																						currentServices.filter(
-																							(serviceId) =>
-																								!projectServiceIds.includes(
-																									serviceId,
-																								),
-																						),
-																					);
-																				}
-																			}}
-																		/>
-																	</FormControl>
-																	<FormLabel className="text-base font-semibold text-primary">
-																		{project.name}
-																	</FormLabel>
-																</div>
-
-																{/* Environments */}
-																<div className="ml-6 w-full space-y-3">
-																	{project.environments.length === 0 && (
-																		<p className="text-sm text-muted-foreground">
-																			No environments found
-																		</p>
-																	)}
-																	{project.environments.map(
-																		(environment, envIndex) => {
-																			const services =
-																				extractServices(environment);
-																			return (
-																				<div
-																					key={`env-${envIndex}`}
-																					className="border-l-2 border-muted pl-4"
-																				>
-																					{/* Environment Header with Checkbox */}
-																					<FormField
-																						key={`env-${envIndex}`}
-																						control={form.control}
-																						name="accessedEnvironments"
-																						render={({ field: envField }) => (
-																							<FormItem className="flex flex-row items-center space-x-3 space-y-0 mb-2">
-																								<FormControl>
-																									<Checkbox
-																										checked={envField.value?.includes(
-																											environment.environmentId,
-																										)}
-																										onCheckedChange={(
-																											checked,
-																										) => {
-																											if (checked) {
-																												// Add the environment
-																												envField.onChange([
-																													...(envField.value ||
-																														[]),
-																													environment.environmentId,
-																												]);
-
-																												// Auto-select the project if not already selected
-																												const currentProjects =
-																													form.getValues(
-																														"accessedProjects",
-																													) || [];
-																												if (
-																													!currentProjects.includes(
-																														project.projectId,
-																													)
-																												) {
-																													form.setValue(
-																														"accessedProjects",
-																														[
-																															...currentProjects,
-																															project.projectId,
-																														],
-																													);
-																												}
-																											} else {
-																												// Remove the environment
-																												envField.onChange(
-																													envField.value?.filter(
-																														(value) =>
-																															value !==
-																															environment.environmentId,
-																													),
-																												);
-
-																												// Also remove all services from this environment
-																												const currentServices =
-																													form.getValues(
-																														"accessedServices",
-																													) || [];
-																												const environmentServiceIds =
-																													services.map(
-																														(service) =>
-																															service.id,
-																													);
-
-																												form.setValue(
-																													"accessedServices",
-																													currentServices.filter(
-																														(serviceId) =>
-																															!environmentServiceIds.includes(
-																																serviceId,
-																															),
-																													),
-																												);
-																											}
-																										}}
-																									/>
-																								</FormControl>
-																								<div className="flex items-center gap-2">
-																									<div className="w-2 h-2 bg-blue-500 rounded-full" />
-																									<FormLabel className="text-sm font-medium text-foreground cursor-pointer">
-																										{environment.name}
-																									</FormLabel>
-																									<span className="text-xs text-muted-foreground">
-																										({services.length} services)
-																									</span>
-																								</div>
-																							</FormItem>
-																						)}
-																					/>
-
-																					{/* Services */}
-																					<div className="ml-4 space-y-2">
-																						{services.length === 0 && (
-																							<p className="text-xs text-muted-foreground">
-																								No services found
-																							</p>
-																						)}
-																						{services.map(
-																							(service, serviceIndex) => (
-																								<FormField
-																									key={`service-${serviceIndex}`}
-																									control={form.control}
-																									name="accessedServices"
-																									render={({
-																										field: serviceField,
-																									}) => {
-																										return (
-																											<FormItem
-																												key={service.id}
-																												className="flex flex-row items-center space-x-3 space-y-0"
-																											>
-																												<FormControl>
-																													<Checkbox
-																														checked={serviceField.value?.includes(
-																															service.id,
-																														)}
-																														onCheckedChange={(
-																															checked,
-																														) => {
-																															if (checked) {
-																																// Add the service
-																																serviceField.onChange(
-																																	[
-																																		...(serviceField.value ||
-																																			[]),
-																																		service.id,
-																																	],
-																																);
-
-																																// Auto-select the environment if not already selected
-																																const currentEnvs =
-																																	form.getValues(
-																																		"accessedEnvironments",
-																																	) || [];
-																																if (
-																																	!currentEnvs.includes(
-																																		environment.environmentId,
-																																	)
-																																) {
-																																	form.setValue(
-																																		"accessedEnvironments",
-																																		[
-																																			...currentEnvs,
-																																			environment.environmentId,
-																																		],
-																																	);
-																																}
-
-																																// Auto-select the project if not already selected
-																																const currentProjects =
-																																	form.getValues(
-																																		"accessedProjects",
-																																	) || [];
-																																if (
-																																	!currentProjects.includes(
-																																		project.projectId,
-																																	)
-																																) {
-																																	form.setValue(
-																																		"accessedProjects",
-																																		[
-																																			...currentProjects,
-																																			project.projectId,
-																																		],
-																																	);
-																																}
-																															} else {
-																																// Remove the service
-																																serviceField.onChange(
-																																	serviceField.value?.filter(
-																																		(value) =>
-																																			value !==
-																																			service.id,
-																																	),
-																																);
-																															}
-																														}}
-																													/>
-																												</FormControl>
-																												<div className="flex items-center gap-2">
-																													<div
-																														className={`w-1.5 h-1.5 rounded-full ${
-																															service.type ===
-																															"application"
-																																? "bg-green-500"
-																																: service.type ===
-																																		"compose"
-																																	? "bg-purple-500"
-																																	: "bg-orange-500"
-																														}`}
-																													/>
-																													<FormLabel className="text-sm text-muted-foreground cursor-pointer">
-																														{service.name}
-																													</FormLabel>
-																													<span className="text-xs text-muted-foreground/70 capitalize">
-																														({service.type})
-																													</span>
-																												</div>
-																											</FormItem>
-																										);
-																									}}
-																								/>
-																							),
-																						)}
-																					</div>
-																				</div>
-																			);
-																		},
-																	)}
-																</div>
-															</FormItem>
-														);
-													}}
-												/>
-											);
-										})}
-									</div>
-
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-						{haveValidLicense ? (
-							<FormField
-								control={form.control}
-								name="accessedGitProviders"
-								render={() => (
-									<FormItem className="md:col-span-2">
-										<div className="mb-4">
-											<FormLabel className="text-base">Git Providers</FormLabel>
-											<FormDescription>
-												Select the Git Providers that the user can access
-											</FormDescription>
-										</div>
-										{gitProviders?.length === 0 && (
-											<p className="text-sm text-muted-foreground">
-												No git providers found
-											</p>
-										)}
-										<div className="grid md:grid-cols-1 gap-2">
-											{gitProviders?.map((provider) => (
-												<FormField
-													key={provider.gitProviderId}
-													control={form.control}
-													name="accessedGitProviders"
-													render={({ field }) => (
-														<FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-lg border p-3">
-															<FormControl>
-																<Checkbox
-																	checked={field.value?.includes(
-																		provider.gitProviderId,
-																	)}
-																	onCheckedChange={(checked) => {
-																		if (checked) {
-																			field.onChange([
-																				...(field.value || []),
-																				provider.gitProviderId,
-																			]);
-																		} else {
-																			field.onChange(
-																				field.value?.filter(
-																					(v) => v !== provider.gitProviderId,
-																				),
-																			);
-																		}
-																	}}
-																/>
-															</FormControl>
-															<div className="flex items-center gap-2">
-																<FormLabel className="text-sm cursor-pointer">
-																	{provider.name}
-																</FormLabel>
-																<span className="text-xs text-muted-foreground capitalize">
-																	({provider.providerType})
-																</span>
-															</div>
-														</FormItem>
-													)}
-												/>
-											))}
-										</div>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
+						{isCustomRole ? (
+							<Alert type="info">
+								This user has a custom role, which defines their capabilities.
+								You can still choose which projects, environments and services
+								they can access below.
+							</Alert>
 						) : (
-							<div className="md:col-span-2">
-								<EnterpriseFeatureLocked
-									compact
-									title="Git Provider Assignment"
-									description="Assign specific Git Providers to users with an Enterprise license."
-								/>
-							</div>
+							<SpaceBetween size="m">
+								<Header variant="h3">Capabilities</Header>
+								<ColumnLayout columns={2}>
+									{CAPABILITIES.map((capability) => (
+										<RhfToggle
+											key={capability.name}
+											control={form.control}
+											name={capability.name}
+											label={capability.label}
+											description={capability.description}
+										/>
+									))}
+								</ColumnLayout>
+							</SpaceBetween>
 						)}
-						{haveValidLicense ? (
-							<FormField
-								control={form.control}
-								name="accessedServers"
-								render={() => (
-									<FormItem className="md:col-span-2">
-										<div className="mb-4">
-											<FormLabel className="text-base">Servers</FormLabel>
-											<FormDescription>
-												Select the Servers that the user can access
-											</FormDescription>
-										</div>
-										{servers?.length === 0 && (
-											<p className="text-sm text-muted-foreground">
-												No servers found
-											</p>
-										)}
-										<div className="grid md:grid-cols-1 gap-2">
-											{servers?.map((s) => (
-												<FormField
-													key={s.serverId}
-													control={form.control}
-													name="accessedServers"
-													render={({ field }) => (
-														<FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-lg border p-3">
-															<FormControl>
-																<Checkbox
-																	checked={field.value?.includes(s.serverId)}
-																	onCheckedChange={(checked) => {
-																		if (checked) {
-																			field.onChange([
-																				...(field.value || []),
-																				s.serverId,
-																			]);
-																		} else {
-																			field.onChange(
-																				field.value?.filter(
-																					(v) => v !== s.serverId,
-																				),
-																			);
-																		}
-																	}}
-																/>
-															</FormControl>
-															<div className="flex items-center gap-2">
-																<FormLabel className="text-sm cursor-pointer">
-																	{s.name}
-																</FormLabel>
-																<span className="text-xs text-muted-foreground">
-																	({s.ipAddress})
-																</span>
-																<span className="text-xs text-muted-foreground capitalize">
-																	{s.serverType}
-																</span>
-															</div>
-														</FormItem>
-													)}
-												/>
-											))}
-										</div>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-						) : (
-							<div className="md:col-span-2">
-								<EnterpriseFeatureLocked
-									compact
-									title="Server Assignment"
-									description="Assign specific Servers to users with an Enterprise license."
-								/>
-							</div>
-						)}
-						<DialogFooter className="flex w-full flex-row justify-end md:col-span-2">
-							<Button
-								isLoading={isPending}
-								form="hook-form-add-permissions"
-								type="submit"
+
+						<SpaceBetween size="m">
+							<Header
+								variant="h3"
+								description="Choose the projects, environments and services the user can access."
 							>
-								Update
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+								Projects
+							</Header>
+							{projects?.length === 0 && (
+								<EmptyNote>No projects found.</EmptyNote>
+							)}
+							{projects?.map((project) => (
+								<SpaceBetween key={project.projectId} size="xs">
+									<Checkbox
+										checked={accessedProjects.includes(project.projectId)}
+										onChange={({ detail }) =>
+											toggleProject(project, detail.checked)
+										}
+									>
+										<Box fontWeight="bold">{project.name}</Box>
+									</Checkbox>
+									<div className="pl-6">
+										<SpaceBetween size="xs">
+											{project.environments.length === 0 && (
+												<EmptyNote>No environments found.</EmptyNote>
+											)}
+											{project.environments.map((environment) => {
+												const services = extractServices(environment);
+												return (
+													<SpaceBetween
+														key={environment.environmentId}
+														size="xxs"
+													>
+														<Checkbox
+															checked={accessedEnvironments.includes(
+																environment.environmentId,
+															)}
+															onChange={({ detail }) =>
+																toggleEnvironment(
+																	project,
+																	environment,
+																	detail.checked,
+																)
+															}
+															description={`${services.length} ${services.length === 1 ? "service" : "services"}`}
+														>
+															{environment.name}
+														</Checkbox>
+														<div className="pl-6">
+															<SpaceBetween size="xxs">
+																{services.length === 0 && (
+																	<EmptyNote>No services found.</EmptyNote>
+																)}
+																{services.map((service) => (
+																	<Checkbox
+																		key={service.id}
+																		checked={accessedServices.includes(
+																			service.id,
+																		)}
+																		onChange={({ detail }) =>
+																			toggleService(
+																				project,
+																				environment,
+																				service.id,
+																				detail.checked,
+																			)
+																		}
+																	>
+																		{service.name}{" "}
+																		<Box
+																			variant="span"
+																			color="text-body-secondary"
+																		>
+																			({service.type})
+																		</Box>
+																	</Checkbox>
+																))}
+															</SpaceBetween>
+														</div>
+													</SpaceBetween>
+												);
+											})}
+										</SpaceBetween>
+									</div>
+								</SpaceBetween>
+							))}
+						</SpaceBetween>
+
+						<SpaceBetween size="m">
+							<Header
+								variant="h3"
+								description="Choose the Git providers the user can access."
+							>
+								Git providers
+							</Header>
+							{gitProviders?.length === 0 && (
+								<EmptyNote>No Git providers found.</EmptyNote>
+							)}
+							{gitProviders?.map((provider) => (
+								<Checkbox
+									key={provider.gitProviderId}
+									checked={accessedGitProviders.includes(
+										provider.gitProviderId,
+									)}
+									onChange={({ detail }) =>
+										toggleIn(
+											"accessedGitProviders",
+											accessedGitProviders,
+											provider.gitProviderId,
+											detail.checked,
+										)
+									}
+									description={provider.providerType}
+								>
+									{provider.name}
+								</Checkbox>
+							))}
+						</SpaceBetween>
+
+						<SpaceBetween size="m">
+							<Header
+								variant="h3"
+								description="Choose the servers the user can access."
+							>
+								Servers
+							</Header>
+							{servers?.length === 0 && (
+								<EmptyNote>No servers found.</EmptyNote>
+							)}
+							{servers?.map((server) => (
+								<Checkbox
+									key={server.serverId}
+									checked={accessedServers.includes(server.serverId)}
+									onChange={({ detail }) =>
+										toggleIn(
+											"accessedServers",
+											accessedServers,
+											server.serverId,
+											detail.checked,
+										)
+									}
+									description={`${server.ipAddress} · ${server.serverType}`}
+								>
+									{server.name}
+								</Checkbox>
+							))}
+						</SpaceBetween>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

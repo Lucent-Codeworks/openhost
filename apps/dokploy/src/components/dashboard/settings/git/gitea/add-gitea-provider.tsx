@@ -1,30 +1,19 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import CopyToClipboard from "@cloudscape-design/components/copy-to-clipboard";
+import Link from "@cloudscape-design/components/link";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
 import { GiteaIcon } from "~/components/icons/data-tools-icons";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { CardContent } from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 import {
 	type GiteaProviderResponse,
@@ -57,14 +46,23 @@ const Schema = z.object({
 
 type Schema = z.infer<typeof Schema>;
 
-export const AddGiteaProvider = () => {
-	const [isOpen, setIsOpen] = useState(false);
+interface Props {
+	/** Controlled mode; the built-in trigger button is hidden. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+}
 
-	const urlObj = useUrl();
-	const baseUrl =
-		typeof urlObj === "string" ? urlObj : (urlObj as any)?.url || "";
+export const AddGiteaProvider = ({ open, onOpenChange }: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 
-	const { mutateAsync, error, isError } = api.gitea.create.useMutation();
+	const baseUrl = useUrl();
+
+	const { mutateAsync, error, isError, reset } = api.gitea.create.useMutation();
 	const webhookUrl = `${baseUrl}/api/providers/gitea/callback`;
 
 	const form = useForm({
@@ -82,6 +80,7 @@ export const AddGiteaProvider = () => {
 	const giteaUrl = form.watch("giteaUrl");
 
 	useEffect(() => {
+		if (!isOpen) return;
 		form.reset({
 			clientId: "",
 			clientSecret: "",
@@ -90,11 +89,11 @@ export const AddGiteaProvider = () => {
 			giteaUrl: "https://gitea.com",
 			giteaInternalUrl: "",
 		});
-	}, [form, webhookUrl, isOpen]);
+		reset();
+	}, [form, webhookUrl, isOpen, reset]);
 
-	const onSubmit = async (data: Schema) => {
+	const onSubmit = form.handleSubmit(async (data: Schema) => {
 		try {
-			// Send the form data to create the Gitea provider
 			const result = (await mutateAsync({
 				clientId: data.clientId,
 				clientSecret: data.clientSecret,
@@ -105,198 +104,131 @@ export const AddGiteaProvider = () => {
 				organizationName: data.organizationName,
 			})) as unknown as GiteaProviderResponse;
 
-			// Check if we have a giteaId from the response
-			if (!result || !result.giteaId) {
-				toast.error("Failed to get Gitea ID from response");
+			if (!result?.giteaId) {
+				notify("error", {
+					header: "Couldn't read the Gitea provider ID from the response",
+				});
 				return;
 			}
 
 			window.open(getGiteaOAuthUrl(result.giteaId), "_blank");
 
-			toast.success("Gitea provider created successfully");
+			notify("success", { header: "Added the Gitea provider" });
 			setIsOpen(false);
-		} catch (error: unknown) {
-			if (error instanceof Error) {
-				toast.error(`Error configuring Gitea: ${error.message}`);
-			} else {
-				toast.error("An unknown error occurred.");
-			}
+		} catch {
+			// The mutation error is shown in the modal.
 		}
-	};
+	});
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button
-					variant="default"
-					className="flex items-center space-x-1 bg-green-700 text-white hover:bg-green-500"
+		<>
+			{open === undefined && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					<Button iconSvg={<GiteaIcon />}>Gitea</Button>
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header="Connect Gitea"
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel="Configure Gitea app"
+						onPrimary={() => void onSubmit()}
+						loading={form.formState.isSubmitting}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void onSubmit();
+					}}
 				>
-					<GiteaIcon />
-					<span>Gitea</span>
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						Gitea Provider <GiteaIcon className="size-5" />
-					</DialogTitle>
-				</DialogHeader>
-
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				<Form {...form}>
-					<form
-						id="hook-form-add-gitea"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-1"
-					>
-						<CardContent className="p-0">
-							<div className="flex flex-col gap-4">
-								<p className="text-muted-foreground text-sm">
-									To integrate your Gitea account, you need to create a new
-									application in your Gitea settings. Follow these steps:
-								</p>
-								<ol className="list-decimal list-inside text-sm text-muted-foreground">
-									<li className="flex flex-row gap-2 items-center">
-										Go to your Gitea settings{" "}
-										<a
-											href={`${giteaUrl}/user/settings/applications`}
-											target="_blank"
-											rel="noopener"
-										>
-											<ExternalLink className="w-fit text-primary size-4" />
-										</a>
-									</li>
-									<li>
-										Navigate to Applications {"->"} Create new OAuth2
-										Application
-									</li>
-									<li>
-										Create a new application with the following details:
-										<ul className="list-disc list-inside ml-4">
-											<li>Name: Dokploy</li>
-											<li>
-												Redirect URI:{" "}
-												<span className="text-primary">{webhookUrl}</span>{" "}
-											</li>
-										</ul>
-									</li>
-									<li>
-										After creating, you'll receive an ID and Secret, copy them
-										and paste them below.
-									</li>
-								</ol>
-								<FormField
-									control={form.control}
-									name="name"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Name</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="giteaUrl"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Gitea URL</FormLabel>
-											<FormControl>
-												<Input placeholder="https://gitea.com/" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="giteaInternalUrl"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Internal URL (Optional)</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="http://gitea:3000"
-													{...field}
-													value={field.value ?? ""}
-												/>
-											</FormControl>
-											<FormDescription>
-												Use when Gitea runs on the same instance as Dokploy.
-												Used for OAuth token exchange to reach Gitea via
-												internal network (e.g. Docker service name).
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="redirectUri"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Redirect URI</FormLabel>
-											<FormControl>
-												<Input
-													disabled
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="clientId"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Client ID</FormLabel>
-											<FormControl>
-												<Input placeholder="Client ID" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="clientSecret"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Client Secret</FormLabel>
-											<FormControl>
-												<Input
-													type="password"
-													placeholder="Client Secret"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<Button isLoading={form.formState.isSubmitting}>
-									Configure Gitea App
-								</Button>
-							</div>
-						</CardContent>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					<SpaceBetween size="l">
+						{isError && (
+							<Alert type="error" header="Couldn't configure Gitea">
+								{error?.message}
+							</Alert>
+						)}
+						<Box variant="div" color="text-body-secondary">
+							To connect your Gitea account, create an OAuth2 application in
+							your Gitea settings:
+							<ol>
+								<li>
+									Open your{" "}
+									<Link
+										href={`${giteaUrl}/user/settings/applications`}
+										external
+									>
+										Gitea settings
+									</Link>
+								</li>
+								<li>Go to Applications, then Create new OAuth2 application</li>
+								<li>
+									Create an application with these details:
+									<ul>
+										<li>Name: openhost</li>
+										<li>
+											Redirect URI:{" "}
+											<CopyToClipboard
+												variant="inline"
+												textToCopy={webhookUrl}
+												copySuccessText="Redirect URI copied"
+												copyErrorText="Couldn't copy the redirect URI"
+											/>
+										</li>
+									</ul>
+								</li>
+								<li>
+									Copy the client ID and secret you receive and paste them
+									below.
+								</li>
+							</ol>
+						</Box>
+						<RhfInput
+							control={form.control}
+							name="name"
+							label="Name"
+							placeholder="my-personal-account"
+						/>
+						<RhfInput
+							control={form.control}
+							name="giteaUrl"
+							label="Gitea URL"
+							placeholder="https://gitea.com/"
+						/>
+						<RhfInput
+							control={form.control}
+							name="giteaInternalUrl"
+							label="Internal URL"
+							optional
+							placeholder="http://gitea:3000"
+							description="Use when Gitea runs on the same instance as openhost. The OAuth token exchange then reaches Gitea over the internal network (for example a Docker service name)."
+						/>
+						<RhfInput
+							control={form.control}
+							name="redirectUri"
+							label="Redirect URI"
+							disabled
+						/>
+						<RhfInput
+							control={form.control}
+							name="clientId"
+							label="Client ID"
+							placeholder="Client ID"
+						/>
+						<RhfInput
+							control={form.control}
+							name="clientSecret"
+							label="Client secret"
+							type="password"
+							placeholder="Client secret"
+						/>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

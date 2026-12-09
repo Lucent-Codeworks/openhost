@@ -1,17 +1,6 @@
-import { Scissors } from "lucide-react";
-import { toast } from "sonner";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "~/components/ui/alert-dialog";
-import { Button } from "~/components/ui/button";
+import Button from "@cloudscape-design/components/button";
+import { notify } from "~/components/console/notify";
+import { DialogAction } from "~/components/shared/dialog-action";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -26,40 +15,26 @@ export const KillBuild = ({ id, type }: Props) => {
 			: api.compose.killBuild.useMutation();
 
 	return (
-		<AlertDialog>
-			<AlertDialogTrigger asChild>
-				<Button variant="outline" className="w-fit" isLoading={isPending}>
-					Kill Build
-					<Scissors className="size-4" />
-				</Button>
-			</AlertDialogTrigger>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>Are you sure to kill the build?</AlertDialogTitle>
-					<AlertDialogDescription>
-						This will kill the build process
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<AlertDialogAction
-						onClick={async () => {
-							await mutateAsync({
-								applicationId: id || "",
-								composeId: id || "",
-							})
-								.then(() => {
-									toast.success("Build killed successfully");
-								})
-								.catch((err) => {
-									toast.error(err.message);
-								});
-						}}
-					>
-						Confirm
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+		<DialogAction
+			title="Kill the build?"
+			description="The running build process will be stopped."
+			confirmLabel="Kill build"
+			onClick={async () => {
+				await mutateAsync({ applicationId: id || "", composeId: id || "" })
+					.then(() => {
+						notify("success", { header: "Killed the build" });
+					})
+					.catch((err) => {
+						notify("error", {
+							header: "Couldn't kill the build",
+							content: err.message,
+						});
+					});
+			}}
+		>
+			<Button iconName="status-stopped" loading={isPending}>
+				Kill build
+			</Button>
+		</DialogAction>
 	);
 };

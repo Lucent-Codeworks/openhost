@@ -27,12 +27,17 @@ import {
 	getUserByToken,
 } from "../services/admin";
 import { createAuditLog } from "../services/audit-log";
+import { getDefaultMemberRole } from "../services/custom-role";
 import { transferGitProvidersToOrganizationOwner } from "../services/git-provider";
-import { resolveOrganizationDefaultRole } from "../services/proprietary/license-key";
+import { isEmailAllowedForScim } from "../services/scim";
 import {
 	isSensitiveActionAllowed,
 	SENSITIVE_VERIFICATION_REQUIRED,
 } from "../services/sensitive-action";
+import {
+	getSsoTrustedOrigins,
+	isEmailAllowedForSsoProvider,
+} from "../services/sso";
 import {
 	getWebServerSettings,
 	updateWebServerSettings,
@@ -64,10 +69,15 @@ import { betterAuthSecret } from "./auth-secret";
 const resolveTrustedOrigins = async () => {
 	try {
 		if (IS_CLOUD) {
-			return await getTrustedOrigins();
+			const [trustedOrigins, ssoOrigins] = await Promise.all([
+				getTrustedOrigins(),
+				getSsoTrustedOrigins(),
+			]);
+			return [...trustedOrigins, ...ssoOrigins];
 		}
-		const [trustedOrigins, settings] = await Promise.all([
+		const [trustedOrigins, ssoOrigins, settings] = await Promise.all([
 			getTrustedOrigins(),
+			getSsoTrustedOrigins(),
 			getWebServerSettings(),
 		]);
 
@@ -82,6 +92,7 @@ const resolveTrustedOrigins = async () => {
 			...(settings?.host ? [`https://${settings?.host}`] : []),
 			...devOrigins,
 			...trustedOrigins,
+			...ssoOrigins,
 		];
 	} catch (error) {
 		console.error("Failed to resolve trusted origins:", error);
@@ -212,6 +223,22 @@ const auditAuthRequest = async (ctx: AuthHookContext, outcome: unknown) => {
 	});
 };
 
+const assertScimEmailAllowed = async (
+	context: { context?: unknown } | null | undefined,
+	email: string,
+) => {
+	// The SCIM plugin's token middleware puts the authenticated connection on the endpoint context.
+	const organizationId = (
+		context?.context as { scimProvider?: { organizationId?: string | null } }
+	)?.scimProvider?.organizationId;
+	if (!(await isEmailAllowedForScim(organizationId, email))) {
+		throw new APIError("FORBIDDEN", {
+			message:
+				"SCIM can only provision emails on the organization's verified SSO domains",
+		});
+	}
+};
+
 // A before-hook rejection skips the after hook, so it is audited on the way out.
 const auditRejections =
 	(hook: (ctx: AuthHookContext) => Promise<void>) =>
@@ -287,24 +314,11 @@ const createBetterAuth = () =>
 		account: {
 			accountLinking: {
 				enabled: true,
-				async trustedProviders() {
-					const fromDb = await getTrustedProviders();
-					return ["github", "google", ...fromDb];
-				},
+				trustedProviders: getTrustedProviders,
 				allowDifferentEmails: true,
 			},
 		},
-		appName: "Dokploy",
-		socialProviders: {
-			github: {
-				clientId: process.env.GITHUB_CLIENT_ID as string,
-				clientSecret: process.env.GITHUB_CLIENT_SECRET as string,
-			},
-			google: {
-				clientId: process.env.GOOGLE_CLIENT_ID as string,
-				clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
-			},
-		},
+		appName: "openhost",
 		logger: {
 			disabled: process.env.NODE_ENV === "production",
 		},
@@ -446,9 +460,32 @@ const createBetterAuth = () =>
 		},
 		databaseHooks: {
 			user: {
+				update: {
+					before: async (data, context) => {
+						if (
+							context?.path.includes("/scim") &&
+							typeof data.email === "string"
+						) {
+							await assertScimEmailAllowed(context, data.email);
+						}
+					},
+				},
 				create: {
 					before: async (_user, context) => {
+						if (context?.path.includes("/sso")) {
+							const providerId = context.params?.providerId;
+							if (
+								!providerId ||
+								!(await isEmailAllowedForSsoProvider(_user.email, providerId))
+							) {
+								throw new APIError("FORBIDDEN", {
+									message:
+										"This email address is not on a verified domain of the SSO provider",
+								});
+							}
+						}
 						if (context?.path.includes("/scim")) {
+							await assertScimEmailAllowed(context, _user.email);
 							return { data: { emailVerified: true } };
 						}
 						if (IS_CLOUD && (await isDisposableEmail(_user.email))) {
@@ -546,7 +583,7 @@ const createBetterAuth = () =>
 								where: eq(schema.member.userId, user.id),
 							});
 							if (membership) {
-								const defaultRole = await resolveOrganizationDefaultRole(
+								const defaultRole = await getDefaultMemberRole(
 									membership.organizationId,
 								);
 								if (defaultRole !== membership.role) {
@@ -612,7 +649,7 @@ const createBetterAuth = () =>
 								});
 							}
 							const defaultRole = provider.organizationId
-								? await resolveOrganizationDefaultRole(provider.organizationId)
+								? await getDefaultMemberRole(provider.organizationId)
 								: "member";
 							await db.insert(schema.member).values({
 								userId: user.id,
@@ -747,16 +784,6 @@ const createBetterAuth = () =>
 					input: true,
 					defaultValue: "",
 				},
-				enableEnterpriseFeatures: {
-					type: "boolean",
-					required: false,
-					input: false,
-				},
-				isValidEnterpriseLicense: {
-					type: "boolean",
-					required: false,
-					input: false,
-				},
 			},
 		},
 		plugins: [
@@ -764,21 +791,11 @@ const createBetterAuth = () =>
 				enableMetadata: true,
 				references: "user",
 			}),
-			sso({ trustEmailVerified: true }),
-			scim({
-				beforeSCIMTokenGenerated: async ({ user }) => {
-					const dbUser = await db.query.user.findFirst({
-						where: eq(schema.user.id, user.id),
-						columns: { enableEnterpriseFeatures: true },
-					});
-
-					if (!dbUser?.enableEnterpriseFeatures) {
-						throw new APIError("FORBIDDEN", {
-							message: "SCIM provisioning requires an enterprise license",
-						});
-					}
-				},
-			}),
+			// Without verification, any registered IdP could assert another user's
+			// email and take over that account. Accounts are only linked for
+			// emails on the provider's DNS-verified domains.
+			sso({ domainVerification: { enabled: true } }),
+			scim({ storeSCIMToken: "hashed" }),
 			twoFactor(),
 			passkey(),
 			organization({
@@ -827,6 +844,8 @@ const _auth = {
 	createApiKey: api.createApiKey,
 	registerSSOProvider: api.registerSSOProvider,
 	updateSSOProvider: api.updateSSOProvider,
+	requestDomainVerification: api.requestDomainVerification,
+	verifyDomain: api.verifyDomain,
 	generateSCIMToken: api.generateSCIMToken,
 	listSCIMProviderConnections: api.listSCIMProviderConnections,
 	deleteSCIMProviderConnection: api.deleteSCIMProviderConnection,
@@ -952,8 +971,6 @@ const resolveRequest = async (request: IncomingMessage) => {
 					twoFactorEnabled: userFromDb.twoFactorEnabled,
 					role: member?.role || "member",
 					ownerId: member?.organization.ownerId || apiKeyRecord.user.id,
-					enableEnterpriseFeatures: userFromDb.enableEnterpriseFeatures,
-					isValidEnterpriseLicense: userFromDb.isValidEnterpriseLicense,
 				},
 			};
 
@@ -1009,10 +1026,6 @@ const resolveRequest = async (request: IncomingMessage) => {
 		}
 
 		session.user.role = member?.role || "member";
-		session.user.enableEnterpriseFeatures =
-			member?.user.enableEnterpriseFeatures || false;
-		session.user.isValidEnterpriseLicense =
-			member?.user.isValidEnterpriseLicense || false;
 		session.session.activeOrganizationId = member?.organization.id || "";
 		if (member) {
 			session.user.ownerId = member.organization.ownerId;

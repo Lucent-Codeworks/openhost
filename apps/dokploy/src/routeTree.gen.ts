@@ -17,7 +17,6 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SendResetPasswordRouteImport } from './routes/send-reset-password'
 import { Route as SwaggerRouteImport } from './routes/swagger'
-import { Route as AcceptInvitationAcceptInvitationRouteImport } from './routes/accept-invitation/$acceptInvitation'
 import { Route as DashboardDeploymentsRouteImport } from './routes/dashboard/deployments'
 import { Route as DashboardDockerRouteImport } from './routes/dashboard/docker'
 import { Route as DashboardHomeRouteImport } from './routes/dashboard/home'
@@ -35,14 +34,13 @@ import { Route as DashboardSettingsAiRouteImport } from './routes/dashboard/sett
 import { Route as DashboardSettingsAuditLogsRouteImport } from './routes/dashboard/settings/audit-logs'
 import { Route as DashboardSettingsBillingRouteImport } from './routes/dashboard/settings/billing'
 import { Route as DashboardSettingsCertificatesRouteImport } from './routes/dashboard/settings/certificates'
-import { Route as DashboardSettingsCloudServersRouteImport } from './routes/dashboard/settings/cloud-servers'
 import { Route as DashboardSettingsDeploymentsRouteImport } from './routes/dashboard/settings/deployments'
 import { Route as DashboardSettingsDestinationsRouteImport } from './routes/dashboard/settings/destinations'
 import { Route as DashboardSettingsGitProvidersRouteImport } from './routes/dashboard/settings/git-providers'
 import { Route as DashboardSettingsInvoicesRouteImport } from './routes/dashboard/settings/invoices'
-import { Route as DashboardSettingsLicenseRouteImport } from './routes/dashboard/settings/license'
 import { Route as DashboardSettingsLogsAndMetricsRouteImport } from './routes/dashboard/settings/logs-and-metrics'
 import { Route as DashboardSettingsNotificationsRouteImport } from './routes/dashboard/settings/notifications'
+import { Route as DashboardSettingsOrganizationsRouteImport } from './routes/dashboard/settings/organizations'
 import { Route as DashboardSettingsProfileRouteImport } from './routes/dashboard/settings/profile'
 import { Route as DashboardSettingsRegistryRouteImport } from './routes/dashboard/settings/registry'
 import { Route as DashboardSettingsSecretsRouteImport } from './routes/dashboard/settings/secrets'
@@ -53,11 +51,11 @@ import { Route as DashboardSettingsSshKeysRouteImport } from './routes/dashboard
 import { Route as DashboardSettingsSsoRouteImport } from './routes/dashboard/settings/sso'
 import { Route as DashboardSettingsTagsRouteImport } from './routes/dashboard/settings/tags'
 import { Route as DashboardSettingsUsersRouteImport } from './routes/dashboard/settings/users'
-import { Route as DashboardSettingsWhitelabelingRouteImport } from './routes/dashboard/settings/whitelabeling'
 import { Route as DashboardSettingsDnsIndexRouteImport } from './routes/dashboard/settings/dns/index'
 import { Route as DashboardSettingsDnsDnsProviderIdIndexRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/index'
 import { Route as DashboardSettingsDnsDnsProviderIdZoneIdRouteImport } from './routes/dashboard/settings/dns/$dnsProviderId/$zoneId'
 import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/index'
+import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/create/application'
 import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId'
 import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId'
 import { Route as DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRouteImport } from './routes/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId'
@@ -107,12 +105,6 @@ const SwaggerRoute = SwaggerRouteImport.update({
   path: '/swagger',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AcceptInvitationAcceptInvitationRoute =
-  AcceptInvitationAcceptInvitationRouteImport.update({
-    id: '/accept-invitation/$acceptInvitation',
-    path: '/accept-invitation/$acceptInvitation',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const DashboardDeploymentsRoute = DashboardDeploymentsRouteImport.update({
   id: '/deployments',
   path: '/deployments',
@@ -202,12 +194,6 @@ const DashboardSettingsCertificatesRoute =
     path: '/settings/certificates',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardSettingsCloudServersRoute =
-  DashboardSettingsCloudServersRouteImport.update({
-    id: '/settings/cloud-servers',
-    path: '/settings/cloud-servers',
-    getParentRoute: () => DashboardRouteRoute,
-  } as any)
 const DashboardSettingsDeploymentsRoute =
   DashboardSettingsDeploymentsRouteImport.update({
     id: '/settings/deployments',
@@ -232,12 +218,6 @@ const DashboardSettingsInvoicesRoute =
     path: '/settings/invoices',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
-const DashboardSettingsLicenseRoute =
-  DashboardSettingsLicenseRouteImport.update({
-    id: '/settings/license',
-    path: '/settings/license',
-    getParentRoute: () => DashboardRouteRoute,
-  } as any)
 const DashboardSettingsLogsAndMetricsRoute =
   DashboardSettingsLogsAndMetricsRouteImport.update({
     id: '/settings/logs-and-metrics',
@@ -248,6 +228,12 @@ const DashboardSettingsNotificationsRoute =
   DashboardSettingsNotificationsRouteImport.update({
     id: '/settings/notifications',
     path: '/settings/notifications',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
+const DashboardSettingsOrganizationsRoute =
+  DashboardSettingsOrganizationsRouteImport.update({
+    id: '/settings/organizations',
+    path: '/settings/organizations',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
 const DashboardSettingsProfileRoute =
@@ -306,12 +292,6 @@ const DashboardSettingsUsersRoute = DashboardSettingsUsersRouteImport.update({
   path: '/settings/users',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
-const DashboardSettingsWhitelabelingRoute =
-  DashboardSettingsWhitelabelingRouteImport.update({
-    id: '/settings/whitelabeling',
-    path: '/settings/whitelabeling',
-    getParentRoute: () => DashboardRouteRoute,
-  } as any)
 const DashboardSettingsDnsIndexRoute =
   DashboardSettingsDnsIndexRouteImport.update({
     id: '/settings/dns/',
@@ -336,6 +316,14 @@ const DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute =
     path: '/project/$projectId/environment/$environmentId/',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute =
+  DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRouteImport.update(
+    {
+      id: '/project/$projectId/environment/$environmentId/create/application',
+      path: '/project/$projectId/environment/$environmentId/create/application',
+      getParentRoute: () => DashboardRouteRoute,
+    } as any,
+  )
 const DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute =
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRouteImport.update(
     {
@@ -410,7 +398,6 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
-  '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
   '/dashboard/deployments': typeof DashboardDeploymentsRoute
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/home': typeof DashboardHomeRoute
@@ -427,14 +414,13 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/audit-logs': typeof DashboardSettingsAuditLogsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
-  '/dashboard/settings/cloud-servers': typeof DashboardSettingsCloudServersRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
   '/dashboard/settings/invoices': typeof DashboardSettingsInvoicesRoute
-  '/dashboard/settings/license': typeof DashboardSettingsLicenseRoute
   '/dashboard/settings/logs-and-metrics': typeof DashboardSettingsLogsAndMetricsRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/organizations': typeof DashboardSettingsOrganizationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
@@ -445,12 +431,12 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/sso': typeof DashboardSettingsSsoRoute
   '/dashboard/settings/tags': typeof DashboardSettingsTagsRoute
   '/dashboard/settings/users': typeof DashboardSettingsUsersRoute
-  '/dashboard/settings/whitelabeling': typeof DashboardSettingsWhitelabelingRoute
   '/dashboard/sandboxes/': typeof DashboardSandboxesIndexRoute
   '/dashboard/settings/dns/': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId/': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
   '/dashboard/project/$projectId/environment/$environmentId/': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute
+  '/dashboard/project/$projectId/environment/$environmentId/create/application': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute
@@ -469,7 +455,6 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
-  '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
   '/dashboard/deployments': typeof DashboardDeploymentsRoute
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/home': typeof DashboardHomeRoute
@@ -486,14 +471,13 @@ export interface FileRoutesByTo {
   '/dashboard/settings/audit-logs': typeof DashboardSettingsAuditLogsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
-  '/dashboard/settings/cloud-servers': typeof DashboardSettingsCloudServersRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
   '/dashboard/settings/invoices': typeof DashboardSettingsInvoicesRoute
-  '/dashboard/settings/license': typeof DashboardSettingsLicenseRoute
   '/dashboard/settings/logs-and-metrics': typeof DashboardSettingsLogsAndMetricsRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/organizations': typeof DashboardSettingsOrganizationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
@@ -504,12 +488,12 @@ export interface FileRoutesByTo {
   '/dashboard/settings/sso': typeof DashboardSettingsSsoRoute
   '/dashboard/settings/tags': typeof DashboardSettingsTagsRoute
   '/dashboard/settings/users': typeof DashboardSettingsUsersRoute
-  '/dashboard/settings/whitelabeling': typeof DashboardSettingsWhitelabelingRoute
   '/dashboard/sandboxes': typeof DashboardSandboxesIndexRoute
   '/dashboard/settings/dns': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
   '/dashboard/project/$projectId/environment/$environmentId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute
+  '/dashboard/project/$projectId/environment/$environmentId/create/application': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute
@@ -529,7 +513,6 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/send-reset-password': typeof SendResetPasswordRoute
   '/swagger': typeof SwaggerRoute
-  '/accept-invitation/$acceptInvitation': typeof AcceptInvitationAcceptInvitationRoute
   '/dashboard/deployments': typeof DashboardDeploymentsRoute
   '/dashboard/docker': typeof DashboardDockerRoute
   '/dashboard/home': typeof DashboardHomeRoute
@@ -546,14 +529,13 @@ export interface FileRoutesById {
   '/dashboard/settings/audit-logs': typeof DashboardSettingsAuditLogsRoute
   '/dashboard/settings/billing': typeof DashboardSettingsBillingRoute
   '/dashboard/settings/certificates': typeof DashboardSettingsCertificatesRoute
-  '/dashboard/settings/cloud-servers': typeof DashboardSettingsCloudServersRoute
   '/dashboard/settings/deployments': typeof DashboardSettingsDeploymentsRoute
   '/dashboard/settings/destinations': typeof DashboardSettingsDestinationsRoute
   '/dashboard/settings/git-providers': typeof DashboardSettingsGitProvidersRoute
   '/dashboard/settings/invoices': typeof DashboardSettingsInvoicesRoute
-  '/dashboard/settings/license': typeof DashboardSettingsLicenseRoute
   '/dashboard/settings/logs-and-metrics': typeof DashboardSettingsLogsAndMetricsRoute
   '/dashboard/settings/notifications': typeof DashboardSettingsNotificationsRoute
+  '/dashboard/settings/organizations': typeof DashboardSettingsOrganizationsRoute
   '/dashboard/settings/profile': typeof DashboardSettingsProfileRoute
   '/dashboard/settings/registry': typeof DashboardSettingsRegistryRoute
   '/dashboard/settings/secrets': typeof DashboardSettingsSecretsRoute
@@ -564,12 +546,12 @@ export interface FileRoutesById {
   '/dashboard/settings/sso': typeof DashboardSettingsSsoRoute
   '/dashboard/settings/tags': typeof DashboardSettingsTagsRoute
   '/dashboard/settings/users': typeof DashboardSettingsUsersRoute
-  '/dashboard/settings/whitelabeling': typeof DashboardSettingsWhitelabelingRoute
   '/dashboard/sandboxes/': typeof DashboardSandboxesIndexRoute
   '/dashboard/settings/dns/': typeof DashboardSettingsDnsIndexRoute
   '/dashboard/settings/dns/$dnsProviderId/$zoneId': typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   '/dashboard/settings/dns/$dnsProviderId/': typeof DashboardSettingsDnsDnsProviderIdIndexRoute
   '/dashboard/project/$projectId/environment/$environmentId/': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute
+  '/dashboard/project/$projectId/environment/$environmentId/create/application': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute
   '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId': typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute
@@ -590,7 +572,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-reset-password'
     | '/swagger'
-    | '/accept-invitation/$acceptInvitation'
     | '/dashboard/deployments'
     | '/dashboard/docker'
     | '/dashboard/home'
@@ -607,14 +588,13 @@ export interface FileRouteTypes {
     | '/dashboard/settings/audit-logs'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
-    | '/dashboard/settings/cloud-servers'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/git-providers'
     | '/dashboard/settings/invoices'
-    | '/dashboard/settings/license'
     | '/dashboard/settings/logs-and-metrics'
     | '/dashboard/settings/notifications'
+    | '/dashboard/settings/organizations'
     | '/dashboard/settings/profile'
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
@@ -625,12 +605,12 @@ export interface FileRouteTypes {
     | '/dashboard/settings/sso'
     | '/dashboard/settings/tags'
     | '/dashboard/settings/users'
-    | '/dashboard/settings/whitelabeling'
     | '/dashboard/sandboxes/'
     | '/dashboard/settings/dns/'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId/'
     | '/dashboard/project/$projectId/environment/$environmentId/'
+    | '/dashboard/project/$projectId/environment/$environmentId/create/application'
     | '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId'
@@ -649,7 +629,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-reset-password'
     | '/swagger'
-    | '/accept-invitation/$acceptInvitation'
     | '/dashboard/deployments'
     | '/dashboard/docker'
     | '/dashboard/home'
@@ -666,14 +645,13 @@ export interface FileRouteTypes {
     | '/dashboard/settings/audit-logs'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
-    | '/dashboard/settings/cloud-servers'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/git-providers'
     | '/dashboard/settings/invoices'
-    | '/dashboard/settings/license'
     | '/dashboard/settings/logs-and-metrics'
     | '/dashboard/settings/notifications'
+    | '/dashboard/settings/organizations'
     | '/dashboard/settings/profile'
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
@@ -684,12 +662,12 @@ export interface FileRouteTypes {
     | '/dashboard/settings/sso'
     | '/dashboard/settings/tags'
     | '/dashboard/settings/users'
-    | '/dashboard/settings/whitelabeling'
     | '/dashboard/sandboxes'
     | '/dashboard/settings/dns'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId'
     | '/dashboard/project/$projectId/environment/$environmentId'
+    | '/dashboard/project/$projectId/environment/$environmentId/create/application'
     | '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId'
@@ -708,7 +686,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-reset-password'
     | '/swagger'
-    | '/accept-invitation/$acceptInvitation'
     | '/dashboard/deployments'
     | '/dashboard/docker'
     | '/dashboard/home'
@@ -725,14 +702,13 @@ export interface FileRouteTypes {
     | '/dashboard/settings/audit-logs'
     | '/dashboard/settings/billing'
     | '/dashboard/settings/certificates'
-    | '/dashboard/settings/cloud-servers'
     | '/dashboard/settings/deployments'
     | '/dashboard/settings/destinations'
     | '/dashboard/settings/git-providers'
     | '/dashboard/settings/invoices'
-    | '/dashboard/settings/license'
     | '/dashboard/settings/logs-and-metrics'
     | '/dashboard/settings/notifications'
+    | '/dashboard/settings/organizations'
     | '/dashboard/settings/profile'
     | '/dashboard/settings/registry'
     | '/dashboard/settings/secrets'
@@ -743,12 +719,12 @@ export interface FileRouteTypes {
     | '/dashboard/settings/sso'
     | '/dashboard/settings/tags'
     | '/dashboard/settings/users'
-    | '/dashboard/settings/whitelabeling'
     | '/dashboard/sandboxes/'
     | '/dashboard/settings/dns/'
     | '/dashboard/settings/dns/$dnsProviderId/$zoneId'
     | '/dashboard/settings/dns/$dnsProviderId/'
     | '/dashboard/project/$projectId/environment/$environmentId/'
+    | '/dashboard/project/$projectId/environment/$environmentId/create/application'
     | '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/compose/$composeId'
     | '/dashboard/project/$projectId/environment/$environmentId/services/libsql/$libsqlId'
@@ -768,7 +744,6 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SendResetPasswordRoute: typeof SendResetPasswordRoute
   SwaggerRoute: typeof SwaggerRoute
-  AcceptInvitationAcceptInvitationRoute: typeof AcceptInvitationAcceptInvitationRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -827,13 +802,6 @@ declare module '@tanstack/react-router' {
       path: '/swagger'
       fullPath: '/swagger'
       preLoaderRoute: typeof SwaggerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/accept-invitation/$acceptInvitation': {
-      id: '/accept-invitation/$acceptInvitation'
-      path: '/accept-invitation/$acceptInvitation'
-      fullPath: '/accept-invitation/$acceptInvitation'
-      preLoaderRoute: typeof AcceptInvitationAcceptInvitationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard/deployments': {
@@ -955,13 +923,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsCertificatesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/settings/cloud-servers': {
-      id: '/dashboard/settings/cloud-servers'
-      path: '/settings/cloud-servers'
-      fullPath: '/dashboard/settings/cloud-servers'
-      preLoaderRoute: typeof DashboardSettingsCloudServersRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
     '/dashboard/settings/deployments': {
       id: '/dashboard/settings/deployments'
       path: '/settings/deployments'
@@ -990,13 +951,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsInvoicesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/settings/license': {
-      id: '/dashboard/settings/license'
-      path: '/settings/license'
-      fullPath: '/dashboard/settings/license'
-      preLoaderRoute: typeof DashboardSettingsLicenseRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
     '/dashboard/settings/logs-and-metrics': {
       id: '/dashboard/settings/logs-and-metrics'
       path: '/settings/logs-and-metrics'
@@ -1009,6 +963,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/notifications'
       fullPath: '/dashboard/settings/notifications'
       preLoaderRoute: typeof DashboardSettingsNotificationsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/settings/organizations': {
+      id: '/dashboard/settings/organizations'
+      path: '/settings/organizations'
+      fullPath: '/dashboard/settings/organizations'
+      preLoaderRoute: typeof DashboardSettingsOrganizationsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/settings/profile': {
@@ -1081,13 +1042,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsUsersRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
-    '/dashboard/settings/whitelabeling': {
-      id: '/dashboard/settings/whitelabeling'
-      path: '/settings/whitelabeling'
-      fullPath: '/dashboard/settings/whitelabeling'
-      preLoaderRoute: typeof DashboardSettingsWhitelabelingRouteImport
-      parentRoute: typeof DashboardRouteRoute
-    }
     '/dashboard/settings/dns/': {
       id: '/dashboard/settings/dns/'
       path: '/settings/dns'
@@ -1114,6 +1068,13 @@ declare module '@tanstack/react-router' {
       path: '/project/$projectId/environment/$environmentId'
       fullPath: '/dashboard/project/$projectId/environment/$environmentId/'
       preLoaderRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/project/$projectId/environment/$environmentId/create/application': {
+      id: '/dashboard/project/$projectId/environment/$environmentId/create/application'
+      path: '/project/$projectId/environment/$environmentId/create/application'
+      fullPath: '/dashboard/project/$projectId/environment/$environmentId/create/application'
+      preLoaderRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId': {
@@ -1192,14 +1153,13 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsAuditLogsRoute: typeof DashboardSettingsAuditLogsRoute
   DashboardSettingsBillingRoute: typeof DashboardSettingsBillingRoute
   DashboardSettingsCertificatesRoute: typeof DashboardSettingsCertificatesRoute
-  DashboardSettingsCloudServersRoute: typeof DashboardSettingsCloudServersRoute
   DashboardSettingsDeploymentsRoute: typeof DashboardSettingsDeploymentsRoute
   DashboardSettingsDestinationsRoute: typeof DashboardSettingsDestinationsRoute
   DashboardSettingsGitProvidersRoute: typeof DashboardSettingsGitProvidersRoute
   DashboardSettingsInvoicesRoute: typeof DashboardSettingsInvoicesRoute
-  DashboardSettingsLicenseRoute: typeof DashboardSettingsLicenseRoute
   DashboardSettingsLogsAndMetricsRoute: typeof DashboardSettingsLogsAndMetricsRoute
   DashboardSettingsNotificationsRoute: typeof DashboardSettingsNotificationsRoute
+  DashboardSettingsOrganizationsRoute: typeof DashboardSettingsOrganizationsRoute
   DashboardSettingsProfileRoute: typeof DashboardSettingsProfileRoute
   DashboardSettingsRegistryRoute: typeof DashboardSettingsRegistryRoute
   DashboardSettingsSecretsRoute: typeof DashboardSettingsSecretsRoute
@@ -1210,12 +1170,12 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsSsoRoute: typeof DashboardSettingsSsoRoute
   DashboardSettingsTagsRoute: typeof DashboardSettingsTagsRoute
   DashboardSettingsUsersRoute: typeof DashboardSettingsUsersRoute
-  DashboardSettingsWhitelabelingRoute: typeof DashboardSettingsWhitelabelingRoute
   DashboardSandboxesIndexRoute: typeof DashboardSandboxesIndexRoute
   DashboardSettingsDnsIndexRoute: typeof DashboardSettingsDnsIndexRoute
   DashboardSettingsDnsDnsProviderIdZoneIdRoute: typeof DashboardSettingsDnsDnsProviderIdZoneIdRoute
   DashboardSettingsDnsDnsProviderIdIndexRoute: typeof DashboardSettingsDnsDnsProviderIdIndexRoute
   DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute
+  DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute: typeof DashboardProjectProjectIdEnvironmentEnvironmentIdServicesLibsqlLibsqlIdRoute
@@ -1243,14 +1203,13 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsAuditLogsRoute: DashboardSettingsAuditLogsRoute,
   DashboardSettingsBillingRoute: DashboardSettingsBillingRoute,
   DashboardSettingsCertificatesRoute: DashboardSettingsCertificatesRoute,
-  DashboardSettingsCloudServersRoute: DashboardSettingsCloudServersRoute,
   DashboardSettingsDeploymentsRoute: DashboardSettingsDeploymentsRoute,
   DashboardSettingsDestinationsRoute: DashboardSettingsDestinationsRoute,
   DashboardSettingsGitProvidersRoute: DashboardSettingsGitProvidersRoute,
   DashboardSettingsInvoicesRoute: DashboardSettingsInvoicesRoute,
-  DashboardSettingsLicenseRoute: DashboardSettingsLicenseRoute,
   DashboardSettingsLogsAndMetricsRoute: DashboardSettingsLogsAndMetricsRoute,
   DashboardSettingsNotificationsRoute: DashboardSettingsNotificationsRoute,
+  DashboardSettingsOrganizationsRoute: DashboardSettingsOrganizationsRoute,
   DashboardSettingsProfileRoute: DashboardSettingsProfileRoute,
   DashboardSettingsRegistryRoute: DashboardSettingsRegistryRoute,
   DashboardSettingsSecretsRoute: DashboardSettingsSecretsRoute,
@@ -1261,7 +1220,6 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsSsoRoute: DashboardSettingsSsoRoute,
   DashboardSettingsTagsRoute: DashboardSettingsTagsRoute,
   DashboardSettingsUsersRoute: DashboardSettingsUsersRoute,
-  DashboardSettingsWhitelabelingRoute: DashboardSettingsWhitelabelingRoute,
   DashboardSandboxesIndexRoute: DashboardSandboxesIndexRoute,
   DashboardSettingsDnsIndexRoute: DashboardSettingsDnsIndexRoute,
   DashboardSettingsDnsDnsProviderIdZoneIdRoute:
@@ -1270,6 +1228,8 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
     DashboardSettingsDnsDnsProviderIdIndexRoute,
   DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute:
     DashboardProjectProjectIdEnvironmentEnvironmentIdIndexRoute,
+  DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute:
+    DashboardProjectProjectIdEnvironmentEnvironmentIdCreateApplicationRoute,
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute:
     DashboardProjectProjectIdEnvironmentEnvironmentIdServicesApplicationApplicationIdRoute,
   DashboardProjectProjectIdEnvironmentEnvironmentIdServicesComposeComposeIdRoute:
@@ -1301,7 +1261,6 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SendResetPasswordRoute: SendResetPasswordRoute,
   SwaggerRoute: SwaggerRoute,
-  AcceptInvitationAcceptInvitationRoute: AcceptInvitationAcceptInvitationRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

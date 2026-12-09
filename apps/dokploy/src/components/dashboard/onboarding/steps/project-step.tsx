@@ -1,19 +1,15 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { Button } from "~/components/ui/button";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import { Textarea } from "~/components/ui/textarea";
+import { notify } from "~/components/console/notify";
+import { RhfInput, RhfTextarea } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
+import { ScreenHeading } from "../cloud/screen-heading";
 
 const schema = z.object({
 	name: z.string().min(1, "Name is required"),
@@ -23,20 +19,16 @@ type Schema = z.infer<typeof schema>;
 
 interface Props {
 	onNext: (project: { projectId: string; environmentId: string }) => void;
-	/** Drops the onboarding wizard's display serif for callers (e.g. the
-	 * post-checkout welcome modal) that want the app's regular typography. */
+	/** Uses a plain heading, for callers such as the post-checkout welcome modal. */
 	plainTitle?: boolean;
 }
 
 export const ProjectStep = ({ onNext, plainTitle }: Props) => {
-	const titleClassName = plainTitle
-		? "text-xl font-semibold tracking-tight"
-		: "font-fraunces text-4xl sm:text-5xl leading-[1.05] tracking-tight";
-	const { mutateAsync, isPending } = api.project.create.useMutation();
+	const { mutateAsync, isPending, error } = api.project.create.useMutation();
 	const utils = api.useUtils();
 
 	const form = useForm<Schema>({
-		defaultValues: { name: "My First Project", description: "" },
+		defaultValues: { name: "My first project", description: "" },
 		resolver: zodResolver(schema),
 	});
 
@@ -44,74 +36,51 @@ export const ProjectStep = ({ onNext, plainTitle }: Props) => {
 		try {
 			const result = await mutateAsync(data);
 			await utils.project.all.invalidate();
-			toast.success("Project created");
+			notify("success", { header: `Project ${data.name} created` });
 			onNext({
 				projectId: result.project.projectId,
 				environmentId: result.environment?.environmentId ?? "",
 			});
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error creating the project",
-			);
-		}
+		} catch {}
 	};
 
-	return (
-		<div className="flex flex-col gap-10">
-			<div className="flex flex-col gap-4">
-				<span className="font-mono text-xs uppercase tracking-[0.2em] text-primary">
-					Workspace
-				</span>
-				<h1 className={titleClassName}>Create your first project.</h1>
-				<p className="text-muted-foreground text-lg max-w-md leading-relaxed">
-					Projects group your apps, databases, and environments together.
-				</p>
-			</div>
+	const description =
+		"Projects group your apps, databases, and environments together.";
 
-			<Form {...form}>
-				<form
-					onSubmit={form.handleSubmit(onSubmit)}
-					className="flex flex-col gap-5 max-w-sm"
-				>
-					<FormField
-						control={form.control}
-						name="name"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Name</FormLabel>
-								<FormControl>
-									<Input placeholder="My First Project" {...field} />
-								</FormControl>
-								<FormMessage />
-							</FormItem>
+	return (
+		<SpaceBetween size="xl">
+			{plainTitle ? (
+				<Header variant="h2" description={description}>
+					Create your first project
+				</Header>
+			) : (
+				<ScreenHeading eyebrow="Workspace" title="Create your first project.">
+					{description}
+				</ScreenHeading>
+			)}
+			<form onSubmit={form.handleSubmit(onSubmit)}>
+				<Box>
+					<SpaceBetween size="l">
+						{error && (
+							<Alert type="error" header="Couldn't create the project">
+								{error.message}
+							</Alert>
 						)}
-					/>
-					<FormField
-						control={form.control}
-						name="description"
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>Description (optional)</FormLabel>
-								<FormControl>
-									<Textarea
-										placeholder="What is this project for?"
-										className="resize-none"
-										{...field}
-									/>
-								</FormControl>
-								<FormMessage />
-							</FormItem>
-						)}
-					/>
-					<Button
-						type="submit"
-						isLoading={isPending}
-						className="w-fit px-8 mt-2"
-					>
-						Create project
-					</Button>
-				</form>
-			</Form>
-		</div>
+						<RhfInput control={form.control} name="name" label="Name" />
+						<RhfTextarea
+							control={form.control}
+							name="description"
+							label="Description"
+							optional
+							placeholder="What is this project for?"
+							rows={3}
+						/>
+						<Button variant="primary" loading={isPending}>
+							Create project
+						</Button>
+					</SpaceBetween>
+				</Box>
+			</form>
+		</SpaceBetween>
 	);
 };

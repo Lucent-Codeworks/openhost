@@ -1,6 +1,10 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useState } from "react";
-import { toast } from "sonner";
-import { Button } from "~/components/ui/button";
+import { notify } from "~/components/console/notify";
 import { authClient } from "~/lib/auth-client";
 import { api } from "~/utils/api";
 
@@ -29,7 +33,10 @@ export const OtherOrganizations = () => {
 			invitationId,
 		});
 		if (error) {
-			toast.error(error.message || "Error accepting invitation");
+			notify("error", {
+				header: "Couldn't accept the invitation",
+				content: error.message,
+			});
 			setPending(null);
 			return;
 		}
@@ -37,45 +44,35 @@ export const OtherOrganizations = () => {
 	};
 
 	return (
-		<div className="flex flex-col gap-3 border-t pt-6">
-			<p className="text-sm text-muted-foreground">
-				Or continue in another organization:
-			</p>
-			<ul className="flex flex-col gap-2">
+		<Container
+			header={
+				<Header variant="h3" description="Or continue in another organization.">
+					Other organizations
+				</Header>
+			}
+		>
+			<SpaceBetween size="s">
 				{invitations?.map((invitation) => (
-					<li
+					<Row
 						key={invitation.id}
-						className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3"
+						title={invitation.organization?.name}
+						subtitle={`Invitation · ${invitation.role}`}
 					>
-						<div className="flex flex-col">
-							<span className="text-sm font-medium">
-								{invitation.organization?.name}
-							</span>
-							<span className="text-xs text-muted-foreground">
-								Invitation · {invitation.role}
-							</span>
-						</div>
 						<Button
-							size="sm"
-							isLoading={pending === invitation.id}
-							disabled={pending !== null}
+							variant="primary"
+							loading={pending === invitation.id}
+							disabled={pending !== null && pending !== invitation.id}
 							onClick={() => accept(invitation.id, invitation.organizationId)}
 						>
 							Accept
 						</Button>
-					</li>
+					</Row>
 				))}
 				{others.map((org) => (
-					<li
-						key={org.id}
-						className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3"
-					>
-						<span className="text-sm font-medium">{org.name}</span>
+					<Row key={org.id} title={org.name}>
 						<Button
-							size="sm"
-							variant="outline"
-							isLoading={pending === org.id}
-							disabled={pending !== null}
+							loading={pending === org.id}
+							disabled={pending !== null && pending !== org.id}
 							onClick={() => {
 								setPending(org.id);
 								switchTo(org.id);
@@ -83,9 +80,31 @@ export const OtherOrganizations = () => {
 						>
 							Switch
 						</Button>
-					</li>
+					</Row>
 				))}
-			</ul>
-		</div>
+			</SpaceBetween>
+		</Container>
 	);
 };
+
+const Row = ({
+	title,
+	subtitle,
+	children,
+}: {
+	title?: string;
+	subtitle?: string;
+	children: React.ReactNode;
+}) => (
+	<div className="flex items-center justify-between gap-4">
+		<div>
+			<Box fontWeight="bold">{title}</Box>
+			{subtitle && (
+				<Box variant="small" color="text-body-secondary">
+					{subtitle}
+				</Box>
+			)}
+		</div>
+		{children}
+	</div>
+);

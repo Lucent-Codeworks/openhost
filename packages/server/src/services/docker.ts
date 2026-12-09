@@ -114,7 +114,7 @@ export const getContainersByAppNameMatch = async (
 		}
 		let result: string[] = [];
 		const cmd =
-			"docker ps -a --format 'CONTAINER ID : {{.ID}} | Name: {{.Names}} | State: {{.State}} | Status: {{.Status}}'";
+			"docker ps -a --format 'CONTAINER ID : {{.ID}} | Name: {{.Names}} | State: {{.State}} | Status: {{.Status}} | Service: {{.Label \"com.docker.compose.service\"}} | Image: {{.Image}}'";
 
 		const command =
 			appType === "docker-compose"
@@ -155,12 +155,16 @@ export const getContainersByAppNameMatch = async (
 				: "No state";
 
 			const status = parts[3] ? parts[3].replace("Status: ", "").trim() : "";
+			const service = parts[4]?.replace("Service:", "").trim() ?? "";
+			const image = parts[5]?.replace("Image:", "").trim() ?? "";
 
 			return {
 				containerId,
 				name,
 				state,
 				status,
+				service,
+				image,
 			};
 		});
 
@@ -170,10 +174,88 @@ export const getContainersByAppNameMatch = async (
 	return [];
 };
 
+export type ComposeHealth = {
+	running: number;
+	/** Containers expected to be up; one-off jobs that exited cleanly are left out. */
+	total: number;
+	failed: number;
+	completed: number;
+};
+
+const HEALTH_DIVIDER = "__OPENHOST_HEALTH__";
+
+const isFailedContainer = (state: string, status: string) => {
+	if (state === "dead" || state === "restarting") return true;
+	const code = /Exited \((\d+)\)/.exec(status)?.[1];
+	return state === "exited" && !!code && code !== "0";
+};
+
+/**
+ * Counts running containers (or Swarm replicas) for many composes on one
+ * server with a single round trip, so a list page can show each one's health
+ * without a query per row.
+ */
+export const getComposeHealth = async (
+	projects: { appName: string; composeType: "docker-compose" | "stack" }[],
+	serverId?: string,
+): Promise<Record<string, ComposeHealth>> => {
+	const health: Record<string, ComposeHealth> = {};
+	for (const project of projects) {
+		health[project.appName] = { running: 0, total: 0, failed: 0, completed: 0 };
+	}
+	const composeNames = new Set(
+		projects
+			.filter((p) => p.composeType === "docker-compose")
+			.map((p) => p.appName),
+	);
+	const stackNames = projects
+		.filter((p) => p.composeType === "stack")
+		.map((p) => p.appName);
+	if (projects.length === 0) return health;
+
+	const composeCommand = `docker ps -a --filter label=com.docker.compose.project --format '{{.Label "com.docker.compose.project"}}|{{.State}}|{{.Status}}'`;
+	// Fails on hosts that aren't Swarm managers, which just means no stacks.
+	const stackCommand = `docker service ls --format '{{.Name}}|{{.Replicas}}' 2>/dev/null || true`;
+	const command = `${composeNames.size > 0 ? composeCommand : "true"}; echo "${HEALTH_DIVIDER}"; ${stackNames.length > 0 ? stackCommand : "true"}`;
+
+	try {
+		const { stdout } = serverId
+			? await execAsyncRemote(serverId, command)
+			: await execAsync(command);
+		const [composeSection = "", stackSection = ""] =
+			stdout.split(HEALTH_DIVIDER);
+
+		for (const line of composeSection.trim().split("\n")) {
+			const [project = "", state = "", status = ""] = line.split("|");
+			const entry = composeNames.has(project) ? health[project] : undefined;
+			if (!entry) continue;
+			if (state === "exited" && /Exited \(0\)/.test(status)) {
+				entry.completed++;
+				continue;
+			}
+			entry.total++;
+			if (state === "running") entry.running++;
+			if (isFailedContainer(state, status)) entry.failed++;
+		}
+
+		for (const line of stackSection.trim().split("\n")) {
+			const [name = "", replicas = ""] = line.split("|");
+			const stack = stackNames.find((s) => name.startsWith(`${s}_`));
+			const match = /^(\d+)\/(\d+)/.exec(replicas);
+			const entry = stack ? health[stack] : undefined;
+			if (!entry || !match) continue;
+			entry.running += Number(match[1]);
+			entry.total += Number(match[2]);
+		}
+	} catch {}
+
+	return health;
+};
+
 const getStackTaskContainers = async (appName: string, serverId?: string) => {
 	try {
 		const divider = "__DOKPLOY_DIVIDER__";
-		const tasksCommand = `docker stack ps ${appName} --no-trunc --filter "desired-state=running" --format 'TASK : {{.ID}} | Name: {{.Name}} | Node: {{.Node}} | CurrentState: {{.CurrentState}} | Error: {{.Error}}'`;
+		const tasksCommand = `docker stack ps ${appName} --no-trunc --filter "desired-state=running" --format 'TASK : {{.ID}} | Name: {{.Name}} | Node: {{.Node}} | CurrentState: {{.CurrentState}} | Error: {{.Error}} | Image: {{.Image}}'`;
 		const inspectCommand = `docker stack ps ${appName} -q --no-trunc --filter "desired-state=running" | xargs -r docker inspect --format '{{if .Status.ContainerStatus}}TASK : {{.ID}} | ContainerId: {{.Status.ContainerStatus.ContainerID}}{{end}}' 2>/dev/null`;
 		const command = `${tasksCommand} && echo "${divider}" && (${inspectCommand} || true)`;
 
@@ -212,7 +294,9 @@ const getStackTaskContainers = async (appName: string, serverId?: string) => {
 			const currentState = parts[3]
 				? parts[3].replace("CurrentState: ", "").trim()
 				: "";
-			const error = parts[4] ? parts[4].replace("Error: ", "").trim() : "";
+			const error = parts[4] ? parts[4].replace("Error:", "").trim() : "";
+			// Stack images carry a pinned digest ("nginx:1.27@sha256:…").
+			const image = parts[5]?.replace("Image:", "").trim().split("@")[0] ?? "";
 			const containerId = containerIdByTask.get(taskId) ?? "";
 
 			containers.push({
@@ -221,6 +305,9 @@ const getStackTaskContainers = async (appName: string, serverId?: string) => {
 				node,
 				state: currentState.split(" ")[0]?.toLowerCase() ?? "No state",
 				status: error ? `${currentState} (${error})` : currentState,
+				// Task names are "<stack>_<service>.<slot>".
+				service: name.replace(`${appName}_`, "").replace(/\.\d+$/, ""),
+				image,
 			});
 		}
 
@@ -468,8 +555,8 @@ export const getContainerLogs = async (
 
 	const sinceFlag = since === "all" ? "" : `--since ${since}`;
 	const logsCommand = isService
-		? `docker service logs --timestamps --raw`
-		: `docker container logs --timestamps`;
+		? "docker service logs --timestamps --raw"
+		: "docker container logs --timestamps";
 
 	// exec rejects with the output read so far when it exceeds maxBuffer;
 	// return that output instead of failing.

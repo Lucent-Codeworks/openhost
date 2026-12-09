@@ -7,6 +7,7 @@ import {
 	containerStop,
 	deleteContainerFile,
 	findServerById,
+	getComposeHealth,
 	getConfig,
 	getContainers,
 	getContainersByAppLabel,
@@ -257,6 +258,34 @@ export const dockerRouter = createTRPCRouter({
 				input.appType,
 				input.serverId,
 			);
+		}),
+
+	getComposeHealth: withPermission("service", "read")
+		.input(
+			z.object({
+				serverId: z.string().optional(),
+				projects: z
+					.array(
+						z.object({
+							appName: z
+								.string()
+								.min(1)
+								.regex(containerIdRegex, "Invalid app name."),
+							composeType: z.enum(["docker-compose", "stack"]),
+						}),
+					)
+					.max(500),
+			}),
+		)
+		.query(async ({ input, ctx }) => {
+			await assertServerAccess(ctx.session, input.serverId ?? null);
+			if (input.serverId) {
+				const server = await findServerById(input.serverId);
+				if (server.organizationId !== ctx.session?.activeOrganizationId) {
+					throw new TRPCError({ code: "UNAUTHORIZED" });
+				}
+			}
+			return await getComposeHealth(input.projects, input.serverId);
 		}),
 
 	getContainersByAppLabel: withPermission("docker", "read")

@@ -1,36 +1,17 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfSelect } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const changeRoleSchema = z.object({
@@ -43,10 +24,27 @@ interface Props {
 	memberId: string;
 	currentRole: string;
 	userEmail: string;
+	/** Controlled mode, for opening from a ButtonDropdown item. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+	/** The element that opens the modal; defaults to a "Change role" button. */
+	children?: ReactNode;
 }
 
-export const ChangeRole = ({ memberId, currentRole, userEmail }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+export const ChangeRole = ({
+	memberId,
+	currentRole,
+	userEmail,
+	open,
+	onOpenChange,
+	children,
+}: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const utils = api.useUtils();
 
 	const { data: customRoles } = api.customRole.all.useQuery(undefined, {
@@ -77,102 +75,96 @@ export const ChangeRole = ({ memberId, currentRole, userEmail }: Props) => {
 			role: data.role,
 		})
 			.then(async () => {
-				toast.success("Role updated successfully");
+				notify("success", { header: `Updated the role for ${userEmail}` });
 				await utils.user.all.invalidate();
 				setIsOpen(false);
 			})
-			.catch((error) => {
-				toast.error(error?.message || "Error updating role");
+			.catch(() => {
+				// The mutation error is shown in the modal.
 			});
 	};
 
-	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger className="" asChild>
-				<DropdownMenuItem
-					className="w-full cursor-pointer"
-					onSelect={(e) => e.preventDefault()}
-				>
-					Change Role
-				</DropdownMenuItem>
-			</DialogTrigger>
-			<DialogContent className="max-h-[85vh] sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>Change User Role</DialogTitle>
-					<DialogDescription>
-						Change the role for <strong>{userEmail}</strong>
-					</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
+	const submit = form.handleSubmit(onSubmit);
+	const hasCustomRoles = !!customRoles && customRoles.length > 0;
 
-				<Form {...form}>
-					<form
-						id="hook-form-change-role"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="w-full space-y-4"
+	const options = [
+		{
+			value: "admin",
+			label: "Admin",
+			description: "Can manage users and settings.",
+		},
+		{
+			value: "member",
+			label: "Member",
+			description: "Limited permissions that you can customize.",
+		},
+		...(customRoles ?? []).map((customRole) => ({
+			value: customRole.role,
+			label: customRole.role,
+			description: "Permissions defined by your organization.",
+		})),
+	];
+
+	return (
+		<>
+			{open === undefined && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					{children ?? <Button>Change role</Button>}
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header={
+					<Header
+						description={
+							<>
+								Change the role for <b>{userEmail}</b>.
+							</>
+						}
 					>
-						<FormField
+						Change role
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel="Update role"
+						onPrimary={() => void submit()}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void submit();
+					}}
+				>
+					<SpaceBetween size="l">
+						{isError && (
+							<Alert type="error" header="Couldn't update the role">
+								{error?.message}
+							</Alert>
+						)}
+						<RhfSelect
 							control={form.control}
 							name="role"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Role</FormLabel>
-									<Select
-										onValueChange={field.onChange}
-										defaultValue={field.value}
-									>
-										<FormControl>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a role" />
-											</SelectTrigger>
-										</FormControl>
-										<SelectContent>
-											<SelectItem value="admin">Admin</SelectItem>
-											<SelectItem value="member">Member</SelectItem>
-											{customRoles?.map((customRole) => (
-												<SelectItem
-													key={customRole.role}
-													value={customRole.role}
-												>
-													{customRole.role}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-									<FormDescription>
-										<strong>Admin:</strong> Can manage users and settings.
-										<br />
-										<strong>Member:</strong> Limited permissions, can be
-										customized.
-										{customRoles && customRoles.length > 0 && (
-											<>
-												<br />
-												<strong>Custom roles:</strong> Enterprise-defined
-												permissions.
-											</>
-										)}
-										<br />
-										<em className="text-muted-foreground text-xs">
-											Note: Owner role is nontransferable.
-										</em>
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Role"
+							placeholder="Choose a role"
+							options={options}
+							filtering={hasCustomRoles}
+							constraintText="The owner role can't be transferred here."
 						/>
-					</form>
-				</Form>
-
-				<DialogFooter>
-					<Button
-						isLoading={isPending}
-						form="hook-form-change-role"
-						type="submit"
-					>
-						Update Role
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+						<Box variant="small" color="text-body-secondary">
+							Admins can manage users and settings. Members have limited
+							permissions that you can customize.
+							{hasCustomRoles &&
+								" Custom roles have permissions defined by your organization."}
+						</Box>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

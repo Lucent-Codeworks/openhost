@@ -1,5 +1,5 @@
 import type { ServiceType } from "@dokploy/server/db/schema";
-import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
 import { pluralize } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { useServiceActions } from "~/utils/hooks/use-service-actions";
@@ -41,10 +41,13 @@ export const useResourceActions = () => {
 				);
 			}
 		}
-		if (done > 0) toast.success(`${verb} ${pluralize(done, "item")}`);
+		if (done > 0) {
+			notify("success", { header: `${verb} ${pluralize(done, "item")}` });
+		}
 		if (failed.length > 0) {
-			toast.error(`${pluralize(failed.length, "item")} failed`, {
-				description: messages.join("\n"),
+			notify("error", {
+				header: `${pluralize(failed.length, "item")} failed`,
+				content: messages.join("; "),
 			});
 		}
 		return failed;
@@ -98,10 +101,10 @@ export const useResourceActions = () => {
 			(item) => blocked.has(item.id),
 		);
 		if (kept.length > 0) {
-			toast.error(
-				`Kept ${pluralize(kept.length, "item")} because something inside could not be deleted`,
-				{ description: kept.map((item) => item.name).join("\n") },
-			);
+			notify("warning", {
+				header: `Kept ${pluralize(kept.length, "item")} because something inside couldn't be deleted`,
+				content: kept.map((item) => item.name).join(", "),
+			});
 		}
 		await refresh();
 	};

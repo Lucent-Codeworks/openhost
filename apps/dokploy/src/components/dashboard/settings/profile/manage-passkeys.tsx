@@ -1,20 +1,18 @@
-import { Fingerprint, Loader2, Plus, Trash2 } from "lucide-react";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
+import { Fingerprint } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { DateTooltip } from "~/components/shared/date-tooltip";
+import { notify } from "~/components/console/notify";
+import { RelativeTime } from "~/components/console/shared/relative-time";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
 import { authClient } from "~/lib/auth-client";
 import { withSensitiveVerification } from "~/lib/sensitive-action";
 import { api } from "~/utils/api";
@@ -32,8 +30,7 @@ export const ManagePasskeys = () => {
 	const [isAdding, setIsAdding] = useState(false);
 	const [deletingId, setDeletingId] = useState<string | null>(null);
 
-	const handleAddPasskey = async (e: React.FormEvent) => {
-		e.preventDefault();
+	const handleAddPasskey = async () => {
 		setIsAdding(true);
 		try {
 			const result = await withSensitiveVerification(() =>
@@ -43,15 +40,18 @@ export const ManagePasskeys = () => {
 			);
 
 			if (result?.error) {
-				toast.error(result.error.message);
+				notify("error", {
+					header: "Couldn't add the passkey",
+					content: result.error.message,
+				});
 				return;
 			}
 
-			toast.success("Passkey added successfully");
+			notify("success", { header: "Added passkey" });
 			setName("");
 			utils.user.listPasskeys.invalidate();
 		} catch {
-			toast.error("Failed to add passkey");
+			notify("error", { header: "Couldn't add the passkey" });
 		} finally {
 			setIsAdding(false);
 		}
@@ -65,111 +65,137 @@ export const ManagePasskeys = () => {
 			);
 
 			if (result?.error) {
-				toast.error(result.error.message);
+				notify("error", {
+					header: "Couldn't remove the passkey",
+					content: result.error.message,
+				});
 				return;
 			}
 
-			toast.success("Passkey removed");
+			notify("success", { header: "Removed passkey" });
 			utils.user.listPasskeys.invalidate();
 		} catch {
-			toast.error("Failed to remove passkey");
+			notify("error", { header: "Couldn't remove the passkey" });
 		} finally {
 			setDeletingId(null);
 		}
 	};
 
-	return (
-		<Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-			<DialogTrigger asChild>
-				<Button variant="secondary">
-					<Fingerprint className="size-4 text-muted-foreground" />
-					Passkeys
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-xl">
-				<DialogHeader>
-					<DialogTitle>Passkeys</DialogTitle>
-					<DialogDescription>
-						Sign in without a password using your device's biometrics, security
-						key, or password manager.
-					</DialogDescription>
-				</DialogHeader>
+	const close = () => setIsDialogOpen(false);
 
-				<div className="space-y-4">
-					{isLoading ? (
-						<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[10vh]">
-							<span>Loading...</span>
-							<Loader2 className="animate-spin size-4" />
-						</div>
-					) : passkeys && passkeys.length > 0 ? (
-						<div className="grid gap-3">
-							{passkeys.map((passkey) => (
-								<div
-									key={passkey.id}
-									className="flex items-center justify-between gap-2 p-4 border rounded-lg"
-								>
-									<div className="flex flex-col gap-1 min-w-0">
-										<span className="font-medium flex items-center gap-2">
-											<Fingerprint className="size-4 text-muted-foreground shrink-0" />
-											<span className="truncate">
-												{passkey.name || "Unnamed passkey"}
-											</span>
-											<Badge variant="outline">
-												{passkey.deviceType === "singleDevice"
-													? "Device"
-													: "Synced"}
-											</Badge>
-										</span>
-										{passkey.createdAt && (
-											<DateTooltip
-												date={passkey.createdAt.toString()}
-												className="text-sm"
-											>
-												Added
-											</DateTooltip>
-										)}
-									</div>
+	return (
+		<>
+			<Trigger onOpen={() => setIsDialogOpen(true)}>
+				<Button iconSvg={<Fingerprint />}>Passkeys</Button>
+			</Trigger>
+			<Modal
+				visible={isDialogOpen}
+				onDismiss={close}
+				size="medium"
+				header="Passkeys"
+				footer={<ModalFooter onCancel={close} cancelLabel="Close" />}
+			>
+				<SpaceBetween size="l">
+					<Box variant="p" color="text-body-secondary">
+						Sign in without a password using your device's biometrics, a
+						security key or a password manager.
+					</Box>
+					<Table
+						variant="embedded"
+						trackBy="id"
+						items={passkeys ?? []}
+						loading={isLoading}
+						loadingText="Loading passkeys"
+						columnDefinitions={[
+							{
+								id: "name",
+								header: "Name",
+								isRowHeader: true,
+								cell: (passkey) => passkey.name || "Unnamed passkey",
+							},
+							{
+								id: "type",
+								header: "Type",
+								cell: (passkey) => (
+									<Badge color="grey">
+										{passkey.deviceType === "singleDevice"
+											? "Device"
+											: "Synced"}
+									</Badge>
+								),
+							},
+							{
+								id: "added",
+								header: "Added",
+								cell: (passkey) =>
+									passkey.createdAt ? (
+										<RelativeTime date={passkey.createdAt} />
+									) : (
+										"-"
+									),
+							},
+							{
+								id: "actions",
+								header: "",
+								cell: (passkey) => (
 									<DialogAction
 										title="Remove this passkey?"
-										description="You will no longer be able to sign in with it. This action cannot be undone."
+										description="You won't be able to sign in with it any more. You can't undo this."
+										confirmLabel="Remove"
 										onClick={() => handleDeletePasskey(passkey.id)}
 									>
 										<Button
-											variant="ghost"
-											size="icon"
-											isLoading={deletingId === passkey.id}
-											className="text-muted-foreground hover:text-destructive"
-										>
-											<Trash2 className="size-4" />
-										</Button>
+											variant="icon"
+											iconName="remove"
+											ariaLabel={`Remove ${passkey.name || "passkey"}`}
+											loading={deletingId === passkey.id}
+										/>
 									</DialogAction>
-								</div>
-							))}
-						</div>
-					) : (
-						<div className="flex flex-col items-center gap-2 py-6 text-sm text-muted-foreground border rounded-lg">
-							<Fingerprint className="size-6" />
-							<span>No passkeys registered yet</span>
-						</div>
-					)}
-
-					<form onSubmit={handleAddPasskey} className="flex flex-col gap-2">
-						<Label htmlFor="passkey-name">Passkey Name</Label>
-						<div className="flex gap-2">
+								),
+							},
+						]}
+						empty={
+							<Box textAlign="center" color="inherit">
+								<b>No passkeys</b>
+								<Box variant="p" color="inherit">
+									You haven't registered a passkey yet.
+								</Box>
+							</Box>
+						}
+					/>
+					<form
+						onSubmit={(event) => {
+							event.preventDefault();
+							void handleAddPasskey();
+						}}
+					>
+						<FormField
+							label={
+								<span>
+									Passkey name <i>- optional</i>
+								</span>
+							}
+							stretch
+							secondaryControl={
+								<Button
+									iconName="add-plus"
+									loading={isAdding}
+									onClick={() => void handleAddPasskey()}
+									formAction="none"
+								>
+									Add passkey
+								</Button>
+							}
+						>
 							<Input
-								id="passkey-name"
-								placeholder="e.g. MacBook Touch ID"
 								value={name}
-								onChange={(e) => setName(e.target.value)}
+								onChange={({ detail }) => setName(detail.value)}
+								placeholder="e.g. MacBook Touch ID"
 							/>
-							<Button type="submit" isLoading={isAdding}>
-								<Plus className="size-4" />
-								Add Passkey
-							</Button>
-						</div>
+						</FormField>
 					</form>
-				</div>
-			</DialogContent>
-		</Dialog>
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

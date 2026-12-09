@@ -1,27 +1,15 @@
+import ColumnLayout from "@cloudscape-design/components/column-layout";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { Button } from "~/components/ui/button";
+import { RhfInput, RhfSelect } from "~/components/kit/rhf";
 import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { api } from "~/utils/api";
+	type SwarmServiceType,
+	SwarmForm,
+	useSwarmSave,
+	useSwarmService,
+} from "./swarm-form";
 
 export const restartPolicyFormSchema = z.object({
 	Condition: z.string().optional(),
@@ -32,57 +20,32 @@ export const restartPolicyFormSchema = z.object({
 
 interface RestartPolicyFormProps {
 	id: string;
-	type:
-		| "postgres"
-		| "mariadb"
-		| "mongo"
-		| "mysql"
-		| "redis"
-		| "application"
-		| "libsql";
+	type: SwarmServiceType;
 }
 
+const CONDITIONS = [
+	{ value: "none", label: "None" },
+	{ value: "on-failure", label: "On failure" },
+	{ value: "any", label: "Any" },
+];
+
+const EMPTY = {
+	Condition: undefined,
+	Delay: undefined,
+	MaxAttempts: undefined,
+	Window: undefined,
+};
+
 export const RestartPolicyForm = ({ id, type }: RestartPolicyFormProps) => {
-	const [isLoading, setIsLoading] = useState(false);
-
-	const queryMap = {
-		postgres: () =>
-			api.postgres.one.useQuery({ postgresId: id }, { enabled: !!id }),
-		redis: () => api.redis.one.useQuery({ redisId: id }, { enabled: !!id }),
-		mysql: () => api.mysql.one.useQuery({ mysqlId: id }, { enabled: !!id }),
-		mariadb: () =>
-			api.mariadb.one.useQuery({ mariadbId: id }, { enabled: !!id }),
-		application: () =>
-			api.application.one.useQuery({ applicationId: id }, { enabled: !!id }),
-		mongo: () => api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id }),
-		libsql: () => api.libsql.one.useQuery({ libsqlId: id }, { enabled: !!id }),
-	};
-	const { data, refetch } = queryMap[type]
-		? queryMap[type]()
-		: api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id });
-
-	const mutationMap = {
-		postgres: () => api.postgres.update.useMutation(),
-		redis: () => api.redis.update.useMutation(),
-		mysql: () => api.mysql.update.useMutation(),
-		mariadb: () => api.mariadb.update.useMutation(),
-		application: () => api.application.update.useMutation(),
-		mongo: () => api.mongo.update.useMutation(),
-		libsql: () => api.libsql.update.useMutation(),
-	};
-
-	const { mutateAsync } = mutationMap[type]
-		? mutationMap[type]()
-		: api.mongo.update.useMutation();
+	const { data, refetch, mutateAsync, ids } = useSwarmService(id, type);
+	const { saving, error, run, errorHeader } = useSwarmSave(
+		"Updated the restart policy",
+		"Couldn't update the restart policy",
+	);
 
 	const form = useForm<any>({
 		resolver: zodResolver(restartPolicyFormSchema),
-		defaultValues: {
-			Condition: undefined,
-			Delay: undefined,
-			MaxAttempts: undefined,
-			Window: undefined,
-		},
+		defaultValues: EMPTY,
 	});
 
 	useEffect(() => {
@@ -96,134 +59,63 @@ export const RestartPolicyForm = ({ id, type }: RestartPolicyFormProps) => {
 		}
 	}, [data, form]);
 
-	const onSubmit = async (
-		formData: z.infer<typeof restartPolicyFormSchema>,
-	) => {
-		setIsLoading(true);
-		try {
-			// Check if all values are empty, if so, send null to clear the database
-			const hasAnyValue = Object.values(formData).some(
+	const onSubmit = form.handleSubmit((formData) =>
+		run(async () => {
+			const values = formData as z.infer<typeof restartPolicyFormSchema>;
+			const hasAnyValue = Object.values(values).some(
 				(value) => value !== undefined && value !== null && value !== "",
 			);
-
 			await mutateAsync({
-				applicationId: id || "",
-				postgresId: id || "",
-				redisId: id || "",
-				mysqlId: id || "",
-				mariadbId: id || "",
-				mongoId: id || "",
-				libsqlId: id || "",
-				restartPolicySwarm: hasAnyValue ? formData : null,
+				...ids,
+				restartPolicySwarm: hasAnyValue ? values : null,
 			});
-
-			toast.success("Restart policy updated successfully");
 			refetch();
-		} catch {
-			toast.error("Error updating restart policy");
-		} finally {
-			setIsLoading(false);
-		}
-	};
+		}),
+	);
 
 	return (
-		<Form {...form}>
-			<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-				<FormField
-					control={form.control}
-					name="Condition"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Condition</FormLabel>
-							<FormDescription>When to restart the container</FormDescription>
-							<Select onValueChange={field.onChange} value={field.value}>
-								<FormControl>
-									<SelectTrigger>
-										<SelectValue placeholder="Select restart condition" />
-									</SelectTrigger>
-								</FormControl>
-								<SelectContent>
-									<SelectItem value="none">None</SelectItem>
-									<SelectItem value="on-failure">On Failure</SelectItem>
-									<SelectItem value="any">Any</SelectItem>
-								</SelectContent>
-							</Select>
-							<FormMessage />
-						</FormItem>
-					)}
-				/>
-
-				<FormField
+		<SwarmForm
+			onSubmit={() => void onSubmit()}
+			onClear={() => form.reset(EMPTY)}
+			saving={saving}
+			error={error}
+			errorHeader={errorHeader}
+			submitLabel="Save restart policy"
+		>
+			<RhfSelect
+				control={form.control}
+				name="Condition"
+				label="Condition"
+				description="When to restart the container."
+				options={CONDITIONS}
+				placeholder="Choose a restart condition"
+			/>
+			<ColumnLayout columns={3}>
+				<RhfInput
 					control={form.control}
 					name="Delay"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Delay (nanoseconds)</FormLabel>
-							<FormDescription>
-								Wait time between restart attempts
-							</FormDescription>
-							<FormControl>
-								<Input type="number" placeholder="10000000000" {...field} />
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Delay (nanoseconds)"
+					description="Wait between restart attempts."
+					type="number"
+					placeholder="10000000000"
 				/>
-
-				<FormField
+				<RhfInput
 					control={form.control}
 					name="MaxAttempts"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Max Attempts</FormLabel>
-							<FormDescription>
-								Maximum number of restart attempts
-							</FormDescription>
-							<FormControl>
-								<Input type="number" placeholder="3" {...field} />
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Max attempts"
+					description="Maximum number of restart attempts."
+					type="number"
+					placeholder="3"
 				/>
-
-				<FormField
+				<RhfInput
 					control={form.control}
 					name="Window"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Window (nanoseconds)</FormLabel>
-							<FormDescription>
-								Time window to evaluate restart policy
-							</FormDescription>
-							<FormControl>
-								<Input type="number" placeholder="10000000000" {...field} />
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Window (nanoseconds)"
+					description="Time window used to evaluate the policy."
+					type="number"
+					placeholder="10000000000"
 				/>
-
-				<div className="flex justify-end gap-2">
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							form.reset({
-								Condition: undefined,
-								Delay: undefined,
-								MaxAttempts: undefined,
-								Window: undefined,
-							});
-						}}
-					>
-						Clear
-					</Button>
-					<Button type="submit" isLoading={isLoading}>
-						Save Restart Policy
-					</Button>
-				</div>
-			</form>
-		</Form>
+			</ColumnLayout>
+		</SwarmForm>
 	);
 };

@@ -1,20 +1,17 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import copy from "copy-to-clipboard";
-import {
-	CheckCircle2,
-	CheckIcon,
-	CircleIcon,
-	CopyIcon,
-	Loader2,
-	XCircle,
-} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "~/components/ui/button";
+import { StatusIndicator } from "~/components/console/status-indicator";
 import {
 	CONNECT_FAILURES,
 	CONNECT_STEPS,
 	type ConnectFailKind,
 } from "~/lib/onboarding";
-import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { BackLink, ScreenHeading } from "./screen-heading";
 import { trackOnboarding } from "./track";
@@ -240,191 +237,148 @@ export const ConnectScreen = ({ onBack, onConnected }: Props) => {
 	const isBusy = isInstalling || phase === "resuming";
 	const showSteps = isBusy || !!failure;
 
+	const stepStatus = (index: number) => {
+		if (index === failure?.step) return "error" as const;
+		if (failure ? index < failure.step : index < activeStep)
+			return "success" as const;
+		if (!failure && isBusy && index === activeStep) return "loading" as const;
+		return "pending" as const;
+	};
+
 	return (
-		<section className="flex flex-col gap-10">
-			<div className="flex flex-col gap-6">
+		<SpaceBetween size="xl">
+			<SpaceBetween size="s">
 				<BackLink onClick={onBack} />
 				<ScreenHeading eyebrow="Connect" title="Connect your server.">
-					One command: paste it on your server and Dokploy finds it by itself.
-					Dokploy checks the server first and installs Docker for you.
+					One command: paste it on your server and openhost finds it by itself.
+					It checks the server first and installs Docker for you.
 				</ScreenHeading>
-			</div>
+			</SpaceBetween>
 
 			{!serverId && (
-				<div className="flex flex-col gap-3">
-					<span className="font-medium">Run this on your server as root</span>
-					<div className="overflow-hidden rounded-xl border bg-zinc-950 text-zinc-100">
-						<div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2">
-							<span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
-								Terminal
-							</span>
-							<button
-								type="button"
-								disabled={!command}
-								onClick={() => {
-									copy(command);
-									setCopied(true);
-									trackOnboarding("connect_command_copied");
-								}}
-								className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-zinc-400 transition-colors hover:text-zinc-100 disabled:opacity-50"
-							>
-								{copied ? (
-									<CheckIcon className="size-3" />
-								) : (
-									<CopyIcon className="size-3" />
-								)}
-								<span>{copied ? "Copied" : "Copy"}</span>
-							</button>
-						</div>
-						<code className="block overflow-x-auto whitespace-nowrap px-4 py-3.5 font-mono text-sm">
-							<span className="select-none text-zinc-500">$ </span>
-							{command ? (
-								<span key="command" translate="no">
-									{command}
-								</span>
-							) : (
-								<span key="placeholder">
-									{generateFailed
-										? "No command yet"
-										: "Generating your command…"}
-								</span>
-							)}
-						</code>
-					</div>
-					{generateFailed && !command ? (
-						<div
-							role="alert"
-							className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"
+				<Container
+					header={
+						<Header
+							variant="h2"
+							description="It adds openhost's public SSH key and tells openhost where the server is. It works once and expires in 1 hour."
+							actions={
+								<Button
+									iconName={copied ? "status-positive" : "copy"}
+									disabled={!command}
+									onClick={() => {
+										copy(command);
+										setCopied(true);
+										trackOnboarding("connect_command_copied");
+									}}
+								>
+									{copied ? "Copied" : "Copy"}
+								</Button>
+							}
 						>
-							<span className="text-destructive">
-								{generateError?.message ?? "Couldn't generate the command."}
-							</span>
-							<Button size="sm" variant="outline" onClick={generate}>
-								Try again
-							</Button>
-						</div>
+							Run this on your server as root
+						</Header>
+					}
+				>
+					{command ? (
+						<pre
+							translate="no"
+							className="overflow-x-auto whitespace-pre-wrap break-all rounded bg-zinc-950 px-4 py-3 font-mono text-sm text-zinc-100"
+						>
+							{command}
+						</pre>
+					) : generateFailed ? (
+						<Alert
+							type="error"
+							action={<Button onClick={generate}>Try again</Button>}
+						>
+							{generateError?.message ?? "Couldn't generate the command."}
+						</Alert>
 					) : (
-						<span className="text-sm text-muted-foreground">
-							It adds Dokploy's public SSH key and tells Dokploy where the
-							server is. Dokploy then installs Docker for you and shows the
-							progress here. It works once and expires in 1 hour.
-						</span>
+						<StatusIndicator type="loading">
+							Generating your command
+						</StatusIndicator>
 					)}
-				</div>
+				</Container>
 			)}
 
 			{isWaiting && !failure && (
-				<div
-					className="flex items-center gap-3 rounded-2xl border p-5 text-sm"
-					aria-live="polite"
-				>
-					<Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
-					<div className="flex flex-col">
-						<span className="font-medium">Waiting for your server…</span>
-						<span className="text-muted-foreground">
+				<Container>
+					<div aria-live="polite">
+						<StatusIndicator type="loading">
+							Waiting for your server
+						</StatusIndicator>
+						<Box variant="small" color="text-body-secondary">
 							This page updates by itself when the command runs.
-						</span>
+						</Box>
 					</div>
-				</div>
+				</Container>
 			)}
 
 			{showSteps && (
-				<div
-					className="flex flex-col overflow-hidden rounded-2xl border"
-					aria-live="polite"
-				>
-					<div className="flex items-center gap-2 border-b bg-muted/30 px-5 py-3">
-						<span
-							className={cn(
-								"size-2 shrink-0 rounded-full",
-								failure ? "bg-destructive" : "animate-pulse bg-amber-400",
-							)}
-						/>
-						<span className="font-mono text-xs text-muted-foreground">
+				<Container
+					header={
+						<Header variant="h2">
 							{failure
 								? "Setup stopped"
 								: isInstalling
 									? "Installing on your server"
 									: "Checking your server"}
-						</span>
-					</div>
-					<ul className="flex flex-col gap-3 p-5">
-						{CONNECT_STEPS.map((label, index) => {
-							const bad = index === failure?.step;
-							const done = failure ? index < failure.step : index < activeStep;
-							const active = !failure && isBusy && index === activeStep;
-							return (
-								<li
-									key={label}
-									className={cn(
-										"flex items-center gap-2.5 text-sm",
-										!done && !active && !bad && "text-muted-foreground",
-									)}
-								>
-									{bad ? (
-										<XCircle className="size-4 shrink-0 text-destructive" />
-									) : done ? (
-										<CheckCircle2 className="size-4 shrink-0 text-green-600 dark:text-green-500" />
-									) : active ? (
-										<Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
-									) : (
-										<CircleIcon className="size-4 shrink-0 text-muted-foreground/40" />
-									)}
-									<span>{label}</span>
-									{active && index === SETUP_STEP && (
-										<span className="text-xs text-muted-foreground">
-											This takes a few minutes
-										</span>
-									)}
-								</li>
-							);
-						})}
-					</ul>
-					{serverId && setupLog && (
-						<pre
-							ref={logRef}
-							aria-label="Setup log"
-							className="max-h-64 overflow-auto whitespace-pre-wrap break-words border-t bg-zinc-950 px-5 py-4 font-mono text-xs leading-relaxed text-zinc-300"
-						>
-							{setupLog}
-						</pre>
-					)}
-					{failure && (
-						<div
-							role="alert"
-							className="flex flex-col gap-3 border-t bg-destructive/5 p-5"
-						>
-							<span className="font-medium">{failure.title}</span>
-							<span className="text-sm text-muted-foreground">
-								{failure.body}
-							</span>
-							<ol className="flex flex-col gap-2 text-sm">
-								{failure.fix.map((step, index) => (
-									<li key={step} className="flex gap-4">
-										<span className="w-5 shrink-0 pt-0.5 font-mono text-xs text-muted-foreground">
-											{String(index + 1).padStart(2, "0")}
-										</span>
-										{step}
-									</li>
+						</Header>
+					}
+				>
+					<SpaceBetween size="l">
+						<div aria-live="polite">
+							<SpaceBetween size="xs">
+								{CONNECT_STEPS.map((label, index) => (
+									<StatusIndicator key={label} type={stepStatus(index)}>
+										{label}
+										{stepStatus(index) === "loading" &&
+											index === SETUP_STEP &&
+											" (this takes a few minutes)"}
+									</StatusIndicator>
 								))}
-							</ol>
-							{failKind === "setup" ? (
-								<Button
-									className="mt-1 w-fit"
-									onClick={() => setPhase("installing")}
-								>
-									I fixed it, check again
-								</Button>
-							) : (
-								<span className="mt-1 text-xs text-muted-foreground">
-									This page updates by itself when the command runs again. We've
-									emailed you these steps too.
-								</span>
-							)}
+							</SpaceBetween>
 						</div>
-					)}
-				</div>
+						{serverId && setupLog && (
+							<pre
+								ref={logRef}
+								aria-label="Setup log"
+								className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-950 px-4 py-3 font-mono text-xs leading-relaxed text-zinc-300"
+							>
+								{setupLog}
+							</pre>
+						)}
+						{failure && (
+							<Alert
+								type="error"
+								header={failure.title}
+								action={
+									failKind === "setup" ? (
+										<Button onClick={() => setPhase("installing")}>
+											I fixed it, check again
+										</Button>
+									) : undefined
+								}
+							>
+								<SpaceBetween size="xs">
+									<span>{failure.body}</span>
+									<ol className="list-decimal pl-5 space-y-1">
+										{failure.fix.map((step) => (
+											<li key={step}>{step}</li>
+										))}
+									</ol>
+									{failKind !== "setup" && (
+										<Box variant="small" color="text-body-secondary">
+											This page updates by itself when the command runs again.
+											We've emailed you these steps too.
+										</Box>
+									)}
+								</SpaceBetween>
+							</Alert>
+						)}
+					</SpaceBetween>
+				</Container>
 			)}
-		</section>
+		</SpaceBetween>
 	);
 };

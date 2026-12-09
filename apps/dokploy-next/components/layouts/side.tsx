@@ -22,14 +22,12 @@ import {
 	Globe,
 	HardDrive,
 	House,
-	Key,
 	KeyRound,
 	LayoutGrid,
 	Loader2,
 	LogIn,
 	type LucideIcon,
 	Package,
-	Palette,
 	ScrollText,
 	Server,
 	ShieldCheck,
@@ -46,7 +44,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { TruncateTooltip } from "@/components/shared/truncate-tooltip";
-import { Badge } from "@/components/ui/badge";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -446,27 +443,10 @@ const MENU: Menu = {
 		},
 		{
 			isSingle: true,
-			title: "License",
-			url: "/dashboard/settings/license",
-			icon: Key,
-			// Only enabled for owners
-			isEnabled: ({ auth }) => !!(auth?.role === "owner"),
-		},
-		{
-			isSingle: true,
 			title: "SSO",
 			url: "/dashboard/settings/sso",
 			icon: LogIn,
-			// Enabled for admins in both cloud and self-hosted (enterprise)
 			isEnabled: ({ permissions }) => !!permissions?.organization.update,
-		},
-		{
-			isSingle: true,
-			title: "Whitelabeling",
-			url: "/dashboard/settings/whitelabeling",
-			icon: Palette,
-			// Only enabled for owners in non-cloud environments (enterprise)
-			isEnabled: ({ auth, isCloud }) => !!(auth?.role === "owner" && !isCloud),
 		},
 	],
 
@@ -492,10 +472,6 @@ function createMenuForAuthUser(opts: {
 	auth?: AuthQueryOutput;
 	permissions?: PermissionsOutput;
 	isCloud: boolean;
-	whitelabeling?: {
-		docsUrl?: string | null;
-		supportUrl?: string | null;
-	} | null;
 }): Menu {
 	const filterEnabled = <
 		T extends {
@@ -514,21 +490,10 @@ function createMenuForAuthUser(opts: {
 					}),
 		) as T[];
 
-	// Apply whitelabeling URL overrides to help items
-	const helpItems = filterEnabled(MENU.help).map((item) => {
-		if (opts.whitelabeling?.docsUrl && item.name === "Documentation") {
-			return { ...item, url: opts.whitelabeling.docsUrl };
-		}
-		if (opts.whitelabeling?.supportUrl && item.name === "Support") {
-			return { ...item, url: opts.whitelabeling.supportUrl };
-		}
-		return item;
-	});
-
 	return {
 		home: filterEnabled(MENU.home),
 		settings: filterEnabled(MENU.settings),
-		help: helpItems,
+		help: filterEnabled(MENU.help),
 	};
 }
 
@@ -610,8 +575,6 @@ function SidebarLogo() {
 		api.organization.setDefault.useMutation();
 	const { isMobile } = useSidebar();
 	const { data: activeOrganization } = api.organization.active.useQuery();
-	const { data: haveValidLicense } =
-		api.licenseKey.haveValidLicenseKey.useQuery();
 
 	const { data: invitations, refetch: refetchInvitations } =
 		api.user.getInvitations.useQuery();
@@ -757,11 +720,6 @@ function SidebarLogo() {
 														}
 														className="text-sm font-medium"
 													/>
-													{haveValidLicense && (
-														<Badge variant="blue" className="shrink-0">
-															Enterprise
-														</Badge>
-													)}
 												</div>
 											</div>
 										</div>
@@ -971,10 +929,6 @@ export default function Page({ children }: Props) {
 	const { data: auth } = api.user.get.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const { data: dokployVersion } = api.settings.getDokployVersion.useQuery();
-	const { data: whitelabeling } = api.whitelabeling.get.useQuery(undefined, {
-		staleTime: 5 * 60 * 1000,
-		refetchOnWindowFocus: false,
-	});
 
 	const includesProjects = pathname?.includes("/dashboard/project");
 	const { data: isCloud } = api.settings.isCloud.useQuery();
@@ -987,7 +941,6 @@ export default function Page({ children }: Props) {
 		auth,
 		permissions,
 		isCloud: !!isCloud,
-		whitelabeling,
 	});
 
 	const activeItem = findActiveNavItem(
@@ -1238,14 +1191,11 @@ export default function Page({ children }: Props) {
 						<SidebarMenuItem>
 							<UserNav />
 						</SidebarMenuItem>
-						{(whitelabeling?.footerText || dokployVersion) && (
+						{dokployVersion && (
 							// -mt-2 cancels the parent gap so the collapsed row takes no space.
 							<div className="grid grid-rows-[1fr] overflow-hidden transition-[grid-template-rows,margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-2 group-data-[collapsible=icon]:grid-rows-[0fr] group-data-[collapsible=icon]:opacity-0">
 								{/* On desktop the text keeps the expanded footer width, so long footers wrap the same way during the animation and do not reflow. */}
 								<div className="flex min-h-0 w-full flex-col gap-2 px-3 text-center text-xs text-muted-foreground md:w-[calc(var(--sidebar-width)-2rem)]">
-									{whitelabeling?.footerText && (
-										<div>{whitelabeling.footerText}</div>
-									)}
 									{dokployVersion && <div>Version {dokployVersion}</div>}
 								</div>
 							</div>

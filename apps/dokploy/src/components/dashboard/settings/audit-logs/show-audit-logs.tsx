@@ -1,42 +1,23 @@
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import DatePicker from "@cloudscape-design/components/date-picker";
+import Header from "@cloudscape-design/components/header";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import Modal from "@cloudscape-design/components/modal";
+import Pagination from "@cloudscape-design/components/pagination";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { format } from "date-fns";
-import { Download, Loader2, ScrollText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { api, type RouterInputs, type RouterOutputs } from "~/utils/api";
 import { useDebounce } from "~/utils/hooks/use-debounce";
+import { AuditLogRetention } from "./audit-log-retention";
 
 type AuditFilters = RouterInputs["auditLog"]["export"];
 type AuditEntry = RouterOutputs["auditLog"]["all"]["items"][number];
@@ -65,39 +46,106 @@ const startOfDay = (value: string) =>
 const endOfDay = (value: string) =>
 	value ? new Date(`${value}T23:59:59.999`) : undefined;
 
-const EntryDetails = ({ entry }: { entry: AuditEntry }) => {
-	const metadata = parseMetadata(entry.metadata);
-	return (
-		<Dialog>
-			<DialogTrigger asChild>
-				<Button variant="ghost" size="sm">
-					Details
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle>
-						{humanize(entry.action)} {humanize(entry.resourceType)}
-					</DialogTitle>
-					<DialogDescription>
-						{format(new Date(entry.createdAt), "PPpp")} by {entry.userEmail}
-					</DialogDescription>
-				</DialogHeader>
-				<dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
-					<dt className="text-muted-foreground">Role</dt>
-					<dd>{entry.userRole}</dd>
-					<dt className="text-muted-foreground">Resource</dt>
-					<dd className="break-all">{entry.resourceName || "-"}</dd>
-					<dt className="text-muted-foreground">Resource ID</dt>
-					<dd className="font-mono break-all">{entry.resourceId || "-"}</dd>
-				</dl>
-				{metadata && (
-					<pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs">
-						{metadata}
-					</pre>
+const toIsoDate = (date: Date) => format(date, "yyyy-MM-dd");
+
+const COLUMNS: TableProps.ColumnDefinition<AuditEntry>[] = [
+	{
+		id: "time",
+		header: "Time",
+		cell: (entry) => format(new Date(entry.createdAt), "PP p"),
+	},
+	{
+		id: "user",
+		header: "User",
+		isRowHeader: true,
+		cell: (entry) => (
+			<div>
+				<Box variant="span">{entry.userEmail}</Box>
+				<Box variant="small" color="text-body-secondary" display="block">
+					{entry.userRole}
+				</Box>
+			</div>
+		),
+	},
+	{
+		id: "action",
+		header: "Action",
+		cell: (entry) => (
+			<Badge color={DESTRUCTIVE_ACTIONS.has(entry.action) ? "red" : "grey"}>
+				{humanize(entry.action)}
+			</Badge>
+		),
+	},
+	{
+		id: "resource",
+		header: "Resource",
+		cell: (entry) => (
+			<div className="min-w-0">
+				<Box variant="span">{humanize(entry.resourceType)}</Box>
+				{entry.resourceName && (
+					<Box variant="small" color="text-body-secondary" display="block">
+						<span className="break-all">{entry.resourceName}</span>
+					</Box>
 				)}
-			</DialogContent>
-		</Dialog>
+			</div>
+		),
+	},
+];
+
+const EntryDetails = ({
+	entry,
+	onDismiss,
+}: {
+	entry: AuditEntry | null;
+	onDismiss: () => void;
+}) => {
+	const metadata = entry ? parseMetadata(entry.metadata) : null;
+	return (
+		<Modal
+			visible={!!entry}
+			onDismiss={onDismiss}
+			size="large"
+			header={
+				entry && (
+					<Header
+						description={`${format(new Date(entry.createdAt), "PPpp")} by ${entry.userEmail}`}
+					>
+						{humanize(entry.action)}{" "}
+						{humanize(entry.resourceType).toLowerCase()}
+					</Header>
+				)
+			}
+			footer={<ModalFooter onCancel={onDismiss} cancelLabel="Close" />}
+		>
+			{entry && (
+				<SpaceBetween size="l">
+					<KeyValuePairs
+						columns={3}
+						items={[
+							{ label: "Role", value: entry.userRole },
+							{ label: "Resource", value: entry.resourceName || "-" },
+							{
+								label: "Resource ID",
+								value: entry.resourceId ? (
+									<Box variant="code">
+										<span className="break-all">{entry.resourceId}</span>
+									</Box>
+								) : (
+									"-"
+								),
+							},
+						]}
+					/>
+					{metadata && (
+						<div className="max-h-80 overflow-auto">
+							<Box variant="pre" fontSize="body-s">
+								{metadata}
+							</Box>
+						</div>
+					)}
+				</SpaceBetween>
+			)}
+		</Modal>
 	);
 };
 
@@ -110,6 +158,8 @@ export const ShowAuditLogs = () => {
 	const [toDate, setToDate] = useState("");
 	const [pageIndex, setPageIndex] = useState(0);
 	const [isExporting, setIsExporting] = useState(false);
+	const [selected, setSelected] = useState<AuditEntry[]>([]);
+	const [details, setDetails] = useState<AuditEntry | null>(null);
 	const debouncedSearch = useDebounce(search, 300);
 
 	const filters = useMemo<AuditFilters>(
@@ -131,10 +181,14 @@ export const ShowAuditLogs = () => {
 	}, [filters]);
 
 	const { data: options } = api.auditLog.filterOptions.useQuery();
-	const { data, isPending, isFetching } = api.auditLog.all.useQuery(
+	const { data, isPending, isFetching, refetch } = api.auditLog.all.useQuery(
 		{ ...filters, pageIndex, pageSize: PAGE_SIZE },
 		{ placeholderData: (previous) => previous },
 	);
+
+	useEffect(() => {
+		setSelected([]);
+	}, [data]);
 
 	const total = data?.total ?? 0;
 	const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -144,6 +198,21 @@ export const ShowAuditLogs = () => {
 		!!filters.resourceType ||
 		!!fromDate ||
 		!!toDate;
+
+	const actionOptions = [
+		{ value: ALL, label: "All actions" },
+		...(options?.actions ?? []).map((value) => ({
+			value,
+			label: humanize(value),
+		})),
+	];
+	const resourceOptions = [
+		{ value: ALL, label: "All resources" },
+		...(options?.resourceTypes ?? []).map((value) => ({
+			value,
+			label: humanize(value),
+		})),
+	];
 
 	const resetFilters = () => {
 		setSearch("");
@@ -165,220 +234,175 @@ export const ShowAuditLogs = () => {
 			link.click();
 			URL.revokeObjectURL(url);
 			if (result.count >= result.limit) {
-				toast.warning(
-					`Exported the ${result.limit.toLocaleString()} most recent entries. Narrow the filters to export older ones.`,
-				);
+				notify("warning", {
+					header: `Exported the ${result.limit.toLocaleString()} most recent entries`,
+					content: "Narrow the filters to export older ones.",
+				});
 			} else {
-				toast.success(`Exported ${result.count.toLocaleString()} entries`);
+				notify("success", {
+					header: `Exported ${result.count.toLocaleString()} entries`,
+				});
 			}
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to export audit log",
-			);
+			notify("error", {
+				header: "Couldn't export the audit log",
+				content: err instanceof Error ? err.message : undefined,
+			});
 		} finally {
 			setIsExporting(false);
 		}
 	};
 
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl max-w-6xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md">
-					<CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
-						<div className="space-y-1.5">
-							<CardTitle className="text-xl flex flex-row gap-2">
-								<ScrollText className="size-6 text-muted-foreground self-center" />
-								Audit Log
-							</CardTitle>
-							<CardDescription>
-								Who changed what in this organization, and when.
-							</CardDescription>
-						</div>
-						<Button
-							variant="outline"
-							onClick={handleExport}
-							disabled={isExporting || total === 0}
-						>
-							{isExporting ? (
-								<Loader2 className="size-4 animate-spin" />
-							) : (
-								<Download className="size-4" />
-							)}
-							Export CSV
-						</Button>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-4 py-8 border-t">
-						<div className="flex flex-wrap items-center gap-2">
-							<Input
-								placeholder="Search user, resource name or ID..."
-								value={search}
-								onChange={(e) => setSearch(e.target.value)}
-								className="max-w-xs"
-							/>
-							<Select value={action} onValueChange={setAction}>
-								<SelectTrigger className="w-[150px]">
-									<SelectValue placeholder="Action" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value={ALL}>All actions</SelectItem>
-									{options?.actions.map((value) => (
-										<SelectItem key={value} value={value}>
-											{humanize(value)}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<Select value={resourceType} onValueChange={setResourceType}>
-								<SelectTrigger className="w-[180px]">
-									<SelectValue placeholder="Resource" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value={ALL}>All resources</SelectItem>
-									{options?.resourceTypes.map((value) => (
-										<SelectItem key={value} value={value}>
-											{humanize(value)}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<Input
-								type="date"
-								aria-label="From date"
-								value={fromDate}
-								max={toDate || undefined}
-								onChange={(e) => setFromDate(e.target.value)}
-								className="w-[150px]"
-							/>
-							<Input
-								type="date"
-								aria-label="To date"
-								value={toDate}
-								min={fromDate || undefined}
-								onChange={(e) => setToDate(e.target.value)}
-								className="w-[150px]"
-							/>
-							{hasFilters && (
-								<Button variant="ghost" size="sm" onClick={resetFilters}>
-									Clear filters
+		<>
+			<Table
+				variant="full-page"
+				stickyHeader
+				resizableColumns
+				trackBy="id"
+				selectionType="single"
+				selectedItems={selected}
+				onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}
+				ariaLabels={{
+					selectionGroupLabel: "Audit entry selection",
+					itemSelectionLabel: (_, entry) =>
+						`Select ${humanize(entry.action).toLowerCase()} ${entry.resourceType} by ${entry.userEmail}`,
+				}}
+				items={data?.items ?? []}
+				loading={isPending}
+				loadingText="Loading audit log"
+				columnDefinitions={COLUMNS}
+				header={
+					<Header
+						variant="awsui-h1-sticky"
+						counter={isPending ? undefined : `(${total.toLocaleString()})`}
+						description="Who changed what in this organization, and when."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									iconName="refresh"
+									ariaLabel="Refresh audit log"
+									loading={isFetching && !isPending}
+									onClick={() => void refetch()}
+								/>
+								<ButtonDropdown
+									disabled={selected.length === 0}
+									items={[{ id: "details", text: "View details" }]}
+									onItemClick={() => setDetails(selected[0] ?? null)}
+								>
+									Actions
+								</ButtonDropdown>
+								<AuditLogRetention />
+								<Button
+									iconName="download"
+									loading={isExporting}
+									disabled={total === 0}
+									onClick={() => void handleExport()}
+								>
+									Export CSV
 								</Button>
-							)}
-							{isFetching && !isPending && (
-								<Loader2 className="size-4 animate-spin text-muted-foreground" />
-							)}
+							</SpaceBetween>
+						}
+					>
+						Audit log
+					</Header>
+				}
+				filter={
+					<div className="flex flex-wrap items-start gap-2">
+						<div className="min-w-60 flex-1">
+							<TextFilter
+								filteringText={search}
+								onChange={({ detail }) => setSearch(detail.filteringText)}
+								filteringPlaceholder="Find by user, resource name or ID"
+								filteringAriaLabel="Find audit entries"
+							/>
 						</div>
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<>
-								<div className="rounded-md border overflow-x-auto">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>Time</TableHead>
-												<TableHead>User</TableHead>
-												<TableHead>Action</TableHead>
-												<TableHead>Resource</TableHead>
-												<TableHead className="w-[1%]" />
-											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{data?.items.length ? (
-												data.items.map((entry) => (
-													<TableRow key={entry.id}>
-														<TableCell className="whitespace-nowrap text-sm">
-															{format(new Date(entry.createdAt), "PP p")}
-														</TableCell>
-														<TableCell>
-															<div className="flex flex-col">
-																<span className="text-sm">
-																	{entry.userEmail}
-																</span>
-																<span className="text-xs text-muted-foreground">
-																	{entry.userRole}
-																</span>
-															</div>
-														</TableCell>
-														<TableCell>
-															<Badge
-																variant={
-																	DESTRUCTIVE_ACTIONS.has(entry.action)
-																		? "destructive"
-																		: "secondary"
-																}
-															>
-																{humanize(entry.action)}
-															</Badge>
-														</TableCell>
-														<TableCell>
-															<div className="flex flex-col">
-																<span className="text-sm">
-																	{humanize(entry.resourceType)}
-																</span>
-																{entry.resourceName && (
-																	<span className="text-xs text-muted-foreground break-all">
-																		{entry.resourceName}
-																	</span>
-																)}
-															</div>
-														</TableCell>
-														<TableCell>
-															<EntryDetails entry={entry} />
-														</TableCell>
-													</TableRow>
-												))
-											) : (
-												<TableRow>
-													<TableCell
-														colSpan={5}
-														className="h-24 text-center text-muted-foreground"
-													>
-														{hasFilters
-															? "No entries match your filters."
-															: "No audit entries yet."}
-													</TableCell>
-												</TableRow>
-											)}
-										</TableBody>
-									</Table>
-								</div>
-								<div className="flex flex-wrap items-center justify-between gap-4">
-									<span className="text-sm text-muted-foreground">
-										{total.toLocaleString()} {total === 1 ? "entry" : "entries"}
-									</span>
-									{pageCount > 1 && (
-										<div className="flex items-center gap-4">
-											<span className="text-sm text-muted-foreground">
-												Page {pageIndex + 1} of {pageCount}
-											</span>
-											<div className="flex gap-2">
-												<Button
-													variant="outline"
-													size="sm"
-													onClick={() => setPageIndex((page) => page - 1)}
-													disabled={pageIndex === 0}
-												>
-													Previous
-												</Button>
-												<Button
-													variant="outline"
-													size="sm"
-													onClick={() => setPageIndex((page) => page + 1)}
-													disabled={pageIndex + 1 >= pageCount}
-												>
-													Next
-												</Button>
-											</div>
-										</div>
-									)}
-								</div>
-							</>
+						<div className="w-44">
+							<Select
+								selectedOption={
+									actionOptions.find((o) => o.value === action) ?? null
+								}
+								onChange={({ detail }) =>
+									setAction(detail.selectedOption.value ?? ALL)
+								}
+								options={actionOptions}
+								ariaLabel="Filter by action"
+							/>
+						</div>
+						<div className="w-52">
+							<Select
+								selectedOption={
+									resourceOptions.find((o) => o.value === resourceType) ?? null
+								}
+								onChange={({ detail }) =>
+									setResourceType(detail.selectedOption.value ?? ALL)
+								}
+								options={resourceOptions}
+								filteringType="auto"
+								ariaLabel="Filter by resource"
+							/>
+						</div>
+						<div className="w-44">
+							<DatePicker
+								value={fromDate}
+								onChange={({ detail }) => setFromDate(detail.value)}
+								isDateEnabled={(date) => !toDate || toIsoDate(date) <= toDate}
+								placeholder="From YYYY/MM/DD"
+								ariaLabel="From date"
+								openCalendarAriaLabel={(selectedDate) =>
+									`Choose from date${selectedDate ? `, selected date is ${selectedDate}` : ""}`
+								}
+							/>
+						</div>
+						<div className="w-44">
+							<DatePicker
+								value={toDate}
+								onChange={({ detail }) => setToDate(detail.value)}
+								isDateEnabled={(date) =>
+									!fromDate || toIsoDate(date) >= fromDate
+								}
+								placeholder="To YYYY/MM/DD"
+								ariaLabel="To date"
+								openCalendarAriaLabel={(selectedDate) =>
+									`Choose to date${selectedDate ? `, selected date is ${selectedDate}` : ""}`
+								}
+							/>
+						</div>
+						{hasFilters && (
+							<Button onClick={resetFilters}>Clear filters</Button>
 						)}
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+					</div>
+				}
+				pagination={
+					<Pagination
+						currentPageIndex={pageIndex + 1}
+						pagesCount={pageCount}
+						disabled={isFetching}
+						onChange={({ detail }) => setPageIndex(detail.currentPageIndex - 1)}
+					/>
+				}
+				empty={
+					hasFilters ? (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No matches</b>
+								<Box variant="p" color="inherit">
+									No entries match the current filters.
+								</Box>
+								<Button onClick={resetFilters}>Clear filters</Button>
+							</SpaceBetween>
+						</Box>
+					) : (
+						<Box textAlign="center" color="inherit">
+							<b>No audit entries</b>
+							<Box variant="p" color="inherit">
+								Changes made in this organization will appear here.
+							</Box>
+						</Box>
+					)
+				}
+			/>
+			<EntryDetails entry={details} onDismiss={() => setDetails(null)} />
+		</>
 	);
 };

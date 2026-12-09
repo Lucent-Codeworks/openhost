@@ -1,12 +1,8 @@
-import { File, Loader2 } from "lucide-react";
+import Box from "@cloudscape-design/components/box";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import { CodeEditor } from "~/components/shared/code-editor";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { api } from "~/utils/api";
 import { UpdateTraefikConfig } from "./update-traefik-config";
 
@@ -18,55 +14,42 @@ export const ShowTraefikConfig = ({ applicationId }: Props) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const canRead = permissions?.traefikFiles.read ?? false;
 	const { data, isPending } = api.application.readTraefikConfig.useQuery(
-		{
-			applicationId,
-		},
+		{ applicationId },
 		{ enabled: !!applicationId && canRead },
 	);
 
 	if (!canRead) return null;
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between">
-				<div>
-					<CardTitle className="text-xl">Traefik</CardTitle>
-					<CardDescription>
-						Modify the traefik config, in rare cases you may need to add
-						specific config, be careful because modifying incorrectly can break
-						traefik and your application
-					</CardDescription>
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description="Rarely needed. A mistake here can break Traefik and your application."
+					actions={
+						data && <UpdateTraefikConfig applicationId={applicationId} />
+					}
+				>
+					Traefik
+				</Header>
+			}
+		>
+			{isPending ? (
+				<StatusIndicator type="loading">Loading</StatusIndicator>
+			) : !data ? (
+				<Box textAlign="center" color="text-body-secondary" padding="l">
+					No Traefik config detected
+				</Box>
+			) : (
+				<div className="max-h-140 min-h-40 overflow-y-auto">
+					<CodeEditor
+						lineWrapping
+						value={data || "Empty"}
+						disabled
+						className="font-mono"
+					/>
 				</div>
-			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				{isPending ? (
-					<span className="text-base text-muted-foreground flex flex-row gap-3 items-center justify-center min-h-[10vh]">
-						Loading...
-						<Loader2 className="animate-spin" />
-					</span>
-				) : !data ? (
-					<div className="flex w-full flex-col items-center justify-center gap-3 pt-10">
-						<File className="size-8 text-muted-foreground" />
-						<span className="text-base text-muted-foreground">
-							No traefik config detected
-						</span>
-					</div>
-				) : (
-					<div className="flex flex-col pt-2 relative">
-						<div className="flex flex-col gap-6 max-h-140 min-h-40 overflow-y-auto">
-							<CodeEditor
-								lineWrapping
-								value={data || "Empty"}
-								disabled
-								className="font-mono"
-							/>
-							<div className="flex justify-end absolute z-50 right-6 top-6">
-								<UpdateTraefikConfig applicationId={applicationId} />
-							</div>
-						</div>
-					</div>
-				)}
-			</CardContent>
-		</Card>
+			)}
+		</Container>
 	);
 };

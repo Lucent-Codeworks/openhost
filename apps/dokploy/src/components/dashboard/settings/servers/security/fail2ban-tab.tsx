@@ -1,38 +1,21 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Form from "@cloudscape-design/components/form";
+import Header from "@cloudscape-design/components/header";
+import KeyValuePairs from "@cloudscape-design/components/key-value-pairs";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import Toggle from "@cloudscape-design/components/toggle";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
-import { Textarea } from "~/components/ui/textarea";
+import { notify } from "~/components/console/notify";
+import { RhfCustom, RhfInput, RhfTextarea } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
 import { BannedIps } from "./banned-ips";
 import { ErrorState, LoadingState, SectionHeader } from "./section-header";
@@ -55,6 +38,11 @@ const Fail2banSchema = z.object({
 });
 
 type Fail2banForm = z.infer<typeof Fail2banSchema>;
+
+const durationOptions = [
+	{ value: "temporary", label: "Temporary" },
+	{ value: "permanent", label: "Permanent" },
+];
 
 interface Props {
 	serverId: string;
@@ -93,7 +81,7 @@ export const Fail2banTab = ({ serverId, canEdit }: Props) => {
 		});
 	}, [data, form]);
 
-	const onSubmit = async (values: Fail2banForm) => {
+	const onSubmit = form.handleSubmit(async (values) => {
 		try {
 			await configure.mutateAsync({
 				serverId,
@@ -102,14 +90,19 @@ export const Fail2banTab = ({ serverId, canEdit }: Props) => {
 				maxretry: values.maxretry,
 				ignoreip: values.ignoreip.split(/\s+/).filter(Boolean),
 			});
-			toast.success(
-				data?.installed ? "Fail2ban updated" : "Fail2ban installed and enabled",
-			);
+			notify("success", {
+				header: data?.installed
+					? "Fail2ban updated"
+					: "Fail2ban installed and enabled",
+			});
 			await refetch();
 		} catch (err) {
-			toast.error((err as Error).message || "Error configuring Fail2ban");
+			notify("error", {
+				header: "Couldn't configure Fail2ban",
+				content: (err as Error).message,
+			});
 		}
-	};
+	});
 
 	const permanentBan = form.watch("permanentBan");
 
@@ -123,238 +116,221 @@ export const Fail2banTab = ({ serverId, canEdit }: Props) => {
 			/>
 		);
 
+	const panelIps = data.panelIps ?? [];
+	const jails = data.jails ?? [];
+
 	return (
-		<div className="flex flex-col gap-4">
+		<SpaceBetween size="l">
 			<SectionHeader
 				title="Fail2ban"
 				description="Bans IPs that repeatedly fail to authenticate over SSH."
 				onRefresh={() => refetch()}
 				isRefreshing={isRefetching}
 			/>
-			<div className="flex flex-wrap items-center gap-3 rounded-lg border p-4">
-				<div className="flex items-center gap-2 text-sm">
-					<span className="text-muted-foreground">Installed</span>
-					<Badge variant={data.installed ? "green" : "red"}>
-						{data.installed ? "Yes" : "No"}
-					</Badge>
-				</div>
-				<div className="flex items-center gap-2 text-sm">
-					<span className="text-muted-foreground">Service</span>
-					<Badge variant={data.active ? "green" : "red"}>
-						{data.active ? "Active" : "Inactive"}
-					</Badge>
-				</div>
-				{data.installed && !data.managedByDokploy && (
-					<Badge variant="yellow">Not configured by Dokploy</Badge>
-				)}
-				{data.installed && (
-					<div className="ml-auto flex items-center gap-2">
-						<Label htmlFor="fail2ban-enabled">Enabled</Label>
-						<Switch
-							id="fail2ban-enabled"
-							checked={data.active}
-							disabled={!canEdit || setEnabled.isPending}
-							onCheckedChange={async (enabled) => {
-								try {
-									await setEnabled.mutateAsync({ serverId, enabled });
-									toast.success(
-										enabled ? "Fail2ban enabled" : "Fail2ban disabled",
-									);
-									await refetch();
-								} catch (err) {
-									toast.error((err as Error).message);
-								}
-							}}
-						/>
-					</div>
-				)}
-			</div>
-			<Form {...form}>
-				<form
-					onSubmit={form.handleSubmit(onSubmit)}
-					className="grid gap-4 rounded-lg border p-4"
-				>
-					<fieldset disabled={!canEdit} className="contents">
-						<div className="grid gap-4 md:grid-cols-3">
-							<FormField
-								control={form.control}
-								name="maxretry"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Max retries</FormLabel>
-										<FormControl>
-											<Input
-												type="number"
-												min={1}
-												{...field}
-												onChange={(e) => field.onChange(e.target.valueAsNumber)}
-											/>
-										</FormControl>
-										<FormDescription>Failures before a ban</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-							<FormField
-								control={form.control}
-								name="findtimeMinutes"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Find time (minutes)</FormLabel>
-										<FormControl>
-											<Input
-												type="number"
-												min={1}
-												{...field}
-												onChange={(e) => field.onChange(e.target.valueAsNumber)}
-											/>
-										</FormControl>
-										<FormDescription>Window to count failures</FormDescription>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-							<div className="space-y-2">
-								<FormField
-									control={form.control}
-									name="permanentBan"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Ban duration</FormLabel>
-											<Select
-												value={field.value ? "permanent" : "temporary"}
-												onValueChange={(value) =>
-													field.onChange(value === "permanent")
-												}
-											>
-												<FormControl>
-													<SelectTrigger className="w-full">
-														<SelectValue />
-													</SelectTrigger>
-												</FormControl>
-												<SelectContent>
-													<SelectItem value="temporary">Temporary</SelectItem>
-													<SelectItem value="permanent">Permanent</SelectItem>
-												</SelectContent>
-											</Select>
-										</FormItem>
-									)}
-								/>
-								{permanentBan ? (
-									<p className="text-sm text-muted-foreground">
-										Banned IPs stay blocked until you unban them.
-									</p>
+
+			<Container
+				header={
+					<Header
+						variant="h3"
+						actions={
+							data.installed && (
+								<Toggle
+									checked={data.active}
+									disabled={!canEdit || setEnabled.isPending}
+									onChange={async ({ detail }) => {
+										try {
+											await setEnabled.mutateAsync({
+												serverId,
+												enabled: detail.checked,
+											});
+											notify("success", {
+												header: detail.checked
+													? "Fail2ban enabled"
+													: "Fail2ban disabled",
+											});
+											await refetch();
+										} catch (err) {
+											notify("error", {
+												header: "Couldn't change Fail2ban",
+												content: (err as Error).message,
+											});
+										}
+									}}
+								>
+									Enabled
+								</Toggle>
+							)
+						}
+					>
+						Status
+					</Header>
+				}
+			>
+				<KeyValuePairs
+					columns={3}
+					items={[
+						{
+							label: "Installed",
+							value: (
+								<StatusIndicator type={data.installed ? "success" : "stopped"}>
+									{data.installed ? "Yes" : "No"}
+								</StatusIndicator>
+							),
+						},
+						{
+							label: "Service",
+							value: (
+								<StatusIndicator type={data.active ? "success" : "stopped"}>
+									{data.active ? "Active" : "Inactive"}
+								</StatusIndicator>
+							),
+						},
+						{
+							label: "Configuration",
+							value:
+								data.installed && !data.managedByDokploy ? (
+									<StatusIndicator type="warning">
+										Not managed by openhost
+									</StatusIndicator>
+								) : data.installed ? (
+									"Managed by openhost"
 								) : (
-									<FormField
+									"-"
+								),
+						},
+					]}
+				/>
+			</Container>
+
+			<form
+				onSubmit={(e) => {
+					e.preventDefault();
+					onSubmit();
+				}}
+			>
+				<Form
+					actions={
+						<Button
+							variant="primary"
+							formAction="submit"
+							disabled={!canEdit}
+							loading={configure.isPending}
+						>
+							{data.installed ? "Save configuration" : "Install and enable"}
+						</Button>
+					}
+				>
+					<Container header={<Header variant="h3">Configuration</Header>}>
+						<SpaceBetween size="l">
+							<ColumnLayout columns={3}>
+								<RhfInput
+									control={form.control}
+									name="maxretry"
+									type="number"
+									label="Max retries"
+									description="Failures before a ban."
+									disabled={!canEdit}
+								/>
+								<RhfInput
+									control={form.control}
+									name="findtimeMinutes"
+									type="number"
+									label="Find time (minutes)"
+									description="Window to count failures."
+									disabled={!canEdit}
+								/>
+								<SpaceBetween size="xs">
+									<RhfCustom
 										control={form.control}
-										name="bantimeMinutes"
-										render={({ field }) => (
-											<FormItem>
-												<FormControl>
-													<div className="flex items-center gap-2">
-														<Input
-															type="number"
-															min={1}
-															{...field}
-															onChange={(e) =>
-																field.onChange(e.target.valueAsNumber)
-															}
-														/>
-														<span className="text-sm text-muted-foreground">
-															minutes
-														</span>
-													</div>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
+										name="permanentBan"
+										label="Ban duration"
+										description={
+											permanentBan
+												? "Banned IPs stay blocked until you unban them."
+												: "Minutes a banned IP stays blocked."
+										}
+										render={({ value, onChange }) => (
+											<Select
+												disabled={!canEdit}
+												selectedOption={durationOptions[value ? 1 : 0] ?? null}
+												onChange={({ detail }) =>
+													onChange(detail.selectedOption.value === "permanent")
+												}
+												options={durationOptions}
+											/>
 										)}
 									/>
-								)}
-							</div>
-						</div>
-						<FormField
-							control={form.control}
-							name="ignoreip"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Whitelisted IPs</FormLabel>
-									<FormControl>
-										<Textarea
-											placeholder="e.g. 203.0.113.10 or 198.51.100.0/24"
-											className="font-mono text-sm"
-											rows={3}
-											{...field}
+									{!permanentBan && (
+										<RhfInput
+											control={form.control}
+											name="bantimeMinutes"
+											type="number"
+											disabled={!canEdit}
 										/>
-									</FormControl>
-									<FormDescription>
-										One IP or CIDR range per line. These are never banned.
-										{(data.panelIps ?? []).length > 0 && (
-											<>
-												{" "}
-												The Dokploy panel ({(data.panelIps ?? []).join(", ")})
-												is always whitelisted.
-											</>
-										)}
-									</FormDescription>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-						<div className="flex justify-end">
-							<Button type="submit" isLoading={configure.isPending}>
-								{data.installed ? "Save configuration" : "Install & enable"}
-							</Button>
-						</div>
-					</fieldset>
-				</form>
-			</Form>
+									)}
+								</SpaceBetween>
+							</ColumnLayout>
+							<RhfTextarea
+								control={form.control}
+								name="ignoreip"
+								label="Whitelisted IPs"
+								description={
+									panelIps.length > 0
+										? `One IP or CIDR range per line; these are never banned. The openhost panel (${panelIps.join(", ")}) is always whitelisted.`
+										: "One IP or CIDR range per line; these are never banned."
+								}
+								placeholder={"203.0.113.10\n198.51.100.0/24"}
+								rows={3}
+								disabled={!canEdit}
+							/>
+						</SpaceBetween>
+					</Container>
+				</Form>
+			</form>
+
 			{data.active && (
 				<>
 					<BannedIps
 						serverId={serverId}
 						bans={data.bans ?? []}
-						panelIps={data.panelIps ?? []}
-						canBanManually={(data.jails ?? []).some(
+						panelIps={panelIps}
+						canBanManually={jails.some(
 							(jail) => jail.name === "dokploy-manual",
 						)}
 						canEdit={canEdit}
 						onChange={refetch}
 					/>
-					<div className="rounded-lg border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Jail</TableHead>
-									<TableHead>Currently failing</TableHead>
-									<TableHead>Currently banned</TableHead>
-									<TableHead>Total banned</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{(data.jails ?? []).length === 0 ? (
-									<TableRow>
-										<TableCell
-											colSpan={4}
-											className="text-center text-muted-foreground"
-										>
-											No active jails
-										</TableCell>
-									</TableRow>
-								) : (
-									(data.jails ?? []).map((jail) => (
-										<TableRow key={jail.name}>
-											<TableCell className="font-medium">{jail.name}</TableCell>
-											<TableCell>{jail.currentlyFailed}</TableCell>
-											<TableCell>{jail.currentlyBanned}</TableCell>
-											<TableCell>{jail.totalBanned}</TableCell>
-										</TableRow>
-									))
-								)}
-							</TableBody>
-						</Table>
-					</div>
+					<Table
+						variant="container"
+						items={jails}
+						trackBy="name"
+						header={<Header counter={`(${jails.length})`}>Jails</Header>}
+						empty={
+							<Box textAlign="center" color="inherit" padding="s">
+								No active jails
+							</Box>
+						}
+						columnDefinitions={[
+							{ id: "name", header: "Jail", cell: (j) => j.name },
+							{
+								id: "failing",
+								header: "Currently failing",
+								cell: (j) => j.currentlyFailed,
+							},
+							{
+								id: "banned",
+								header: "Currently banned",
+								cell: (j) => j.currentlyBanned,
+							},
+							{
+								id: "total",
+								header: "Total banned",
+								cell: (j) => j.totalBanned,
+							},
+						]}
+					/>
 				</>
 			)}
-		</div>
+		</SpaceBetween>
 	);
 };

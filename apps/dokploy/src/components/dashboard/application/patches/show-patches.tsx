@@ -1,24 +1,13 @@
-import { File, FilePlus2, Loader2, Trash2 } from "lucide-react";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
 import { useState } from "react";
-import { toast } from "sonner";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Switch } from "~/components/ui/switch";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
+import { notify } from "~/components/console/notify";
+import { DialogAction } from "~/components/shared/dialog-action";
 import { api } from "~/utils/api";
 import { EditPatchDialog } from "./edit-patch-dialog";
 import { PatchEditor } from "./patch-editor";
@@ -28,198 +17,200 @@ interface Props {
 	type: "application" | "compose";
 }
 
+const TYPE_STATUS = {
+	create: "success",
+	update: "info",
+	delete: "error",
+} as const;
+
 export const ShowPatches = ({ id, type }: Props) => {
-	const [selectedFile, setSelectedFile] = useState<string | null>(null);
 	const [repoPath, setRepoPath] = useState<string | null>(null);
-	const [isLoadingRepo, setIsLoadingRepo] = useState(false);
+	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
 
 	const utils = api.useUtils();
-
-	const { data: patches, isPending: isPatchesLoading } =
-		api.patch.byEntityId.useQuery({ id, type }, { enabled: !!id });
-
-	const mutationMap = {
-		application: () => api.patch.delete.useMutation(),
-		compose: () => api.patch.delete.useMutation(),
-	};
-
+	const { data: patches = [], isPending } = api.patch.byEntityId.useQuery(
+		{ id, type },
+		{ enabled: !!id },
+	);
 	const ensureRepo = api.patch.ensureRepo.useMutation();
-
 	const togglePatch = api.patch.toggleEnabled.useMutation();
+	const deletePatch = api.patch.delete.useMutation();
 
-	const { mutateAsync } = mutationMap[type]
-		? mutationMap[type]()
-		: api.patch.delete.useMutation();
-
-	const handleCloseEditor = () => {
-		setSelectedFile(null);
-		setRepoPath(null);
-	};
+	const selected = patches.find((p) => p.patchId === selectedId);
+	const refresh = () => utils.patch.byEntityId.invalidate({ id, type });
 
 	if (repoPath) {
 		return (
 			<PatchEditor
 				id={id}
 				type={type}
-				repoPath={repoPath || ""}
-				onClose={handleCloseEditor}
+				repoPath={repoPath}
+				onClose={() => setRepoPath(null)}
 			/>
 		);
 	}
 
-	const handleOpenEditor = async () => {
-		setIsLoadingRepo(true);
-		await ensureRepo
+	const openEditor = () =>
+		ensureRepo
 			.mutateAsync({ id, type })
-			.then((result) => {
-				setRepoPath(result);
+			.then(setRepoPath)
+			.catch((err) =>
+				notify("error", {
+					header: "Error preparing the repository",
+					content: err.message,
+				}),
+			);
+
+	const setEnabled = (enabled: boolean) => {
+		if (!selected) return;
+		togglePatch
+			.mutateAsync({ patchId: selected.patchId, enabled })
+			.then(() => {
+				notify("success", { header: "Patch updated" });
+				refresh();
 			})
-			.catch((err) => {
-				toast.error(err.message);
-			})
-			.finally(() => {
-				setIsLoadingRepo(false);
-			});
+			.catch((err) =>
+				notify("error", {
+					header: "Error updating the patch",
+					content: err.message,
+				}),
+			);
 	};
 
+	const createButton = (
+		<Button
+			variant="primary"
+			loading={ensureRepo.isPending}
+			onClick={openEditor}
+		>
+			Create patch
+		</Button>
+	);
+
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center flex-wrap gap-4 justify-between">
-				<div className="flex flex-col gap-1">
-					<CardTitle className="text-xl">Patches</CardTitle>
-					<CardDescription>
-						Apply code patches to your repository during build. Patches are
-						applied after cloning the repository and before building.
-					</CardDescription>
-				</div>
-				{patches && patches?.length > 0 && (
-					<Button onClick={handleOpenEditor} disabled={isLoadingRepo}>
-						{isLoadingRepo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-						<FilePlus2 className="mr-2 h-4 w-4" />
-						Create Patch
-					</Button>
-				)}
-			</CardHeader>
-			<CardContent>
-				{isPatchesLoading ? (
-					<div className="flex items-center justify-center py-8">
-						<Loader2 className="h-6 w-6 animate-spin" />
-					</div>
-				) : patches?.length === 0 ? (
-					<div className="flex min-h-[40vh] w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-8">
-						<div className="rounded-full bg-muted p-4">
-							<FilePlus2 className="h-10 w-10 text-muted-foreground" />
-						</div>
-						<div className="space-y-1 text-center">
-							<p className="text-sm font-medium">No patches yet</p>
-							<p className="max-w-sm text-sm text-muted-foreground">
-								Add file patches to modify your repo before each build—configs,
-								env, or code. Create your first patch to get started.
-							</p>
-						</div>
-						<Button onClick={handleOpenEditor} disabled={isLoadingRepo}>
-							{isLoadingRepo && (
-								<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-							)}
-							<FilePlus2 className="mr-2 h-4 w-4" />
-							Create Patch
-						</Button>
-					</div>
-				) : (
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>File Path</TableHead>
-								<TableHead className="w-[80px]">Type</TableHead>
-								<TableHead className="w-[100px]">Enabled</TableHead>
-								<TableHead className="w-[100px]">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{patches?.map((patch) => (
-								<TableRow key={patch.patchId}>
-									<TableCell className="font-mono text-sm">
-										<div className="flex items-center gap-2">
-											<File className="h-4 w-4 text-muted-foreground shrink-0" />
-											{patch.filePath}
-										</div>
-									</TableCell>
-									<TableCell>
-										<Badge
-											variant={
-												patch.type === "delete"
-													? "destructive"
-													: patch.type === "create"
-														? "default"
-														: "secondary"
-											}
-											className="font-normal"
-										>
-											{patch.type}
-										</Badge>
-									</TableCell>
-									<TableCell>
-										<Switch
-											checked={patch.enabled}
-											onCheckedChange={(checked) => {
-												togglePatch
-													.mutateAsync({
-														patchId: patch.patchId,
-														enabled: checked,
-													})
-													.then(() => {
-														toast.success("Patch updated");
-														utils.patch.byEntityId.invalidate({
-															id,
-															type,
-														});
-													})
-													.catch((err) => {
-														toast.error(err.message);
-													})
-													.finally(() => {
-														setIsLoadingRepo(false);
-													});
-											}}
-										/>
-									</TableCell>
-									<TableCell>
-										<div className="flex items-center gap-1">
-											{(patch.type === "update" || patch.type === "create") && (
-												<EditPatchDialog
-													patchId={patch.patchId}
-													entityId={id}
-													type={type}
-												/>
-											)}
-											<Button
-												variant="ghost"
-												size="icon"
-												onClick={() => {
-													mutateAsync({ patchId: patch.patchId })
-														.then(() => {
-															toast.success("Patch deleted");
-															utils.patch.byEntityId.invalidate({
-																id,
-																type,
-															});
-														})
-														.catch((err) => {
-															toast.error(err.message);
-														});
-												}}
-												title="Delete patch"
-											>
-												<Trash2 className="h-4 w-4 text-destructive" />
-											</Button>
-										</div>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				)}
-			</CardContent>
-		</Card>
+		<>
+			<Table
+				variant="container"
+				loading={isPending}
+				loadingText="Loading patches"
+				items={patches}
+				trackBy="patchId"
+				selectionType="single"
+				selectedItems={selected ? [selected] : []}
+				onSelectionChange={({ detail }) =>
+					setSelectedId(detail.selectedItems[0]?.patchId ?? null)
+				}
+				header={
+					<Header
+						counter={patches.length ? `(${patches.length})` : undefined}
+						description="Changes to the repository's files, applied after each clone and before the build."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<ButtonDropdown
+									disabled={!selected}
+									items={[
+										{
+											id: "edit",
+											text: "Edit contents",
+											disabled: selected?.type === "delete",
+										},
+										{
+											id: "toggle",
+											text: selected?.enabled
+												? "Skip on the next build"
+												: "Apply on the next build",
+										},
+										{ id: "delete", text: "Delete" },
+									]}
+									onItemClick={({ detail }) => {
+										if (detail.id === "toggle") setEnabled(!selected?.enabled);
+										else setDialog(detail.id as "edit" | "delete");
+									}}
+								>
+									Actions
+								</ButtonDropdown>
+								{createButton}
+							</SpaceBetween>
+						}
+					>
+						Patches
+					</Header>
+				}
+				columnDefinitions={[
+					{
+						id: "path",
+						header: "File path",
+						cell: (p) => <span className="font-mono">{p.filePath}</span>,
+					},
+					{
+						id: "type",
+						header: "Type",
+						cell: (p) => (
+							<StatusIndicator
+								type={TYPE_STATUS[p.type]}
+								iconAriaLabel={p.type}
+							>
+								{p.type}
+							</StatusIndicator>
+						),
+					},
+					{
+						id: "enabled",
+						header: "Next build",
+						cell: (p) =>
+							p.enabled ? (
+								<StatusIndicator type="success">Applied</StatusIndicator>
+							) : (
+								<StatusIndicator type="stopped">Skipped</StatusIndicator>
+							),
+					},
+				]}
+				empty={
+					<Box textAlign="center" color="inherit" padding="l">
+						<SpaceBetween size="xs">
+							<b>No patches yet</b>
+							<Box variant="p" color="inherit">
+								Patch configs, env files or code before each build.
+							</Box>
+							{createButton}
+						</SpaceBetween>
+					</Box>
+				}
+			/>
+			{selected && (
+				<>
+					<EditPatchDialog
+						patchId={selected.patchId}
+						entityId={id}
+						type={type}
+						open={dialog === "edit"}
+						onOpenChange={(o) => setDialog(o ? "edit" : null)}
+					/>
+					<DialogAction
+						open={dialog === "delete"}
+						onOpenChange={(o) => setDialog(o ? "delete" : null)}
+						title="Delete patch"
+						confirmLabel="Delete"
+						description={`Delete the patch for ${selected.filePath}? It won't be applied to future builds.`}
+						onClick={async () => {
+							await deletePatch
+								.mutateAsync({ patchId: selected.patchId })
+								.then(() => {
+									notify("success", { header: "Patch deleted" });
+									setSelectedId(null);
+									refresh();
+								})
+								.catch((err) =>
+									notify("error", {
+										header: "Error deleting the patch",
+										content: err.message,
+									}),
+								);
+						}}
+					/>
+				</>
+			)}
+		</>
 	);
 };

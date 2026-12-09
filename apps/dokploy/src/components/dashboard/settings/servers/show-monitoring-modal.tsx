@@ -1,37 +1,43 @@
-import { BarChartHorizontalBigIcon } from "lucide-react";
-import { useState } from "react";
-import { Button } from "~/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "~/components/ui/dialog";
+import Modal from "@cloudscape-design/components/modal";
+import { type ReactNode, useState } from "react";
+import { Trigger } from "~/components/kit/trigger";
 import { ShowPaidMonitoring } from "../../monitoring/paid/servers/show-paid-monitoring";
 
 interface Props {
 	url: string;
 	token: string;
-	children?: React.ReactNode;
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const ShowMonitoringModal = ({ url, token, children }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+export const ShowMonitoringModal = ({
+	url,
+	token,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			{children ? (
-				<DialogTrigger asChild>{children}</DialogTrigger>
-			) : (
-				<DialogTrigger asChild>
-					<Button variant="outline" size="icon" className="h-9 w-9">
-						<BarChartHorizontalBigIcon className="h-4 w-4" />
-					</Button>
-				</DialogTrigger>
+		<>
+			{children && (
+				<Trigger onOpen={() => setVisible(true)}>{children}</Trigger>
 			)}
-			<DialogContent
-				className="sm:max-w-7xl  "
-				onCloseAutoFocus={(e) => e.preventDefault()}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="max"
+				header="Monitoring"
 			>
-				<div className="flex gap-4 py-4 w-full">
-					<ShowPaidMonitoring BASE_URL={url} token={token} />
-				</div>
-			</DialogContent>
-		</Dialog>
+				{visible && <ShowPaidMonitoring BASE_URL={url} token={token} />}
+			</Modal>
+		</>
 	);
 };

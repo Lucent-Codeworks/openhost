@@ -1,43 +1,19 @@
-import {
-	type ColumnDef,
-	flexRender,
-	getCoreRowModel,
-	getPaginationRowModel,
-	getSortedRowModel,
-	type PaginationState,
-	type SortingState,
-	useReactTable,
-} from "@tanstack/react-table";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Header from "@cloudscape-design/components/header";
+import Pagination from "@cloudscape-design/components/pagination";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { format } from "date-fns";
-import { ArrowUpDown, Loader2, LogOut, Smartphone } from "lucide-react";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
 import { api } from "~/utils/api";
 
 type SessionRow = {
@@ -53,26 +29,84 @@ type SessionRow = {
 	isCurrent: boolean;
 };
 
-const SortableHeader = ({
-	column,
-	title,
-}: {
-	column: {
-		getIsSorted: () => false | "asc" | "desc";
-		toggleSorting: (asc: boolean) => void;
+type StatusFilter = "all" | "active" | "expired";
+
+const isExpired = (row: SessionRow) => new Date(row.expiresAt) <= new Date();
+const deviceOf = (row: SessionRow) =>
+	row.userAgent ? parseUserAgent(row.userAgent) : "";
+const nameOf = (row: SessionRow) =>
+	[row.firstName, row.lastName].filter(Boolean).join(" ");
+
+const by =
+	<T,>(value: (row: SessionRow) => T) =>
+	(a: SessionRow, b: SessionRow) => {
+		const x = value(a);
+		const y = value(b);
+		return x < y ? -1 : x > y ? 1 : 0;
 	};
-	title: string;
-}) => (
-	<Button
-		variant="ghost"
-		size="sm"
-		className="-ml-3 h-8"
-		onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-	>
-		{title}
-		<ArrowUpDown className="ml-2 size-3.5" />
-	</Button>
-);
+
+const COLUMNS: TableProps.ColumnDefinition<SessionRow>[] = [
+	{
+		id: "user",
+		header: "User",
+		isRowHeader: true,
+		sortingComparator: by((row) => `${nameOf(row)} ${row.email}`.toLowerCase()),
+		cell: (row) => (
+			<SpaceBetween direction="horizontal" size="xs" alignItems="center">
+				<Box variant="span">
+					{nameOf(row)}{" "}
+					<Box variant="span" color="text-body-secondary">
+						({row.email})
+					</Box>
+				</Box>
+				{row.isCurrent && <Badge color="blue">Current</Badge>}
+			</SpaceBetween>
+		),
+	},
+	{
+		id: "ipAddress",
+		header: "IP address",
+		sortingComparator: by((row) => row.ipAddress ?? ""),
+		cell: (row) =>
+			row.ipAddress ? <Box variant="code">{row.ipAddress}</Box> : "-",
+	},
+	{
+		id: "device",
+		header: "Device",
+		maxWidth: 240,
+		sortingComparator: by(deviceOf),
+		cell: (row) => deviceOf(row) || "-",
+	},
+	{
+		id: "status",
+		header: "Status",
+		sortingComparator: by((row) => (isExpired(row) ? 1 : 0)),
+		cell: (row) =>
+			isExpired(row) ? (
+				<StatusIndicator type="stopped">Expired</StatusIndicator>
+			) : (
+				<StatusIndicator type="success">Active</StatusIndicator>
+			),
+	},
+	{
+		id: "createdAt",
+		header: "Active since",
+		sortingComparator: by((row) => new Date(row.createdAt).getTime()),
+		cell: (row) => format(new Date(row.createdAt), "MMM d, HH:mm"),
+	},
+	{
+		id: "expiresAt",
+		header: "Expires",
+		sortingComparator: by((row) => new Date(row.expiresAt).getTime()),
+		cell: (row) => format(new Date(row.expiresAt), "MMM d, HH:mm"),
+	},
+];
+
+const STATUS_OPTIONS = [
+	{ value: "all", label: "All statuses" },
+	{ value: "active", label: "Active" },
+	{ value: "expired", label: "Expired" },
+];
 
 export const ShowSessions = () => {
 	const { data: auth } = api.user.get.useQuery();
@@ -80,47 +114,39 @@ export const ShowSessions = () => {
 	const {
 		data: sessions,
 		isPending,
+		isFetching,
 		refetch,
 	} = api.user.listSessions.useQuery();
-	const { mutateAsync: revoke, isPending: isRevoking } =
-		api.user.revokeSession.useMutation();
+	const { mutateAsync: revoke } = api.user.revokeSession.useMutation();
 	const { data: members } = api.user.all.useQuery(undefined, {
 		enabled: isOwner,
 	});
 
-	const [statusFilter, setStatusFilter] = useState<
-		"all" | "active" | "expired"
-	>("all");
+	const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 	const [userFilter, setUserFilter] = useState("all");
 	const [globalFilter, setGlobalFilter] = useState("");
-	const [sorting, setSorting] = useState<SortingState>([
-		{ id: "createdAt", desc: true },
-	]);
-	const [pagination, setPagination] = useState<PaginationState>({
-		pageIndex: 0,
-		pageSize: 10,
-	});
+	const [revoking, setRevoking] = useState<SessionRow | null>(null);
 
-	const handleRevoke = async (sessionId: string) => {
+	const handleRevoke = async (session: SessionRow) => {
 		try {
-			await revoke({ sessionId });
-			toast.success("Session revoked successfully");
+			await revoke({ sessionId: session.id });
+			notify("success", { header: "Revoked the session" });
 			refetch();
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to revoke session",
-			);
+			notify("error", {
+				header: "Couldn't revoke the session",
+				content: err instanceof Error ? err.message : undefined,
+			});
 		}
 	};
 
 	const filteredData = useMemo(() => {
-		let list = sessions ?? [];
+		let list: SessionRow[] = sessions ?? [];
 
 		if (statusFilter !== "all") {
-			list = list.filter((s) => {
-				const isExpired = new Date(s.expiresAt) <= new Date();
-				return statusFilter === "expired" ? isExpired : !isExpired;
-			});
+			list = list.filter((s) =>
+				statusFilter === "expired" ? isExpired(s) : !isExpired(s),
+			);
 		}
 
 		if (isOwner && userFilter !== "all") {
@@ -139,296 +165,186 @@ export const ShowSessions = () => {
 		return list;
 	}, [sessions, statusFilter, userFilter, isOwner, globalFilter]);
 
-	const columns = useMemo<ColumnDef<SessionRow>[]>(
-		() => [
-			{
-				id: "user",
-				accessorFn: (row) => `${row.firstName} ${row.lastName} ${row.email}`,
-				header: ({ column }) => <SortableHeader column={column} title="User" />,
-				cell: ({ row }) => (
-					<div className="flex items-center gap-1">
-						<span>
-							{row.original.firstName} {row.original.lastName}
-						</span>
-						<span className="text-muted-foreground">
-							({row.original.email})
-						</span>
-						{row.original.isCurrent && (
-							<Badge variant="secondary" className="ml-1 text-xs">
-								Current
-							</Badge>
-						)}
-					</div>
-				),
-			},
-			{
-				accessorKey: "ipAddress",
-				header: ({ column }) => (
-					<SortableHeader column={column} title="IP Address" />
-				),
-				cell: ({ row }) => (
-					<span className="font-mono text-sm">
-						{row.original.ipAddress || "-"}
-					</span>
-				),
-				meta: { className: "hidden md:table-cell" },
-			},
-			{
-				id: "device",
-				accessorFn: (row) =>
-					row.userAgent ? parseUserAgent(row.userAgent) : "",
-				header: ({ column }) => (
-					<SortableHeader column={column} title="Device" />
-				),
-				cell: ({ row }) => (
-					<span className="max-w-[200px] truncate text-sm text-muted-foreground">
-						{row.original.userAgent
-							? parseUserAgent(row.original.userAgent)
-							: "-"}
-					</span>
-				),
-				meta: { className: "hidden lg:table-cell" },
-			},
-			{
-				id: "status",
-				accessorFn: (row) => (new Date(row.expiresAt) <= new Date() ? 1 : 0),
-				header: ({ column }) => (
-					<SortableHeader column={column} title="Status" />
-				),
-				cell: ({ row }) => {
-					const isExpired = new Date(row.original.expiresAt) <= new Date();
-					return isExpired ? (
-						<Badge variant="outline" className="text-xs">
-							Expired
-						</Badge>
-					) : (
-						<Badge variant="green" className="text-xs">
-							Active
-						</Badge>
-					);
+	const total = sessions?.length ?? 0;
+	const hasFilters =
+		statusFilter !== "all" ||
+		(isOwner && userFilter !== "all") ||
+		!!globalFilter.trim();
+
+	const clearFilters = () => {
+		setStatusFilter("all");
+		setUserFilter("all");
+		setGlobalFilter("");
+	};
+
+	const { items, collectionProps, paginationProps } = useCollection(
+		filteredData,
+		{
+			sorting: {
+				defaultState: {
+					sortingColumn: COLUMNS.find((c) => c.id === "createdAt")!,
+					isDescending: true,
 				},
 			},
-			{
-				accessorKey: "createdAt",
-				header: ({ column }) => (
-					<SortableHeader column={column} title="Active Since" />
-				),
-				cell: ({ row }) => (
-					<span className="text-sm text-muted-foreground whitespace-nowrap">
-						{format(new Date(row.original.createdAt), "MMM d, HH:mm")}
-					</span>
-				),
-			},
-			{
-				accessorKey: "expiresAt",
-				header: ({ column }) => (
-					<SortableHeader column={column} title="Expires" />
-				),
-				cell: ({ row }) => (
-					<span className="text-sm text-muted-foreground whitespace-nowrap">
-						{format(new Date(row.original.expiresAt), "MMM d, HH:mm")}
-					</span>
-				),
-			},
-			{
-				id: "actions",
-				enableSorting: false,
-				header: () => <div className="text-right">Actions</div>,
-				cell: ({ row }) =>
-					!row.original.isCurrent && (
-						<div className="flex justify-end">
-							<DialogAction
-								title="Revoke Session"
-								description={`Force logout for ${row.original.firstName} ${row.original.lastName} (${row.original.email})?`}
-								type="destructive"
-								onClick={async () => handleRevoke(row.original.id)}
-							>
-								<Button
-									variant="ghost"
-									size="icon"
-									className="h-8 w-8"
-									disabled={isRevoking}
-								>
-									<LogOut className="h-4 w-4 text-red-500" />
-								</Button>
-							</DialogAction>
-						</div>
-					),
-			},
-		],
-		[isRevoking, handleRevoke],
-	);
-
-	const table = useReactTable({
-		data: filteredData,
-		columns,
-		state: {
-			sorting,
-			pagination,
+			pagination: { pageSize: 10 },
+			selection: { trackBy: "id", keepSelection: false },
 		},
-		onSortingChange: setSorting,
-		onPaginationChange: setPagination,
-		getCoreRowModel: getCoreRowModel(),
-		getSortedRowModel: getSortedRowModel(),
-		getPaginationRowModel: getPaginationRowModel(),
-	});
+	);
+	const selected = collectionProps.selectedItems?.[0] ?? null;
+
+	const userOptions = [
+		{ value: "all", label: "All users" },
+		...(members ?? []).map((m) => ({
+			value: m.user.id,
+			label: `${m.user.firstName} ${m.user.lastName}`.trim() || m.user.email,
+			description: m.user.email,
+		})),
+	];
 
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl max-w-6xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md">
-					<CardHeader>
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<Smartphone className="size-6 text-muted-foreground self-center" />
-							Sessions
-						</CardTitle>
-						<CardDescription>
-							{isOwner
-								? "Manage active sessions across your organization. Revoke sessions to force logout."
-								: "Manage your active sessions. Revoke sessions to force logout."}
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-4 py-8 border-t">
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
+		<>
+			<Table
+				{...collectionProps}
+				variant="full-page"
+				stickyHeader
+				resizableColumns
+				trackBy="id"
+				selectionType="single"
+				ariaLabels={{
+					selectionGroupLabel: "Session selection",
+					itemSelectionLabel: (_, row) =>
+						`Select session for ${row.email} from ${row.ipAddress ?? "unknown IP"}`,
+				}}
+				items={items}
+				loading={isPending}
+				loadingText="Loading sessions"
+				columnDefinitions={COLUMNS}
+				header={
+					<Header
+						variant="awsui-h1-sticky"
+						counter={
+							isPending
+								? undefined
+								: hasFilters
+									? `(${filteredData.length}/${total})`
+									: `(${total})`
+						}
+						description={
+							isOwner
+								? "Manage active sessions across your organization. Revoke a session to sign it out."
+								: "Manage your active sessions. Revoke a session to sign it out."
+						}
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									iconName="refresh"
+									ariaLabel="Refresh sessions"
+									loading={isFetching && !isPending}
+									onClick={() => void refetch()}
+								/>
+								<ButtonDropdown
+									disabled={!selected}
+									items={[
+										{
+											id: "revoke",
+											text: "Revoke session",
+											disabled: !!selected?.isCurrent,
+											disabledReason: "You can't revoke your current session.",
+										},
+									]}
+									onItemClick={() => setRevoking(selected)}
+								>
+									Actions
+								</ButtonDropdown>
+							</SpaceBetween>
+						}
+					>
+						Sessions
+					</Header>
+				}
+				filter={
+					<div className="flex flex-wrap items-start gap-2">
+						<div className="min-w-60 flex-1">
+							<TextFilter
+								filteringText={globalFilter}
+								onChange={({ detail }) => setGlobalFilter(detail.filteringText)}
+								filteringPlaceholder="Find sessions by IP address or device"
+								filteringAriaLabel="Find sessions"
+								countText={
+									hasFilters
+										? `${filteredData.length} ${filteredData.length === 1 ? "match" : "matches"}`
+										: undefined
+								}
+							/>
+						</div>
+						<div className="w-44">
+							<Select
+								selectedOption={
+									STATUS_OPTIONS.find((o) => o.value === statusFilter) ?? null
+								}
+								onChange={({ detail }) =>
+									setStatusFilter(
+										(detail.selectedOption.value ?? "all") as StatusFilter,
+									)
+								}
+								options={STATUS_OPTIONS}
+								ariaLabel="Filter by status"
+							/>
+						</div>
+						{isOwner && (
+							<div className="w-60">
+								<Select
+									selectedOption={
+										userOptions.find((o) => o.value === userFilter) ?? null
+									}
+									onChange={({ detail }) =>
+										setUserFilter(detail.selectedOption.value ?? "all")
+									}
+									options={userOptions}
+									filteringType="auto"
+									ariaLabel="Filter by user"
+								/>
 							</div>
-						) : !sessions || sessions.length === 0 ? (
-							<div className="flex flex-col items-center gap-3 min-h-[25vh] justify-center">
-								<Smartphone className="size-8 self-center text-muted-foreground" />
-								<span className="text-base text-muted-foreground">
-									No sessions found
-								</span>
-							</div>
-						) : (
-							<>
-								<div className="flex flex-wrap items-center gap-2">
-									<Input
-										placeholder="Search by IP, device..."
-										value={globalFilter}
-										onChange={(e) => setGlobalFilter(e.target.value)}
-										className="max-w-xs"
-									/>
-									<Select
-										value={statusFilter}
-										onValueChange={(v) =>
-											setStatusFilter(v as "all" | "active" | "expired")
-										}
-									>
-										<SelectTrigger className="w-[150px]">
-											<SelectValue placeholder="Status" />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="all">All statuses</SelectItem>
-											<SelectItem value="active">Active</SelectItem>
-											<SelectItem value="expired">Expired</SelectItem>
-										</SelectContent>
-									</Select>
-									{isOwner && (
-										<Select value={userFilter} onValueChange={setUserFilter}>
-											<SelectTrigger className="w-[200px]">
-												<SelectValue placeholder="User" />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="all">All users</SelectItem>
-												{members?.map((m) => (
-													<SelectItem key={m.user.id} value={m.user.id}>
-														{m.user.firstName} {m.user.lastName} ({m.user.email}
-														)
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-									)}
-								</div>
-								<div className="rounded-md border overflow-x-auto">
-									<Table>
-										<TableHeader>
-											{table.getHeaderGroups().map((headerGroup) => (
-												<TableRow key={headerGroup.id}>
-													{headerGroup.headers.map((header) => (
-														<TableHead
-															key={header.id}
-															className={
-																(header.column.columnDef.meta as any)?.className
-															}
-														>
-															{header.isPlaceholder
-																? null
-																: flexRender(
-																		header.column.columnDef.header,
-																		header.getContext(),
-																	)}
-														</TableHead>
-													))}
-												</TableRow>
-											))}
-										</TableHeader>
-										<TableBody>
-											{table.getRowModel().rows?.length ? (
-												table.getRowModel().rows.map((row) => (
-													<TableRow key={row.id}>
-														{row.getVisibleCells().map((cell) => (
-															<TableCell
-																key={cell.id}
-																className={
-																	(cell.column.columnDef.meta as any)?.className
-																}
-															>
-																{flexRender(
-																	cell.column.columnDef.cell,
-																	cell.getContext(),
-																)}
-															</TableCell>
-														))}
-													</TableRow>
-												))
-											) : (
-												<TableRow>
-													<TableCell
-														colSpan={columns.length}
-														className="h-24 text-center text-muted-foreground"
-													>
-														No sessions match your filters.
-													</TableCell>
-												</TableRow>
-											)}
-										</TableBody>
-									</Table>
-								</div>
-								{table.getPageCount() > 1 && (
-									<div className="flex items-center justify-end gap-4">
-										<span className="text-sm text-muted-foreground">
-											Page {table.getState().pagination.pageIndex + 1} of{" "}
-											{table.getPageCount()}
-										</span>
-										<div className="flex gap-2">
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.previousPage()}
-												disabled={!table.getCanPreviousPage()}
-											>
-												Previous
-											</Button>
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.nextPage()}
-												disabled={!table.getCanNextPage()}
-											>
-												Next
-											</Button>
-										</div>
-									</div>
-								)}
-							</>
 						)}
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+					</div>
+				}
+				pagination={<Pagination {...paginationProps} />}
+				empty={
+					total === 0 ? (
+						<Box textAlign="center" color="inherit">
+							<b>No sessions</b>
+							<Box variant="p" color="inherit">
+								There are no sessions to show.
+							</Box>
+						</Box>
+					) : (
+						<Box textAlign="center" color="inherit">
+							<SpaceBetween size="m">
+								<b>No matches</b>
+								<Box variant="p" color="inherit">
+									No sessions match the current filters.
+								</Box>
+								<Button onClick={clearFilters}>Clear filters</Button>
+							</SpaceBetween>
+						</Box>
+					)
+				}
+			/>
+			<DialogAction
+				open={!!revoking}
+				onOpenChange={(open) => !open && setRevoking(null)}
+				title="Revoke session"
+				confirmLabel="Revoke"
+				description={
+					revoking
+						? `Sign out ${nameOf(revoking) || revoking.email} (${revoking.email}) from this session?`
+						: undefined
+				}
+				onClick={async () => {
+					if (revoking) await handleRevoke(revoking);
+				}}
+			/>
+		</>
 	);
 };
 

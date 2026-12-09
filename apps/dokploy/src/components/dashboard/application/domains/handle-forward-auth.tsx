@@ -1,20 +1,15 @@
-import { ShieldCheck } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Label } from "~/components/ui/label";
-import { Switch } from "~/components/ui/switch";
-import { Textarea } from "~/components/ui/textarea";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Textarea from "@cloudscape-design/components/textarea";
+import Toggle from "@cloudscape-design/components/toggle";
+import { type ReactNode, useState } from "react";
+import { notify } from "~/components/console/notify";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 type Allowlist = {
@@ -44,7 +39,6 @@ const SsoAllowlistForm = ({
 	const [emailDomains, setEmailDomains] = useState(
 		toText(initial.emailDomains),
 	);
-
 	const { mutateAsync: setAllowlist, isPending } =
 		api.forwardAuth.setAllowlist.useMutation();
 
@@ -58,227 +52,200 @@ const SsoAllowlistForm = ({
 			});
 			await utils.application.one.invalidate({ applicationId });
 			await utils.application.readTraefikConfig.invalidate({ applicationId });
-			toast.success("Access restrictions updated");
+			notify("success", { header: "Access restrictions updated" });
 		} catch (error) {
-			toast.error(
-				error instanceof Error
-					? error.message
-					: "Error updating access restrictions",
-			);
+			notify("error", {
+				header: "Error updating access restrictions",
+				content: error instanceof Error ? error.message : undefined,
+			});
 		}
 	};
 
 	return (
-		<div className="flex flex-col gap-4 rounded-lg border p-4">
-			<div className="flex flex-col">
-				<span className="text-sm font-medium">Access restrictions</span>
-				<span className="text-xs text-muted-foreground">
-					Applies to every SSO-protected domain of this application and its
-					preview deployments. Leave all empty to allow any authenticated user.
-					If more than one list is set, users must match all of them.
-				</span>
-			</div>
-
-			<div className="flex flex-col gap-2">
-				<Label htmlFor="sso-allowed-emails">Allowed emails</Label>
+		<SpaceBetween size="m">
+			<Header
+				variant="h3"
+				description="Applies to every SSO-protected domain of this application and its preview deployments. Leave all empty to allow any signed-in user. When several lists are set, users must match all of them."
+				actions={
+					<Button loading={isPending} onClick={handleSave}>
+						Save restrictions
+					</Button>
+				}
+			>
+				Access restrictions
+			</Header>
+			<FormField
+				label="Allowed emails"
+				description="Must match what your identity provider sends, including case. Only reliable if the provider verifies emails; prefer groups."
+			>
 				<Textarea
-					id="sso-allowed-emails"
-					placeholder={"jane@acme.com\njohn@acme.com"}
 					value={emails}
-					onChange={(e) => setEmails(e.target.value)}
+					rows={3}
+					placeholder={"jane@acme.com\njohn@acme.com"}
+					onChange={({ detail }) => setEmails(detail.value)}
 				/>
-				<span className="text-xs text-muted-foreground">
-					Must match exactly what your identity provider sends (case-sensitive).
-					Only reliable if your identity provider verifies emails; prefer groups
-					when possible.
-				</span>
-			</div>
-
-			<div className="flex flex-col gap-2">
-				<Label htmlFor="sso-allowed-groups">Allowed groups</Label>
+			</FormField>
+			<FormField
+				label="Allowed groups"
+				description="Your identity provider must send a groups claim. Add the groups scope to the SSO provider."
+			>
 				<Textarea
-					id="sso-allowed-groups"
-					placeholder={"engineering\ndevops"}
 					value={groups}
-					onChange={(e) => setGroups(e.target.value)}
+					rows={3}
+					placeholder={"engineering\ndevops"}
+					onChange={({ detail }) => setGroups(detail.value)}
 				/>
-				<span className="text-xs text-muted-foreground">
-					Requires your identity provider to send a <code>groups</code> claim
-					(add the <code>groups</code> scope to the SSO provider).
-				</span>
-			</div>
-
-			<div className="flex flex-col gap-2">
-				<Label htmlFor="sso-allowed-email-domains">Allowed email domains</Label>
+			</FormField>
+			<FormField
+				label="Allowed email domains"
+				description="acme.com matches only that domain; .acme.com also matches its subdomains."
+			>
 				<Textarea
-					id="sso-allowed-email-domains"
-					placeholder={"acme.com"}
 					value={emailDomains}
-					onChange={(e) => setEmailDomains(e.target.value)}
+					rows={2}
+					placeholder="acme.com"
+					onChange={({ detail }) => setEmailDomains(detail.value)}
 				/>
-				<span className="text-xs text-muted-foreground">
-					<code>acme.com</code> matches only that domain; <code>.acme.com</code>{" "}
-					also matches its subdomains.
-				</span>
-			</div>
-
-			<div className="flex justify-end">
-				<Button onClick={handleSave} isLoading={isPending}>
-					Save
-				</Button>
-			</div>
-		</div>
+			</FormField>
+		</SpaceBetween>
 	);
 };
 
 interface Props {
 	domainId: string;
 	applicationId: string;
+	/** Replaces the default button, e.g. with a menu item. */
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const HandleForwardAuth = ({ domainId, applicationId }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
-
-	const { data: haveValidLicense } =
-		api.licenseKey.haveValidLicenseKey.useQuery();
-
+export const HandleForwardAuth = ({
+	domainId,
+	applicationId,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const utils = api.useUtils();
-
 	const { data: status } = api.forwardAuth.status.useQuery(
 		{ domainId },
-		{ enabled: isOpen },
+		{ enabled: visible },
 	);
-
 	const { data: application } = api.application.one.useQuery(
 		{ applicationId },
-		{ enabled: isOpen },
+		{ enabled: visible },
 	);
-
-	const { mutateAsync: enable, isPending: isEnabling } =
-		api.forwardAuth.enable.useMutation();
-	const { mutateAsync: disable, isPending: isDisabling } =
-		api.forwardAuth.disable.useMutation();
-
-	if (!haveValidLicense) {
-		return null;
-	}
+	const enable = api.forwardAuth.enable.useMutation();
+	const disable = api.forwardAuth.disable.useMutation();
 
 	const isEnabled = !!status?.enabled;
-	const isPending = isEnabling || isDisabling;
-
-	const refresh = async () => {
-		await utils.forwardAuth.status.invalidate({ domainId });
-		await utils.domain.byApplicationId.invalidate({ applicationId });
-		await utils.application.readTraefikConfig.invalidate({ applicationId });
-	};
 
 	const handleToggle = async (next: boolean) => {
 		try {
-			if (next) {
-				await enable({ domainId });
-				toast.success("SSO authentication enabled for this domain");
-			} else {
-				await disable({ domainId });
-				toast.success("SSO authentication disabled for this domain");
-			}
-			await refresh();
+			if (next) await enable.mutateAsync({ domainId });
+			else await disable.mutateAsync({ domainId });
+			notify("success", {
+				header: next
+					? "SSO enabled for this domain"
+					: "SSO disabled for this domain",
+			});
+			await utils.forwardAuth.status.invalidate({ domainId });
+			await utils.domain.byApplicationId.invalidate({ applicationId });
+			await utils.application.readTraefikConfig.invalidate({ applicationId });
 		} catch (error) {
-			toast.error(
-				error instanceof Error
-					? error.message
-					: "Error updating SSO authentication",
-			);
+			notify("error", {
+				header: "Error updating SSO",
+				content: error instanceof Error ? error.message : undefined,
+			});
 		}
 	};
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-emerald-500/10"
-					title="SSO authentication"
-				>
-					<ShieldCheck
-						className={`size-4 ${
-							isEnabled
-								? "text-emerald-500"
-								: "text-primary group-hover:text-emerald-500"
-						}`}
-					/>
-				</Button>
-			</DialogTrigger>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>SSO Authentication</DialogTitle>
-					<DialogDescription>
-						Require visitors to authenticate against your identity provider
-						before reaching this application.
-					</DialogDescription>
-				</DialogHeader>
-
-				<AlertBlock type="warning">
-					<div className="flex flex-col gap-1">
-						<span className="font-medium">Requirements</span>
-						<ol className="list-decimal pl-4 text-sm">
+		<>
+			{children ? (
+				<Trigger onOpen={() => setVisible(true)}>{children}</Trigger>
+			) : (
+				open === undefined && (
+					<Button onClick={() => setVisible(true)}>SSO</Button>
+				)
+			)}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="medium"
+				header="SSO authentication"
+				footer={
+					<Box float="right">
+						<Button variant="link" onClick={() => setVisible(false)}>
+							Close
+						</Button>
+					</Box>
+				}
+			>
+				<SpaceBetween size="l">
+					<Alert type="warning" header="Requirements">
+						<ol className="list-decimal pl-4">
 							<li>
-								The authentication proxy container must be deployed and running
-								on this app's server. Configure it under{" "}
-								<span className="font-medium">
-									Settings → SSO → Application Authentication
-								</span>
-								.
+								The authentication proxy runs on this application's server. Set
+								it up in Settings, SSO, Application authentication.
 							</li>
 							<li>
-								This domain must share the same base domain as the
-								authentication domain (e.g. <code>app.acme.com</code> and{" "}
-								<code>auth.acme.com</code>).
+								This domain shares the base domain of the authentication domain,
+								e.g. app.acme.com and auth.acme.com.
 							</li>
 						</ol>
-					</div>
-				</AlertBlock>
-
-				<div className="flex items-center justify-between rounded-lg border p-4 mt-2">
-					<div className="flex flex-col">
-						<span className="text-sm font-medium">
+					</Alert>
+					{status && !status.enabled && !status.gateConfigured && (
+						<Alert type="error">
+							Application authentication isn't set up on this application's
+							server yet.
+						</Alert>
+					)}
+					{status?.gateConfigured && !status.sharesBaseDomain && (
+						<Alert type="error">
+							This domain isn't under the base domain of {status.authDomain}, so
+							it can't be protected.
+						</Alert>
+					)}
+					<FormField
+						description={
+							isEnabled
+								? "Visitors sign in with your identity provider first."
+								: "The domain is public."
+						}
+					>
+						<Toggle
+							checked={isEnabled}
+							disabled={enable.isPending || disable.isPending}
+							onChange={({ detail }) => handleToggle(detail.checked)}
+						>
 							Protect this domain with SSO
-						</span>
-						<span className="text-xs text-muted-foreground">
-							{isEnabled
-								? "Visitors must log in via your identity provider."
-								: "The domain is publicly accessible."}
-						</span>
-					</div>
-					<Switch
-						checked={isEnabled}
-						disabled={isPending}
-						onCheckedChange={handleToggle}
-					/>
-				</div>
-
-				{isEnabled && application && (
-					<SsoAllowlistForm
-						key={JSON.stringify([
-							application.ssoAllowedEmails,
-							application.ssoAllowedGroups,
-							application.ssoAllowedEmailDomains,
-						])}
-						applicationId={applicationId}
-						initial={{
-							emails: application.ssoAllowedEmails,
-							groups: application.ssoAllowedGroups,
-							emailDomains: application.ssoAllowedEmailDomains,
-						}}
-					/>
-				)}
-
-				<DialogFooter>
-					<Button variant="outline" onClick={() => setIsOpen(false)}>
-						Close
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+						</Toggle>
+					</FormField>
+					{isEnabled && application && (
+						<SsoAllowlistForm
+							key={JSON.stringify([
+								application.ssoAllowedEmails,
+								application.ssoAllowedGroups,
+								application.ssoAllowedEmailDomains,
+							])}
+							applicationId={applicationId}
+							initial={{
+								emails: application.ssoAllowedEmails,
+								groups: application.ssoAllowedGroups,
+								emailDomains: application.ssoAllowedEmailDomains,
+							}}
+						/>
+					)}
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

@@ -1,5 +1,8 @@
-import { Loader2, RefreshCw, ServerCrash } from "lucide-react";
-import { Button } from "~/components/ui/button";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 
 interface Props {
 	title: string;
@@ -14,28 +17,23 @@ export const SectionHeader = ({
 	onRefresh,
 	isRefreshing,
 }: Props) => (
-	<div className="flex items-start justify-between gap-4 py-2">
-		<div className="space-y-1">
-			<h3 className="text-lg font-semibold">{title}</h3>
-			<p className="text-sm text-muted-foreground">{description}</p>
-		</div>
-		<Button
-			variant="outline"
-			size="sm"
-			onClick={onRefresh}
-			isLoading={isRefreshing}
-		>
-			<RefreshCw className="size-4" />
-			Refresh
-		</Button>
-	</div>
+	<Header
+		variant="h2"
+		description={description}
+		actions={
+			<Button iconName="refresh" onClick={onRefresh} loading={isRefreshing}>
+				Refresh
+			</Button>
+		}
+	>
+		{title}
+	</Header>
 );
 
 export const LoadingState = ({ label }: { label: string }) => (
-	<div className="flex min-h-80 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-		<Loader2 className="size-6 animate-spin" />
-		{label}
-	</div>
+	<Box textAlign="center" padding={{ vertical: "xxxl" }}>
+		<StatusIndicator type="loading">{label}</StatusIndicator>
+	</Box>
 );
 
 const CONNECTION_ERROR =
@@ -54,29 +52,23 @@ export const ErrorState = ({
 }: ErrorStateProps) => {
 	const isConnectionError = CONNECTION_ERROR.test(message);
 	return (
-		<div className="flex min-h-80 flex-col items-center justify-center gap-4 px-6 text-center">
-			<div className="flex size-12 items-center justify-center rounded-full bg-destructive/10">
-				<ServerCrash className="size-6 text-destructive" />
-			</div>
-			<div className="max-w-md space-y-1">
-				<h3 className="font-semibold">
+		<Box textAlign="center" padding={{ vertical: "xxl" }}>
+			<SpaceBetween size="m" alignItems="center">
+				<StatusIndicator type="error">
 					{isConnectionError
 						? "Couldn't connect to the server"
 						: "Something went wrong"}
-				</h3>
-				<p className="text-sm text-muted-foreground">
+				</StatusIndicator>
+				<Box variant="p" color="text-body-secondary">
 					{isConnectionError
-						? "Dokploy could not reach this server over SSH. Check that it is online and reachable, then try again."
+						? "openhost couldn't reach this server over SSH. Check that it's online and reachable, then try again."
 						: "The server returned an error while reading this information."}
-				</p>
-			</div>
-			<code className="max-w-md break-all rounded-md bg-muted px-3 py-1.5 text-xs text-muted-foreground">
-				{message}
-			</code>
-			<Button variant="outline" onClick={onRetry} isLoading={isRetrying}>
-				<RefreshCw className="size-4" />
-				Try again
-			</Button>
-		</div>
+				</Box>
+				<Box variant="code">{message}</Box>
+				<Button iconName="refresh" onClick={onRetry} loading={isRetrying}>
+					Try again
+				</Button>
+			</SpaceBetween>
+		</Box>
 	);
 };

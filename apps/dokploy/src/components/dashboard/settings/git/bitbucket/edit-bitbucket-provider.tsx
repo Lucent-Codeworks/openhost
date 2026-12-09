@@ -1,29 +1,17 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBoxIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { BitbucketIcon } from "~/components/icons/data-tools-icons";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { CardContent } from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const Schema = z.object({
@@ -43,9 +31,24 @@ type Schema = z.infer<typeof Schema>;
 
 interface Props {
 	bitbucketId: string;
+	/** Controlled mode; the built-in trigger button is hidden. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
+type TestResult = { type: "success" | "error"; message: string } | null;
+
+export const EditBitbucketProvider = ({
+	bitbucketId,
+	open,
+	onOpenChange,
+}: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const { data: bitbucket } = api.bitbucket.one.useQuery(
 		{
 			bitbucketId,
@@ -56,10 +59,11 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 	);
 
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
-	const { mutateAsync, error, isError } = api.bitbucket.update.useMutation();
+	const { mutateAsync, error, isError, reset } =
+		api.bitbucket.update.useMutation();
 	const { mutateAsync: testConnection, isPending } =
 		api.bitbucket.testConnection.useMutation();
+	const [testResult, setTestResult] = useState<TestResult>(null);
 	const form = useForm<Schema>({
 		defaultValues: {
 			username: "",
@@ -78,6 +82,7 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 	const appPassword = form.watch("appPassword");
 
 	useEffect(() => {
+		if (!isOpen) return;
 		form.reset({
 			username: bitbucket?.bitbucketUsername || "",
 			email: bitbucket?.bitbucketEmail || "",
@@ -86,9 +91,11 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 			apiToken: bitbucket?.apiToken || "",
 			appPassword: bitbucket?.appPassword || "",
 		});
-	}, [form, isOpen, bitbucket]);
+		setTestResult(null);
+		reset();
+	}, [form, isOpen, bitbucket, reset]);
 
-	const onSubmit = async (data: Schema) => {
+	const onSubmit = form.handleSubmit(async (data) => {
 		await mutateAsync({
 			bitbucketId,
 			gitProviderId: bitbucket?.gitProviderId || "",
@@ -101,191 +108,138 @@ export const EditBitbucketProvider = ({ bitbucketId }: Props) => {
 		})
 			.then(async () => {
 				await utils.gitProvider.getAll.invalidate();
-				toast.success("Bitbucket updated successfully");
+				notify("success", { header: "Updated the Bitbucket provider" });
 				setIsOpen(false);
 			})
-			.catch(() => {
-				toast.error("Error updating Bitbucket");
-			});
-	};
+			.catch(() => {});
+	});
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-blue-500/10 "
+		<>
+			{open === undefined && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					<Button variant="icon" iconName="edit" ariaLabel="Edit provider" />
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header="Edit Bitbucket provider"
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel="Save changes"
+						onPrimary={() => void onSubmit()}
+						loading={form.formState.isSubmitting}
+						extra={
+							<Button
+								loading={isPending}
+								onClick={async () => {
+									setTestResult(null);
+									await testConnection({
+										bitbucketId,
+										bitbucketUsername: username,
+										bitbucketEmail: email,
+										workspaceName: workspaceName,
+										apiToken: apiToken,
+										appPassword: appPassword,
+									})
+										.then((message) =>
+											setTestResult({ type: "success", message }),
+										)
+										.catch((error) =>
+											setTestResult({ type: "error", message: error.message }),
+										);
+								}}
+							>
+								Test connection
+							</Button>
+						}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void onSubmit();
+					}}
 				>
-					<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl ">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						Update Bitbucket <BitbucketIcon className="size-5" />
-					</DialogTitle>
-				</DialogHeader>
-
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				<Form {...form}>
-					<form
-						id="hook-form-add-bitbucket"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-1"
-					>
-						<CardContent className="p-0">
-							<div className="flex flex-col gap-4">
-								<p className="text-muted-foreground text-sm">
-									Update your Bitbucket authentication. Use API Token for
-									enhanced security (recommended) or App Password for legacy
-									support.
-								</p>
-
-								<FormField
-									control={form.control}
-									name="name"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Name</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="Random Name eg(my-personal-account)"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-								<FormField
-									control={form.control}
-									name="username"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Bitbucket Username</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="Your Bitbucket username"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="email"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Email (Required for API Tokens)</FormLabel>
-											<FormControl>
-												<Input
-													type="email"
-													placeholder="Your Bitbucket email address"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="workspaceName"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Workspace Name (Optional)</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="For organization accounts"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-
-								<div className="flex flex-col gap-2 border-t pt-4">
-									<h3 className="text-sm font-medium mb-2">
-										Authentication (Update to use API Token)
-									</h3>
-									<FormField
-										control={form.control}
-										name="apiToken"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>API Token (Recommended)</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Enter your Bitbucket API Token"
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-
-									<FormField
-										control={form.control}
-										name="appPassword"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>
-													App Password (Legacy - will be deprecated June 2026)
-												</FormLabel>
-												<FormControl>
-													<Input
-														type="password"
-														placeholder="Enter your Bitbucket App Password"
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								</div>
-
-								<div className="flex w-full justify-between gap-4 mt-4">
-									<Button
-										type="button"
-										variant={"secondary"}
-										isLoading={isPending}
-										onClick={async () => {
-											await testConnection({
-												bitbucketId,
-												bitbucketUsername: username,
-												bitbucketEmail: email,
-												workspaceName: workspaceName,
-												apiToken: apiToken,
-												appPassword: appPassword,
-											})
-												.then(async (message) => {
-													toast.info(`Message: ${message}`);
-												})
-												.catch((error) => {
-													toast.error(`Error: ${error.message}`);
-												});
-										}}
-									>
-										Test Connection
-									</Button>
-									<Button type="submit" isLoading={form.formState.isSubmitting}>
-										Update
-									</Button>
-								</div>
-							</div>
-						</CardContent>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					<SpaceBetween size="l">
+						{isError && (
+							<Alert type="error" header="Couldn't update the provider">
+								{error?.message}
+							</Alert>
+						)}
+						{testResult && (
+							<Alert
+								type={testResult.type}
+								header={
+									testResult.type === "success"
+										? "Connection works"
+										: "Connection failed"
+								}
+								dismissible
+								onDismiss={() => setTestResult(null)}
+							>
+								{testResult.message}
+							</Alert>
+						)}
+						<Box variant="p" color="text-body-secondary">
+							Use an API token (recommended), or an app password for legacy
+							support.
+						</Box>
+						<RhfInput
+							control={form.control}
+							name="name"
+							label="Name"
+							placeholder="my-personal-account"
+						/>
+						<RhfInput
+							control={form.control}
+							name="username"
+							label="Bitbucket username"
+							placeholder="Your Bitbucket username"
+						/>
+						<RhfInput
+							control={form.control}
+							name="email"
+							label="Email"
+							type="email"
+							constraintText="Required for API tokens."
+							placeholder="Your Bitbucket email address"
+						/>
+						<RhfInput
+							control={form.control}
+							name="workspaceName"
+							label="Workspace name"
+							optional
+							constraintText="For organization accounts."
+						/>
+						<Header
+							variant="h3"
+							description="Switch to an API token to keep this provider working."
+						>
+							Authentication
+						</Header>
+						<RhfInput
+							control={form.control}
+							name="apiToken"
+							label="API token"
+							type="password"
+							constraintText="Recommended."
+							placeholder="Enter your Bitbucket API token"
+						/>
+						<RhfInput
+							control={form.control}
+							name="appPassword"
+							label="App password"
+							type="password"
+							constraintText="Legacy. Stops working in June 2026."
+							placeholder="Enter your Bitbucket app password"
+						/>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

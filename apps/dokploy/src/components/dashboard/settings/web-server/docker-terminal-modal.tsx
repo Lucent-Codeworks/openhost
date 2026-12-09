@@ -1,28 +1,15 @@
-import { Loader2 } from "lucide-react";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Spinner from "@cloudscape-design/components/spinner";
 import type React from "react";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
-import { badgeStateColor } from "../../application/logs/show";
+import { ContainerSelect } from "./show-modal-logs";
 
 const Terminal = lazy(() =>
 	import("~/components/dashboard/docker/terminal/docker-terminal").then(
@@ -36,6 +23,8 @@ interface Props {
 	serverId?: string;
 	appType?: "stack" | "docker-compose";
 	serviceId?: string;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 export const DockerTerminalModal = ({
@@ -44,6 +33,8 @@ export const DockerTerminalModal = ({
 	serverId,
 	appType,
 	serviceId,
+	open,
+	onOpenChange,
 }: Props) => {
 	const { data, isPending } = api.docker.getContainersByAppNameMatch.useQuery(
 		{
@@ -57,24 +48,17 @@ export const DockerTerminalModal = ({
 	);
 
 	const [containerId, setContainerId] = useState<string | undefined>();
-	const [mainDialogOpen, setMainDialogOpen] = useState(false);
-	const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
-
-	const handleMainDialogOpenChange = (open: boolean) => {
-		if (!open) {
-			setConfirmDialogOpen(true);
-		} else {
-			setMainDialogOpen(true);
-		}
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
 	};
+	const [confirmOpen, setConfirmOpen] = useState(false);
 
 	const handleConfirm = () => {
-		setConfirmDialogOpen(false);
-		setMainDialogOpen(false);
-	};
-
-	const handleCancel = () => {
-		setConfirmDialogOpen(false);
+		setConfirmOpen(false);
+		setVisible(false);
 	};
 
 	useEffect(() => {
@@ -83,74 +67,65 @@ export const DockerTerminalModal = ({
 		}
 	}, [data]);
 
+	const trigger =
+		children ?? (open === undefined ? <Button>Terminal</Button> : null);
+
 	return (
-		<Dialog open={mainDialogOpen} onOpenChange={handleMainDialogOpenChange}>
-			<DialogTrigger asChild>{children}</DialogTrigger>
-			<DialogContent
-				className="max-h-[85vh] sm:max-w-7xl"
-				onEscapeKeyDown={(event) => event.preventDefault()}
-			>
-				<DialogHeader>
-					<DialogTitle>Docker Terminal</DialogTitle>
-					<DialogDescription>
-						Easy way to access to docker container
-					</DialogDescription>
-				</DialogHeader>
-				<Select onValueChange={setContainerId} value={containerId}>
-					<SelectTrigger>
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<SelectValue placeholder="Select a container" />
-						)}
-					</SelectTrigger>
-					<SelectContent>
-						<SelectGroup>
-							{data?.map((container) => (
-								<SelectItem
-									key={container.containerId}
-									value={container.containerId}
-								>
-									{container.name} ({container.containerId}){" "}
-									<Badge variant={badgeStateColor(container.state)}>
-										{container.state}
-									</Badge>
-								</SelectItem>
-							))}
-							<SelectLabel>Containers ({data?.length})</SelectLabel>
-						</SelectGroup>
-					</SelectContent>
-				</Select>
-				<Suspense>
-					<Terminal
-						serverId={serverId || ""}
-						id="terminal"
-						containerId={containerId || "select-a-container"}
-						serviceId={serviceId}
+		<>
+			{trigger && <Trigger onOpen={() => setVisible(true)}>{trigger}</Trigger>}
+			<Modal
+				visible={visible && !confirmOpen}
+				// Escape belongs to the shell; any other close asks first so a
+				// stray click doesn't kill the session.
+				onDismiss={({ detail }) => {
+					if (detail.reason !== "keyboard") setConfirmOpen(true);
+				}}
+				size="max"
+				header={
+					<Header description="A shell inside one of this service's containers.">
+						Container terminal
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={() => setConfirmOpen(true)}
+						cancelLabel="Close"
 					/>
-				</Suspense>
-				<Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
-					<DialogContent onEscapeKeyDown={(event) => event.preventDefault()}>
-						<DialogHeader>
-							<DialogTitle>
-								Are you sure you want to close the terminal?
-							</DialogTitle>
-							<DialogDescription>
-								By clicking the confirm button, the terminal will be closed.
-							</DialogDescription>
-						</DialogHeader>
-						<DialogFooter>
-							<Button variant="outline" onClick={handleCancel}>
-								Cancel
-							</Button>
-							<Button onClick={handleConfirm}>Confirm</Button>
-						</DialogFooter>
-					</DialogContent>
-				</Dialog>
-			</DialogContent>
-		</Dialog>
+				}
+			>
+				{visible && (
+					<SpaceBetween size="l">
+						<ContainerSelect
+							containers={data}
+							loading={isPending}
+							value={containerId}
+							onChange={setContainerId}
+						/>
+						<Suspense fallback={<Spinner />}>
+							<Terminal
+								serverId={serverId || ""}
+								id="terminal"
+								containerId={containerId || "select-a-container"}
+								serviceId={serviceId}
+							/>
+						</Suspense>
+					</SpaceBetween>
+				)}
+			</Modal>
+			<Modal
+				visible={confirmOpen}
+				onDismiss={() => setConfirmOpen(false)}
+				header="Close the terminal?"
+				footer={
+					<ModalFooter
+						onCancel={() => setConfirmOpen(false)}
+						primaryLabel="Close terminal"
+						onPrimary={handleConfirm}
+					/>
+				}
+			>
+				<Box variant="p">The terminal session will end.</Box>
+			</Modal>
+		</>
 	);
 };

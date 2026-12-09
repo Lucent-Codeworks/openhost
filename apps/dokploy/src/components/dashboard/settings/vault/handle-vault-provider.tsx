@@ -1,39 +1,21 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Checkbox from "@cloudscape-design/components/checkbox";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import FormField from "@cloudscape-design/components/form-field";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Tiles from "@cloudscape-design/components/tiles";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBoxIcon, PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
 import { vaultProviderIcons } from "~/components/icons/vault-provider-icons";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfCustom, RhfInput, RhfSelect } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const providerLabels = {
@@ -392,20 +374,48 @@ const extractErrorMessage = (err: unknown) => {
 	return err.message;
 };
 
+const Code = ({ children }: { children: ReactNode }) => (
+	<Box variant="code" display="inline">
+		{children}
+	</Box>
+);
+
+const Hint = ({ children }: { children: ReactNode }) => (
+	<Box variant="small" color="text-body-secondary" display="block">
+		{children}
+	</Box>
+);
+
 interface Props {
 	vaultProviderId?: string;
+	/** Replaces the default trigger button. */
+	children?: ReactNode;
+	/** Controlled mode; no trigger is rendered when `open` is set without children. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
+export const HandleVaultProvider = ({
+	vaultProviderId,
+	children,
+	open: controlledOpen,
+	onOpenChange,
+}: Props) => {
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = controlledOpen ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	const [testError, setTestError] = useState<string | null>(null);
 
 	const { data: provider } = api.vaultProvider.one.useQuery(
 		{ vaultProviderId: vaultProviderId || "" },
 		{ enabled: !!vaultProviderId && isOpen },
 	);
 
-	const { mutateAsync, isPending, error, isError } = vaultProviderId
+	const { mutateAsync, isPending, error } = vaultProviderId
 		? api.vaultProvider.update.useMutation()
 		: api.vaultProvider.create.useMutation();
 
@@ -451,6 +461,10 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 			}),
 		);
 	};
+
+	useEffect(() => {
+		if (isOpen) setTestError(null);
+	}, [isOpen]);
 
 	useEffect(() => {
 		if (provider) {
@@ -513,7 +527,7 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 		}
 	}, [provider, vaultProviderId, form, isOpen]);
 
-	const onSubmit = async (data: VaultProviderForm) => {
+	const onSubmit = form.handleSubmit(async (data) => {
 		const payload: any = {
 			name: data.name,
 			config: buildConfig(data),
@@ -522,16 +536,19 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 		};
 		await mutateAsync(payload)
 			.then(() => {
-				toast.success(
-					vaultProviderId ? "Vault provider updated" : "Vault provider created",
-				);
+				notify("success", {
+					header: vaultProviderId
+						? `Updated secrets provider ${data.name}`
+						: `Created secrets provider ${data.name}`,
+				});
 				utils.vaultProvider.all.invalidate();
 				setIsOpen(false);
 			})
 			.catch(() => {});
-	};
+	});
 
 	const onTestConnection = async () => {
+		setTestError(null);
 		const isValid = await form.trigger();
 		if (!isValid) {
 			return;
@@ -542,672 +559,431 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 			...(vaultProviderId && { vaultProviderId }),
 		})
 			.then(() => {
-				toast.success("Connection successful");
+				notify("success", { header: "Connected to the secrets provider" });
 			})
 			.catch((err) => {
-				toast.error("Connection failed", {
-					description: extractErrorMessage(err),
-				});
+				setTestError(extractErrorMessage(err) ?? "Connection failed");
 			});
 	};
 
+	const allAssigned = assignments.length === orgProjects?.length;
+	const showTrigger = children !== undefined || controlledOpen === undefined;
+	const { control } = form;
+
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				{vaultProviderId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10"
-					>
-						<PenBoxIcon className="size-4 text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<Button className="cursor-pointer space-x-3">
-						<PlusIcon className="h-4 w-4" />
-						Add Provider
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="max-h-screen overflow-y-auto sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>
-						{vaultProviderId ? "Update Vault Provider" : "Add Vault Provider"}
-					</DialogTitle>
-					<DialogDescription>
-						Reference secrets in your environment variables with{" "}
-						<code>{"${{vault.<name>.<secret>}}"}</code>. Secrets are fetched at
-						deploy time and never stored in Dokploy.
-					</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				<Form {...form}>
-					<form
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
-					>
-						<FormField
-							control={form.control}
+		<>
+			{showTrigger && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					{children ??
+						(vaultProviderId ? (
+							<Button iconName="edit">Edit</Button>
+						) : (
+							<Button variant="primary">Add provider</Button>
+						))}
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				size="large"
+				header={
+					vaultProviderId ? "Edit secrets provider" : "Add secrets provider"
+				}
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel={vaultProviderId ? "Save changes" : "Add provider"}
+						onPrimary={() => void onSubmit()}
+						loading={isPending}
+						extra={
+							<Button
+								loading={isTesting}
+								onClick={() => void onTestConnection()}
+							>
+								Test connection
+							</Button>
+						}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void onSubmit();
+					}}
+				>
+					<SpaceBetween size="l">
+						<Box variant="p" color="text-body-secondary">
+							Reference secrets in your environment variables with{" "}
+							<Code>{"${{vault.<name>.<secret>}}"}</Code>. Secrets are fetched
+							at deploy time and never stored in openhost.
+						</Box>
+						{error && (
+							<Alert type="error" header="Couldn't save the secrets provider">
+								{error.message}
+							</Alert>
+						)}
+						{testError && (
+							<Alert
+								type="error"
+								header="Connection test failed"
+								dismissible
+								onDismiss={() => setTestError(null)}
+							>
+								{testError}
+							</Alert>
+						)}
+						<RhfInput
+							control={control}
 							name="name"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Name</FormLabel>
-									<FormControl>
-										<Input placeholder="prod-vault" {...field} />
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Name"
+							placeholder="prod-vault"
 						/>
-						<FormField
-							control={form.control}
+						<RhfCustom
+							control={control}
 							name="providerType"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Provider</FormLabel>
-									<Select
-										onValueChange={field.onChange}
-										value={field.value}
-										disabled={!!vaultProviderId}
-									>
-										<FormControl>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a provider" />
-											</SelectTrigger>
-										</FormControl>
-										<SelectContent>
-											{Object.entries(providerLabels).map(([value, label]) => {
-												const ProviderIcon =
-													vaultProviderIcons[value as ProviderType];
-												return (
-													<SelectItem key={value} value={value}>
-														<div className="flex flex-row items-center gap-2">
-															<ProviderIcon className="size-4 shrink-0" />
-															{label}
-														</div>
-													</SelectItem>
-												);
-											})}
-										</SelectContent>
-									</Select>
-									<FormMessage />
-								</FormItem>
+							label="Provider"
+							description={
+								vaultProviderId
+									? "The provider type can't be changed after creation."
+									: undefined
+							}
+							stretch
+							render={({ value, onChange }) => (
+								<Tiles
+									value={value as string}
+									onChange={({ detail }) => onChange(detail.value)}
+									columns={4}
+									items={Object.entries(providerLabels).map(([type, label]) => {
+										const ProviderIcon =
+											vaultProviderIcons[type as ProviderType];
+										return {
+											value: type,
+											label,
+											disabled: !!vaultProviderId,
+											image: <ProviderIcon className="size-8" />,
+										};
+									})}
+								/>
 							)}
 						/>
 
 						{providerType === "hashicorp" && (
-							<>
-								<FormField
-									control={form.control}
+							<SpaceBetween size="l">
+								<RhfInput
+									control={control}
 									name="url"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Vault URL</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="https://vault.example.com:8200"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Vault URL"
+									placeholder="https://vault.example.com:8200"
 								/>
-								<FormField
-									control={form.control}
+								<RhfInput
+									control={control}
 									name="token"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Token</FormLabel>
-											<FormControl>
-												<Input type="password" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Token"
+									type="password"
 								/>
-								<div className="grid grid-cols-2 gap-4">
-									<FormField
-										control={form.control}
+								<ColumnLayout columns={2}>
+									<RhfInput
+										control={control}
 										name="mount"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>KV Mount</FormLabel>
-												<FormControl>
-													<Input placeholder="secret" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="KV mount"
+										placeholder="secret"
 									/>
-									<FormField
-										control={form.control}
+									<RhfInput
+										control={control}
 										name="namespace"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Namespace (optional)</FormLabel>
-												<FormControl>
-													<Input placeholder="admin" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Namespace"
+										optional
+										placeholder="admin"
 									/>
-								</div>
-								<FormDescription>
+								</ColumnLayout>
+								<Hint>
 									Reference format:{" "}
-									<code>{"${{vault.<name>.path/to/secret:FIELD}}"}</code>
-								</FormDescription>
-							</>
+									<Code>{"${{vault.<name>.path/to/secret:FIELD}}"}</Code>
+								</Hint>
+							</SpaceBetween>
 						)}
 
 						{providerType === "infisical" && (
-							<>
-								<FormField
-									control={form.control}
+							<SpaceBetween size="l">
+								<RhfInput
+									control={control}
 									name="siteUrl"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Site URL</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="https://app.infisical.com"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Site URL"
+									placeholder="https://app.infisical.com"
 								/>
-								<div className="grid grid-cols-2 gap-4">
-									<FormField
-										control={form.control}
+								<ColumnLayout columns={2}>
+									<RhfInput
+										control={control}
 										name="clientId"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Client ID</FormLabel>
-												<FormControl>
-													<Input {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Client ID"
 									/>
-									<FormField
-										control={form.control}
+									<RhfInput
+										control={control}
 										name="clientSecret"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Client Secret</FormLabel>
-												<FormControl>
-													<Input type="password" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Client secret"
+										type="password"
 									/>
-								</div>
-								<div className="grid grid-cols-2 gap-4">
-									<FormField
-										control={form.control}
+								</ColumnLayout>
+								<ColumnLayout columns={2}>
+									<RhfInput
+										control={control}
 										name="projectId"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Project ID</FormLabel>
-												<FormControl>
-													<Input {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Project ID"
 									/>
-									<FormField
-										control={form.control}
+									<RhfInput
+										control={control}
 										name="environmentSlug"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Environment</FormLabel>
-												<FormControl>
-													<Input placeholder="prod" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Environment"
+										placeholder="prod"
 									/>
-								</div>
-								<FormField
-									control={form.control}
+								</ColumnLayout>
+								<RhfInput
+									control={control}
 									name="secretPath"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Secret Path</FormLabel>
-											<FormControl>
-												<Input placeholder="/" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Secret path"
+									placeholder="/"
 								/>
-							</>
+							</SpaceBetween>
 						)}
 
 						{(providerType === "aws" ||
 							providerType === "aws-parameter-store") && (
-							<>
-								<FormField
-									control={form.control}
+							<SpaceBetween size="l">
+								<RhfInput
+									control={control}
 									name="region"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Region</FormLabel>
-											<FormControl>
-												<Input placeholder="us-east-1" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Region"
+									placeholder="us-east-1"
 								/>
-								<FormField
-									control={form.control}
+								<RhfInput
+									control={control}
 									name="accessKeyId"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Access Key ID</FormLabel>
-											<FormControl>
-												<Input {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Access key ID"
 								/>
-								<FormField
-									control={form.control}
+								<RhfInput
+									control={control}
 									name="secretAccessKey"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Secret Access Key</FormLabel>
-											<FormControl>
-												<Input type="password" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Secret access key"
+									type="password"
 								/>
-								<FormField
-									control={form.control}
+								<RhfInput
+									control={control}
 									name="awsEndpoint"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Endpoint (optional)</FormLabel>
-											<FormControl>
-												<Input placeholder="http://localhost:4566" {...field} />
-											</FormControl>
-											<FormDescription>
-												Custom endpoint for VPC endpoints or API-compatible
-												emulators
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Endpoint"
+									optional
+									placeholder="http://localhost:4566"
+									description="Custom endpoint for VPC endpoints or API-compatible emulators."
 								/>
 								{providerType === "aws-parameter-store" && (
-									<FormField
-										control={form.control}
+									<RhfInput
+										control={control}
 										name="parameterPath"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Discovery path (optional)</FormLabel>
-												<FormControl>
-													<Input placeholder="/production/my-app" {...field} />
-												</FormControl>
-												<FormDescription>
-													Limits parameter browsing and autocomplete to this
-													hierarchy. IAM permissions remain the security
-													boundary.
-												</FormDescription>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Discovery path"
+										optional
+										placeholder="/production/my-app"
+										description="Limits parameter browsing and autocomplete to this hierarchy. IAM permissions remain the security boundary."
 									/>
 								)}
 								{providerType === "aws" ? (
-									<FormDescription>
+									<Hint>
 										Reference format:{" "}
-										<code>{"${{vault.<name>.secret-name}}"}</code> or{" "}
-										<code>{"${{vault.<name>.secret-name:field}}"}</code> for
+										<Code>{"${{vault.<name>.secret-name}}"}</Code> or{" "}
+										<Code>{"${{vault.<name>.secret-name:field}}"}</Code> for
 										JSON secrets
-									</FormDescription>
+									</Hint>
 								) : (
-									<FormDescription>
+									<Hint>
 										Reference format:{" "}
-										<code>{"${{vault.<name>./path/to/parameter}}"}</code>.
+										<Code>{"${{vault.<name>./path/to/parameter}}"}</Code>.
 										SecureString parameters are decrypted automatically.
-										Resolution requires <code>ssm:GetParameters</code>.
-										Discovery requires <code>ssm:DescribeParameters</code>.
+										Resolution requires <Code>ssm:GetParameters</Code>.
+										Discovery requires <Code>ssm:DescribeParameters</Code>.
 										Customer-managed KMS keys also require{" "}
-										<code>kms:Decrypt</code>.
-									</FormDescription>
+										<Code>kms:Decrypt</Code>.
+									</Hint>
 								)}
-							</>
+							</SpaceBetween>
 						)}
 
 						{providerType === "azure" && (
-							<>
-								<FormField
-									control={form.control}
+							<SpaceBetween size="l">
+								<RhfInput
+									control={control}
 									name="vaultUri"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Vault URI</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="https://my-vault.vault.azure.net"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Vault URI"
+									placeholder="https://my-vault.vault.azure.net"
 								/>
-								<FormField
-									control={form.control}
-									name="tenantId"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Tenant ID</FormLabel>
-											<FormControl>
-												<Input {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-								<div className="grid grid-cols-2 gap-4">
-									<FormField
-										control={form.control}
+								<RhfInput control={control} name="tenantId" label="Tenant ID" />
+								<ColumnLayout columns={2}>
+									<RhfInput
+										control={control}
 										name="azureClientId"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Client ID</FormLabel>
-												<FormControl>
-													<Input {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Client ID"
 									/>
-									<FormField
-										control={form.control}
+									<RhfInput
+										control={control}
 										name="azureClientSecret"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Client Secret</FormLabel>
-												<FormControl>
-													<Input type="password" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Client secret"
+										type="password"
 									/>
-								</div>
-								<FormDescription>
-									App Registration with the "Key Vault Secrets User" role on the
+								</ColumnLayout>
+								<Hint>
+									App registration with the "Key Vault Secrets User" role on the
 									vault. Reference format:{" "}
-									<code>{"${{vault.<name>.secret-name}}"}</code>
-								</FormDescription>
-							</>
+									<Code>{"${{vault.<name>.secret-name}}"}</Code>
+								</Hint>
+							</SpaceBetween>
 						)}
 
 						{providerType === "doppler" && (
-							<>
-								<FormField
-									control={form.control}
+							<SpaceBetween size="l">
+								<RhfInput
+									control={control}
 									name="serviceToken"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Token</FormLabel>
-											<FormControl>
-												<Input
-													type="password"
-													placeholder="dp.st..."
-													{...field}
-												/>
-											</FormControl>
-											<FormDescription>
-												Service tokens (dp.st.) are recommended: read-only and
-												scoped to a single project + config
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Token"
+									type="password"
+									placeholder="dp.st..."
+									description="Service tokens (dp.st.) are recommended: read-only and scoped to a single project and config."
 								/>
-								<div className="grid grid-cols-2 gap-4">
-									<FormField
-										control={form.control}
+								<ColumnLayout columns={2}>
+									<RhfInput
+										control={control}
 										name="dopplerProject"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Project (optional)</FormLabel>
-												<FormControl>
-													<Input placeholder="my-project" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Project"
+										optional
+										placeholder="my-project"
 									/>
-									<FormField
-										control={form.control}
+									<RhfInput
+										control={control}
 										name="dopplerConfig"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Config (optional)</FormLabel>
-												<FormControl>
-													<Input placeholder="prd" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Config"
+										optional
+										placeholder="prd"
 									/>
-								</div>
-								<FormDescription>
-									Only needed for personal (dp.pt.) or CLI (dp.ct.) tokens —
-									service tokens already carry them
-								</FormDescription>
-							</>
+								</ColumnLayout>
+								<Hint>
+									Only needed for personal (dp.pt.) or CLI (dp.ct.) tokens;
+									service tokens already carry them.
+								</Hint>
+							</SpaceBetween>
 						)}
 
 						{providerType === "scaleway" && (
-							<>
-								<div className="grid grid-cols-2 gap-4">
-									<FormField
-										control={form.control}
+							<SpaceBetween size="l">
+								<ColumnLayout columns={2}>
+									<RhfSelect
+										control={control}
 										name="scalewayRegion"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Region</FormLabel>
-												<Select
-													onValueChange={field.onChange}
-													value={field.value}
-												>
-													<FormControl>
-														<SelectTrigger>
-															<SelectValue placeholder="fr-par" />
-														</SelectTrigger>
-													</FormControl>
-													<SelectContent>
-														{["fr-par", "nl-ams", "pl-waw"].map((region) => (
-															<SelectItem key={region} value={region}>
-																{region}
-															</SelectItem>
-														))}
-													</SelectContent>
-												</Select>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Region"
+										placeholder="fr-par"
+										options={["fr-par", "nl-ams", "pl-waw"].map((region) => ({
+											value: region,
+											label: region,
+										}))}
 									/>
-									<FormField
-										control={form.control}
+									<RhfInput
+										control={control}
 										name="scalewayProjectId"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Project ID</FormLabel>
-												<FormControl>
-													<Input
-														placeholder="00000000-0000-0000-0000-000000000000"
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Project ID"
+										placeholder="00000000-0000-0000-0000-000000000000"
 									/>
-								</div>
-								<FormField
-									control={form.control}
+								</ColumnLayout>
+								<RhfInput
+									control={control}
 									name="scalewaySecretKey"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Secret Key</FormLabel>
-											<FormControl>
-												<Input type="password" {...field} />
-											</FormControl>
-											<FormDescription>
-												The secret key of an API key with the{" "}
-												<code>SecretManagerReadOnly</code> permission set
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Secret key"
+									type="password"
+									description={
+										<>
+											The secret key of an API key with the{" "}
+											<Code>SecretManagerReadOnly</Code> permission set.
+										</>
+									}
 								/>
-								<FormField
-									control={form.control}
+								<RhfInput
+									control={control}
 									name="scalewayApiUrl"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>API URL</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="https://api.scaleway.com"
-													{...field}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="API URL"
+									placeholder="https://api.scaleway.com"
 								/>
-								<FormDescription>
+								<Hint>
 									Reference format:{" "}
-									<code>{"${{vault.<name>.secret-name}}"}</code>,{" "}
-									<code>{"${{vault.<name>.folder/secret-name}}"}</code> for
+									<Code>{"${{vault.<name>.secret-name}}"}</Code>,{" "}
+									<Code>{"${{vault.<name>.folder/secret-name}}"}</Code> for
 									secrets in a path, or{" "}
-									<code>{"${{vault.<name>.secret-name:field}}"}</code> for JSON
+									<Code>{"${{vault.<name>.secret-name:field}}"}</Code> for JSON
 									secrets
-								</FormDescription>
-							</>
+								</Hint>
+							</SpaceBetween>
 						)}
 
 						{providerType === "phase" && (
-							<>
-								<FormField
-									control={form.control}
+							<SpaceBetween size="l">
+								<RhfInput
+									control={control}
 									name="phaseToken"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Service Account REST API Token</FormLabel>
-											<FormControl>
-												<Input type="password" {...field} />
-											</FormControl>
-											<FormDescription>
-												Use the REST API token from a Service Account — not the
-												CLI/SDK <code>pss_*</code> token. Paste the token only,
-												without the <code>ServiceAccount</code> prefix. The
-												Phase App must have Server-side Encryption (SSE)
-												enabled.
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Service account REST API token"
+									type="password"
+									description={
+										<>
+											Use the REST API token from a service account, not the
+											CLI/SDK <Code>pss_*</Code> token. Paste the token only,
+											without the <Code>ServiceAccount</Code> prefix. The Phase
+											app must have server-side encryption (SSE) enabled.
+										</>
+									}
 								/>
-								<div className="grid grid-cols-2 gap-4">
-									<FormField
-										control={form.control}
+								<ColumnLayout columns={2}>
+									<RhfInput
+										control={control}
 										name="phaseAppId"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>App ID</FormLabel>
-												<FormControl>
-													<Input
-														placeholder="00000000-0000-0000-0000-000000000000"
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="App ID"
+										placeholder="00000000-0000-0000-0000-000000000000"
 									/>
-									<FormField
-										control={form.control}
+									<RhfInput
+										control={control}
 										name="phaseEnv"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Environment</FormLabel>
-												<FormControl>
-													<Input placeholder="Production" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
+										label="Environment"
+										placeholder="Production"
 									/>
-								</div>
-								<FormField
-									control={form.control}
+								</ColumnLayout>
+								<RhfInput
+									control={control}
 									name="phasePath"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Secret Path</FormLabel>
-											<FormControl>
-												<Input placeholder="/" {...field} />
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="Secret path"
+									placeholder="/"
 								/>
-								<FormField
-									control={form.control}
+								<RhfInput
+									control={control}
 									name="phaseApiUrl"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>API URL</FormLabel>
-											<FormControl>
-												<Input placeholder="https://api.phase.dev" {...field} />
-											</FormControl>
-											<FormDescription>
-												Self-hosted Phase defaults to{" "}
-												<code>{"${HTTP_PROTOCOL}${HOST}/service/public"}</code>
-											</FormDescription>
-											<FormMessage />
-										</FormItem>
-									)}
+									label="API URL"
+									placeholder="https://api.phase.dev"
+									description={
+										<>
+											Self-hosted Phase defaults to{" "}
+											<Code>{"${HTTP_PROTOCOL}${HOST}/service/public"}</Code>
+										</>
+									}
 								/>
-								<FormDescription>
+								<Hint>
 									Reference format:{" "}
-									<code>{"${{vault.<name>.SECRET_KEY}}"}</code>
-								</FormDescription>
-							</>
+									<Code>{"${{vault.<name>.SECRET_KEY}}"}</Code>
+								</Hint>
+							</SpaceBetween>
 						)}
 
-						<div className="flex flex-col gap-2 rounded-lg border p-3">
-							<div className="flex flex-row items-center justify-between">
-								<FormLabel>Access</FormLabel>
+						<FormField
+							label="Access"
+							description="This provider can only be referenced from the selected projects. Pick environments to narrow it further; none selected means all environments of that project."
+							errorText={form.formState.errors.assignments?.message}
+							secondaryControl={
 								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									className="h-7 px-2 text-xs"
+									variant="inline-link"
+									formAction="none"
 									onClick={() =>
 										setAssignments(
-											assignments.length === orgProjects?.length
+											allAssigned
 												? []
 												: (orgProjects ?? []).map((project) => ({
 														projectId: project.projectId,
@@ -1216,90 +992,66 @@ export const HandleVaultProvider = ({ vaultProviderId }: Props) => {
 										)
 									}
 								>
-									{assignments.length === orgProjects?.length
-										? "Clear all"
-										: "Access all"}
+									{allAssigned ? "Clear all" : "Access all"}
 								</Button>
-							</div>
-							<FormDescription>
-								This provider can only be referenced from the selected projects.
-								Pick environments to narrow it further — none selected means all
-								environments of that project.
-							</FormDescription>
-							<div className="flex flex-col gap-2">
+							}
+							stretch
+						>
+							<SpaceBetween size="xs">
+								{orgProjects?.length === 0 && (
+									<Box color="text-body-secondary">No projects yet.</Box>
+								)}
 								{orgProjects?.map((project) => {
 									const assignment = assignments.find(
 										(a) => a.projectId === project.projectId,
 									);
 									return (
-										<div
-											key={project.projectId}
-											className="flex flex-col gap-1.5"
-										>
-											<label className="flex flex-row items-center gap-2 text-sm cursor-pointer">
-												<Checkbox
-													checked={!!assignment}
-													onCheckedChange={() =>
-														toggleProject(project.projectId)
-													}
-												/>
+										<SpaceBetween key={project.projectId} size="xxs">
+											<Checkbox
+												checked={!!assignment}
+												onChange={() => toggleProject(project.projectId)}
+											>
 												{project.name}
-											</label>
+											</Checkbox>
 											{assignment && (
-												<div className="flex flex-row flex-wrap gap-3 pl-6">
-													{project.environments?.map((environment) => (
-														<label
-															key={environment.environmentId}
-															className="flex flex-row items-center gap-1.5 text-xs text-muted-foreground cursor-pointer"
-														>
+												<div className="pl-6">
+													<SpaceBetween
+														direction="horizontal"
+														size="m"
+														alignItems="center"
+													>
+														{project.environments?.map((environment) => (
 															<Checkbox
+																key={environment.environmentId}
 																checked={assignment.environmentIds.includes(
 																	environment.environmentId,
 																)}
-																onCheckedChange={() =>
+																onChange={() =>
 																	toggleEnvironment(
 																		project.projectId,
 																		environment.environmentId,
 																	)
 																}
-															/>
-															{environment.name}
-														</label>
-													))}
-													{assignment.environmentIds.length === 0 && (
-														<span className="text-xs text-muted-foreground italic self-center">
-															All environments
-														</span>
-													)}
+															>
+																{environment.name}
+															</Checkbox>
+														))}
+														{assignment.environmentIds.length === 0 && (
+															<Box variant="small" color="text-body-secondary">
+																All environments
+															</Box>
+														)}
+													</SpaceBetween>
 												</div>
 											)}
-										</div>
+										</SpaceBetween>
 									);
 								})}
-							</div>
-							{form.formState.errors.assignments && (
-								<p className="text-sm font-medium text-destructive">
-									{form.formState.errors.assignments.message}
-								</p>
-							)}
-						</div>
-
-						<DialogFooter className="flex w-full flex-row justify-between gap-2 sm:justify-between">
-							<Button
-								type="button"
-								variant="secondary"
-								isLoading={isTesting}
-								onClick={onTestConnection}
-							>
-								Test Connection
-							</Button>
-							<Button type="submit" isLoading={isPending}>
-								{vaultProviderId ? "Update" : "Create"}
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+							</SpaceBetween>
+						</FormField>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

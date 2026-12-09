@@ -23,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { appRouter } from "@/server/api/root";
 import { api } from "@/utils/api";
-import { useWhitelabeling } from "@/utils/hooks/use-whitelabeling";
 
 const Field = ({ label, value }: { label: string; value: React.ReactNode }) => (
 	<div className="flex flex-col gap-1">
@@ -48,8 +47,7 @@ const SandboxPage = (
 	const { mutateAsync: kill, isPending: isKilling } =
 		api.sandbox.kill.useMutation();
 	const { mutateAsync: remove } = api.sandbox.remove.useMutation();
-	const { config: whitelabeling } = useWhitelabeling();
-	const appName = whitelabeling?.appName || "Dokploy";
+	const appName = "Dokploy";
 	const listHref = "/dashboard/sandboxes";
 	const isRunning = data?.status === "running";
 

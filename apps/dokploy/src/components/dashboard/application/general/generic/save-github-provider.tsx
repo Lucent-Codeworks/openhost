@@ -1,52 +1,21 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import FormField from "@cloudscape-design/components/form-field";
+import Link from "@cloudscape-design/components/link";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { VALID_BRANCH_REGEX } from "@dokploy/server/utils/git-branch-validation";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { CheckIcon, ChevronsUpDown, HelpCircle, Plus, X } from "lucide-react";
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
-import { GithubIcon } from "~/components/icons/data-tools-icons";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Command,
-	CommandEmpty,
-	CommandGroup,
-	CommandInput,
-	CommandItem,
-	CommandList,
-} from "~/components/ui/command";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "~/components/ui/popover";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
-import { cn } from "~/lib/utils";
+import { notify } from "~/components/console/notify";
+import { RhfInput, RhfSelect, RhfToggle } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
 import { DEFAULT_GITHUB_URL } from "~/utils/github-utils";
+import { type SourceTarget, useSourceTarget } from "./source-target";
+import { WatchPathsField } from "./watch-paths-field";
 
 const GithubProviderSchema = z.object({
 	buildPath: z.string().min(1, "Path is required").default("/"),
@@ -68,16 +37,36 @@ const GithubProviderSchema = z.object({
 
 type GithubProvider = z.infer<typeof GithubProviderSchema>;
 
-interface Props {
-	applicationId: string;
-}
+const TRIGGER_OPTIONS = [
+	{ value: "push", label: "On push", description: "Deploy on every push" },
+	{
+		value: "tag",
+		label: "On tag",
+		description: "Deploy when a tag is created",
+	},
+];
 
-export const SaveGithubProvider = ({ applicationId }: Props) => {
+type Props = SourceTarget;
+
+export const SaveGithubProvider = (props: Props) => {
+	const {
+		applicationId,
+		composeId,
+		application,
+		compose,
+		service,
+		refetch,
+		updateCompose,
+		pathField,
+	} = useSourceTarget(props);
 	const { data: githubProviders } = api.github.githubProviders.useQuery();
-	const { data, refetch } = api.application.one.useQuery({ applicationId });
 
-	const { mutateAsync, isPending: isSavingGithubProvider } =
-		api.application.saveGithubProvider.useMutation();
+	const {
+		mutateAsync,
+		isPending: isSavingGithubProvider,
+		error: appSaveError,
+	} = api.application.saveGithubProvider.useMutation();
+	const saveError = appSaveError ?? updateCompose.error;
 
 	const form = useForm({
 		defaultValues: {
@@ -127,8 +116,10 @@ export const SaveGithubProvider = ({ applicationId }: Props) => {
 			enabled: !!repository?.owner && !!repository?.repo && !!githubId,
 		},
 	);
+	const isLoadingBranches = status === "pending" && fetchStatus === "fetching";
 
 	useEffect(() => {
+		const data = service;
 		if (data) {
 			form.reset({
 				branch: data.branch || "",
@@ -136,449 +127,238 @@ export const SaveGithubProvider = ({ applicationId }: Props) => {
 					repo: data.repository || "",
 					owner: data.owner || "",
 				},
-				buildPath: data.buildPath || "/",
+				buildPath: compose
+					? compose.composePath
+					: application?.buildPath || "/",
 				githubId: data.githubId || "",
 				watchPaths: data.watchPaths || [],
 				triggerType: data.triggerType || "push",
 				enableSubmodules: data.enableSubmodules ?? false,
 			});
 		}
-	}, [form.reset, data?.applicationId, form]);
+	}, [service]);
 
 	const onSubmit = async (data: GithubProvider) => {
-		await mutateAsync({
-			branch: data.branch,
-			repository: data.repository.repo,
-			applicationId,
-			owner: data.repository.owner,
-			buildPath: data.buildPath,
-			githubId: data.githubId,
-			watchPaths: data.watchPaths || [],
-			triggerType: data.triggerType,
-			enableSubmodules: data.enableSubmodules,
-		})
+		await (composeId
+			? updateCompose.mutateAsync({
+					composeId,
+					sourceType: "github",
+					composePath: data.buildPath,
+					branch: data.branch,
+					repository: data.repository.repo,
+					owner: data.repository.owner,
+					githubId: data.githubId,
+					watchPaths: data.watchPaths || [],
+					triggerType: data.triggerType,
+					enableSubmodules: data.enableSubmodules,
+				})
+			: mutateAsync({
+					branch: data.branch,
+					repository: data.repository.repo,
+					applicationId,
+					owner: data.repository.owner,
+					buildPath: data.buildPath,
+					githubId: data.githubId,
+					watchPaths: data.watchPaths || [],
+					triggerType: data.triggerType,
+					enableSubmodules: data.enableSubmodules,
+				})
+		)
 			.then(async () => {
-				toast.success("Service Provider Saved");
+				notify("success", { header: "Saved the GitHub source" });
 				await refetch();
 			})
 			.catch(() => {
-				toast.error("Error saving the github provider");
+				// The mutation error is shown above the form.
 			});
 	};
 
+	const accountOptions =
+		githubProviders?.map((p) => ({
+			value: p.githubId,
+			label: p.gitProvider.name,
+		})) ?? [];
+	const repositoryOptions =
+		repositories?.map((repo) => ({
+			value: `${repo.owner.login}/${repo.name}`,
+			label: repo.name,
+			description: repo.owner.login,
+		})) ?? [];
+	const branchOptions =
+		branches?.map((branch) => ({ value: branch.name, label: branch.name })) ??
+		[];
+
 	return (
-		<div>
-			<Form {...form}>
-				<form
-					onSubmit={form.handleSubmit(onSubmit)}
-					className="grid w-full gap-4 py-3"
-				>
-					<div className="grid md:grid-cols-2 gap-4">
+		<form onSubmit={form.handleSubmit(onSubmit)}>
+			<SpaceBetween size="l">
+				{saveError && (
+					<Alert type="error" header="Couldn't save the GitHub source">
+						{saveError.message}
+					</Alert>
+				)}
+				<Controller
+					control={form.control}
+					name="githubId"
+					render={({ field, fieldState }) => (
 						<FormField
-							control={form.control}
-							name="githubId"
-							render={({ field }) => (
-								<FormItem className="md:col-span-2 flex flex-col">
-									<FormLabel>Github Account</FormLabel>
-									<Select
-										onValueChange={(value) => {
-											if (!value) {
-												return;
-											}
-											field.onChange(value);
-											form.setValue("repository", {
-												owner: "",
-												repo: "",
-											});
-											form.setValue("branch", "");
-										}}
-										defaultValue={field.value}
-										value={field.value}
+							label="GitHub account"
+							errorText={fieldState.error?.message}
+							stretch
+						>
+							<Select
+								selectedOption={
+									accountOptions.find((o) => o.value === field.value) ?? null
+								}
+								onChange={({ detail }) => {
+									if (!detail.selectedOption.value) return;
+									field.onChange(detail.selectedOption.value);
+									form.setValue("repository", { owner: "", repo: "" });
+									form.setValue("branch", "");
+								}}
+								options={accountOptions}
+								placeholder="Choose a GitHub account"
+								empty="No GitHub accounts connected"
+							/>
+						</FormField>
+					)}
+				/>
+				<Controller
+					control={form.control}
+					name="repository"
+					render={({ field, fieldState }) => (
+						<FormField
+							label="Repository"
+							errorText={
+								fieldState.error ? "Repository is required" : undefined
+							}
+							info={
+								field.value.owner && field.value.repo ? (
+									<Link
+										variant="info"
+										external
+										href={`${providerUrl}/${field.value.owner}/${field.value.repo}`}
 									>
-										<FormControl>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a Github Account">
-													{
-														githubProviders?.find(
-															(githubProvider) =>
-																githubProvider.githubId === field.value,
-														)?.gitProvider.name
-													}
-												</SelectValue>
-											</SelectTrigger>
-										</FormControl>
-										<SelectContent>
-											{githubProviders?.map((githubProvider) => (
-												<SelectItem
-													key={githubProvider.githubId}
-													value={githubProvider.githubId}
-												>
-													{githubProvider.gitProvider.name}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-
-						<FormField
-							control={form.control}
-							name="repository"
-							render={({ field }) => (
-								<FormItem className="md:col-span-2 flex flex-col">
-									<div className="flex items-center justify-between">
-										<FormLabel>Repository</FormLabel>
-										{field.value.owner && field.value.repo && (
-											<a
-												href={`${providerUrl}/${field.value.owner}/${field.value.repo}`}
-												target="_blank"
-												rel="noopener noreferrer"
-												className="flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"
-											>
-												<GithubIcon className="h-4 w-4" />
-												<span>View Repository</span>
-											</a>
-										)}
-									</div>
-									<Popover>
-										<PopoverTrigger asChild>
-											<FormControl>
-												<Button
-													variant="outline"
-													className={cn(
-														"w-full justify-between",
-														!field.value && "text-muted-foreground",
-													)}
-												>
-													{!field.value.owner
-														? "Select repository"
-														: isLoadingRepositories
-															? "Loading...."
-															: (repositories?.find(
-																	(repo) =>
-																		repo.name === field.value.repo &&
-																		repo.owner.login === field.value.owner,
-																)?.name ?? field.value.repo)}
-
-													<ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-												</Button>
-											</FormControl>
-										</PopoverTrigger>
-										<PopoverContent
-											className="w-[var(--radix-popover-trigger-width)] p-0"
-											align="start"
-										>
-											<Command>
-												<CommandInput
-													placeholder="Search repository..."
-													className="h-9"
-												/>
-												{!githubId ? (
-													<span className="py-6 text-center text-sm text-muted-foreground">
-														Select a GitHub account first
-													</span>
-												) : isLoadingRepositories ? (
-													<span className="py-6 text-center text-sm">
-														Loading Repositories....
-													</span>
-												) : null}
-												<CommandEmpty>No repositories found.</CommandEmpty>
-												<CommandList className="max-h-96">
-													<CommandGroup>
-														{repositories?.map((repo) => (
-															<CommandItem
-																value={`${repo.owner.login}/${repo.name}`}
-																key={repo.url}
-																onSelect={() => {
-																	form.setValue("repository", {
-																		owner: repo.owner.login as string,
-																		repo: repo.name,
-																	});
-																	form.setValue("branch", "");
-																}}
-															>
-																<span className="flex min-w-0 items-center gap-2">
-																	<span className="truncate">{repo.name}</span>
-																	<span className="text-muted-foreground text-xs">
-																		{repo.owner.login}
-																	</span>
-																</span>
-																<CheckIcon
-																	className={cn(
-																		"ml-auto h-4 w-4",
-																		repo.name === field.value.repo &&
-																			repo.owner.login === field.value.owner
-																			? "opacity-100"
-																			: "opacity-0",
-																	)}
-																/>
-															</CommandItem>
-														))}
-													</CommandGroup>
-												</CommandList>
-											</Command>
-										</PopoverContent>
-									</Popover>
-									{form.formState.errors.repository && (
-										<p className={cn("text-sm font-medium text-destructive")}>
-											Repository is required
-										</p>
-									)}
-								</FormItem>
-							)}
-						/>
-						<FormField
-							control={form.control}
-							name="branch"
-							render={({ field }) => (
-								<FormItem className="block w-full">
-									<FormLabel>Branch</FormLabel>
-									<Popover>
-										<PopoverTrigger asChild>
-											<FormControl>
-												<Button
-													variant="outline"
-													className={cn(
-														" w-full justify-between",
-														!field.value && "text-muted-foreground",
-													)}
-												>
-													{status === "pending" && fetchStatus === "fetching"
-														? "Loading...."
-														: field.value
-															? (branches?.find(
-																	(branch) => branch.name === field.value,
-																)?.name ?? field.value)
-															: "Select branch"}
-													<ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-												</Button>
-											</FormControl>
-										</PopoverTrigger>
-										<PopoverContent
-											className="w-[var(--radix-popover-trigger-width)] p-0"
-											align="start"
-										>
-											<Command>
-												<CommandInput
-													placeholder="Search branch..."
-													className="h-9"
-												/>
-												{status === "pending" && fetchStatus === "fetching" && (
-													<span className="py-6 text-center text-sm text-muted-foreground">
-														Loading Branches....
-													</span>
-												)}
-												{!repository?.owner && (
-													<span className="py-6 text-center text-sm text-muted-foreground">
-														Select a repository
-													</span>
-												)}
-												<CommandList className="max-h-96">
-													<CommandEmpty>No branch found.</CommandEmpty>
-
-													<CommandGroup>
-														{branches?.map((branch) => (
-															<CommandItem
-																value={branch.name}
-																key={branch.commit.sha}
-																onSelect={() => {
-																	form.setValue("branch", branch.name);
-																}}
-															>
-																<span className="truncate">{branch.name}</span>
-																<CheckIcon
-																	className={cn(
-																		"ml-auto h-4 w-4",
-																		branch.name === field.value
-																			? "opacity-100"
-																			: "opacity-0",
-																	)}
-																/>
-															</CommandItem>
-														))}
-													</CommandGroup>
-												</CommandList>
-											</Command>
-										</PopoverContent>
-
-										<FormMessage />
-									</Popover>
-								</FormItem>
-							)}
-						/>
-						<FormField
-							control={form.control}
-							name="buildPath"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Build Path</FormLabel>
-									<FormControl>
-										<Input placeholder="/" {...field} />
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-						<FormField
-							control={form.control}
-							name="triggerType"
-							render={({ field }) => (
-								<FormItem className="md:col-span-2">
-									<div className="flex items-center gap-2 ">
-										<FormLabel>Trigger Type</FormLabel>
-										<TooltipProvider>
-											<Tooltip>
-												<TooltipTrigger asChild>
-													<HelpCircle className="size-4 text-muted-foreground hover:text-foreground transition-colors cursor-pointer" />
-												</TooltipTrigger>
-												<TooltipContent>
-													<p>
-														Choose when to trigger deployments: on push to the
-														selected branch or when a new tag is created.
-													</p>
-												</TooltipContent>
-											</Tooltip>
-										</TooltipProvider>
-									</div>
-									<Select
-										onValueChange={(value) => {
-											if (!value) {
-												return;
+										View repository
+									</Link>
+								) : undefined
+							}
+							stretch
+						>
+							<Select
+								selectedOption={
+									field.value.owner
+										? {
+												value: `${field.value.owner}/${field.value.repo}`,
+												label: field.value.repo,
+												description: field.value.owner,
 											}
-											field.onChange(value);
-										}}
-										value={field.value}
-									>
-										<FormControl>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a trigger type" />
-											</SelectTrigger>
-										</FormControl>
-										<SelectContent>
-											<SelectItem value="push">On Push</SelectItem>
-											<SelectItem value="tag">On Tag</SelectItem>
-										</SelectContent>
-									</Select>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
-						{triggerType === "push" && (
-							<FormField
-								control={form.control}
-								name="watchPaths"
-								render={({ field }) => (
-									<FormItem className="md:col-span-2">
-										<div className="flex items-center gap-2">
-											<FormLabel>Watch Paths</FormLabel>
-											<TooltipProvider>
-												<Tooltip>
-													<TooltipTrigger asChild>
-														<HelpCircle className="size-4 text-muted-foreground hover:text-foreground transition-colors cursor-pointer" />
-													</TooltipTrigger>
-													<TooltipContent>
-														<p>
-															Add paths to watch for changes. When files in
-															these paths change, a new deployment will be
-															triggered.
-														</p>
-													</TooltipContent>
-												</Tooltip>
-											</TooltipProvider>
-										</div>
-										<div className="flex flex-wrap gap-2 mb-2">
-											{field.value?.map((path, index) => (
-												<Badge
-													key={`${path}-${index}`}
-													variant="secondary"
-													className="flex items-center gap-1"
-												>
-													{path}
-													<button
-														type="button"
-														aria-label="Remove watch path"
-														className="inline-flex items-center focus-visible:ring-2"
-														onClick={() => {
-															const newPaths = [...(field.value || [])];
-															newPaths.splice(index, 1);
-															field.onChange(newPaths);
-														}}
-													>
-														<X className="size-3 cursor-pointer hover:text-destructive" />
-													</button>
-												</Badge>
-											))}
-										</div>
-										<div className="flex gap-2">
-											<FormControl>
-												<Input
-													placeholder="Enter a path to watch (e.g., src/**, dist/*.js)"
-													onKeyDown={(e) => {
-														if (e.key === "Enter") {
-															e.preventDefault();
-															const input = e.currentTarget;
-															const path = input.value.trim();
-															if (path) {
-																field.onChange([...(field.value || []), path]);
-																input.value = "";
-															}
-														}
-													}}
-												/>
-											</FormControl>
-											<Button
-												type="button"
-												variant="outline"
-												size="icon"
-												onClick={() => {
-													const input = document.querySelector(
-														'input[placeholder*="Enter a path"]',
-													) as HTMLInputElement;
-													const path = input.value.trim();
-													if (path) {
-														field.onChange([...(field.value || []), path]);
-														input.value = "";
-													}
-												}}
-											>
-												<Plus className="size-4" />
-											</Button>
-										</div>
-										<FormMessage />
-									</FormItem>
-								)}
+										: null
+								}
+								onChange={({ detail }) => {
+									const repo = repositories?.find(
+										(r) =>
+											`${r.owner.login}/${r.name}` ===
+											detail.selectedOption.value,
+									);
+									if (!repo) return;
+									form.setValue("repository", {
+										owner: repo.owner.login as string,
+										repo: repo.name,
+									});
+									form.setValue("branch", "");
+								}}
+								options={repositoryOptions}
+								filteringType="auto"
+								filteringPlaceholder="Find a repository"
+								placeholder={
+									githubId
+										? "Choose a repository"
+										: "Choose a GitHub account first"
+								}
+								disabled={!githubId}
+								statusType={
+									githubId && isLoadingRepositories ? "loading" : "finished"
+								}
+								loadingText="Loading repositories"
+								empty="No repositories found"
+								invalid={!!fieldState.error}
+							/>
+						</FormField>
+					)}
+				/>
+				<ColumnLayout columns={2}>
+					<Controller
+						control={form.control}
+						name="branch"
+						render={({ field, fieldState }) => (
+							<FormField label="Branch" errorText={fieldState.error?.message}>
+								<Select
+									selectedOption={
+										field.value
+											? { value: field.value, label: field.value }
+											: null
+									}
+									onChange={({ detail }) =>
+										form.setValue("branch", detail.selectedOption.value ?? "")
+									}
+									options={branchOptions}
+									filteringType="auto"
+									filteringPlaceholder="Find a branch"
+									placeholder={
+										repository?.owner
+											? "Choose a branch"
+											: "Choose a repository first"
+									}
+									disabled={!repository?.owner}
+									statusType={isLoadingBranches ? "loading" : "finished"}
+									loadingText="Loading branches"
+									empty="No branches found"
+									invalid={!!fieldState.error}
+								/>
+							</FormField>
+						)}
+					/>
+					<RhfInput
+						control={form.control}
+						name="buildPath"
+						label={pathField.label}
+						placeholder={pathField.placeholder}
+					/>
+				</ColumnLayout>
+				<RhfSelect
+					control={form.control}
+					name="triggerType"
+					label="Trigger type"
+					description="Deploy on pushes to the selected branch, or when a new tag is created."
+					options={TRIGGER_OPTIONS}
+				/>
+				{triggerType === "push" && (
+					<Controller
+						control={form.control}
+						name="watchPaths"
+						render={({ field, fieldState }) => (
+							<WatchPathsField
+								value={field.value}
+								onChange={field.onChange}
+								errorText={fieldState.error?.message}
 							/>
 						)}
-
-						<FormField
-							control={form.control}
-							name="enableSubmodules"
-							render={({ field }) => (
-								<FormItem className="flex flex-row items-center space-x-2 space-y-0">
-									<FormControl>
-										<Switch
-											checked={field.value}
-											onCheckedChange={field.onChange}
-										/>
-									</FormControl>
-									<FormLabel>Enable Submodules</FormLabel>
-								</FormItem>
-							)}
-						/>
-					</div>
-					<div className="flex w-full justify-end">
-						<Button
-							isLoading={isSavingGithubProvider}
-							type="submit"
-							className="w-fit"
-						>
-							Save
-						</Button>
-					</div>
-				</form>
-			</Form>
-		</div>
+					/>
+				)}
+				<RhfToggle
+					control={form.control}
+					name="enableSubmodules"
+					label="Enable submodules"
+				/>
+				<div className="flex justify-end">
+					<Button
+						variant="primary"
+						loading={isSavingGithubProvider || updateCompose.isPending}
+					>
+						Save
+					</Button>
+				</div>
+			</SpaceBetween>
+		</form>
 	);
 };

@@ -1,18 +1,14 @@
-import { Loader2, Search } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { type ReactNode, useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { authClient } from "~/lib/auth-client";
 import { withSensitiveVerification } from "~/lib/sensitive-action";
 import { matchesSearch, pluralize } from "~/lib/utils";
@@ -23,6 +19,7 @@ import {
 	filterTree,
 	ResourceTree,
 	type Selection,
+	selectionSize,
 	type TreeProject,
 	useProjectTree,
 } from "./resource-tree";
@@ -35,7 +32,10 @@ interface Props {
 	isCloud: boolean;
 	/** Owners and admins see every project, so only they get the list of assigned items. */
 	canSeeAllProjects: boolean;
-	children: ReactNode;
+	/** The element that opens the dialog; omit it and use `open` instead. */
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 export const RemoveUserDialog = ({
@@ -45,8 +45,11 @@ export const RemoveUserDialog = ({
 	isCloud,
 	canSeeAllProjects,
 	children,
+	open,
+	onOpenChange,
 }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
 	const [isRemoving, setIsRemoving] = useState(false);
 	const [selection, setSelection] = useState<Selection>(emptySelection);
 	const [search, setSearch] = useState("");
@@ -58,6 +61,15 @@ export const RemoveUserDialog = ({
 		enabled: isOpen && canSeeAllProjects,
 	});
 	const removeUser = api.user.remove.useMutation();
+
+	const setOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+		if (!next) {
+			setSelection(emptySelection());
+			setSearch("");
+		}
+	};
 
 	const verb = isCloud ? "Unlink" : "Delete";
 	// A project assigned to them is theirs as a whole, so it is listed with everything inside it.
@@ -78,6 +90,7 @@ export const RemoveUserDialog = ({
 	const visible = theirs(search);
 	const providerCount =
 		providers?.filter((provider) => provider.userId === userId).length ?? 0;
+	const selectedCount = selectionSize(selection);
 
 	const onRemove = async () => {
 		setIsRemoving(true);
@@ -92,120 +105,113 @@ export const RemoveUserDialog = ({
 			} else {
 				await removeUser.mutateAsync({ userId });
 			}
-			toast.success(
-				isCloud ? "User unlinked successfully" : "User deleted successfully",
-			);
+			notify("success", {
+				header: isCloud ? `Unlinked ${email}` : `Deleted ${email}`,
+			});
 			await Promise.all([
 				utils.user.all.invalidate(),
 				utils.project.allForPermissions.invalidate(),
 			]);
-			setIsOpen(false);
+			setOpen(false);
 		} catch (error) {
-			toast.error(
-				error instanceof Error
-					? error.message
-					: isCloud
-						? "Error unlinking user"
-						: "Error deleting user",
-			);
+			notify("error", {
+				header:
+					error instanceof Error
+						? error.message
+						: isCloud
+							? "Error unlinking user"
+							: "Error deleting user",
+			});
 		} finally {
 			setIsRemoving(false);
 		}
 	};
 
 	return (
-		<Dialog
-			open={isOpen}
-			onOpenChange={(open) => {
-				setIsOpen(open);
-				if (!open) {
-					setSelection(emptySelection());
-					setSearch("");
-				}
-			}}
-		>
-			<DialogTrigger asChild>{children}</DialogTrigger>
-			<DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
-				<DialogHeader>
-					<DialogTitle>
-						{verb} {email}
-					</DialogTitle>
-					<DialogDescription>
-						{!canSeeAllProjects
-							? `Are you sure you want to ${verb.toLowerCase()} this user?`
-							: isPending
-								? "Loading..."
-								: hasAssignedItems
-									? "Everything assigned to this user is listed below. Reassign, stop, start or delete what you need first. Anything you leave stays as it is and keeps running."
-									: "Nothing is assigned to this user."}
-					</DialogDescription>
-				</DialogHeader>
-
-				{!canSeeAllProjects ? null : isPending ? (
-					<div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading...
-					</div>
-				) : (
-					hasAssignedItems && (
-						<div className="flex flex-col gap-3">
-							<div className="relative">
-								<Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-								<Input
-									placeholder="Search their projects and services..."
-									value={search}
-									onChange={(event) => setSearch(event.target.value)}
-									className="pl-9"
-								/>
-							</div>
-							<ResourceActions
-								projects={projects}
-								members={members}
-								selection={selection}
-								onDone={() => setSelection(emptySelection())}
-								excludeUserId={userId}
-							/>
-							{visible.length === 0 ? (
-								<div className="py-6 text-center text-sm text-muted-foreground">
-									Nothing matches "{search.trim()}"
-								</div>
-							) : (
-								<ResourceTree
-									projects={visible}
-									assigneeNames={assigneeNames}
-									selection={selection}
-									onSelectionChange={setSelection}
-									isSelectable={(assignedTo, project) =>
-										assignedProject(project) || assignedTo === userId
-									}
-									expandAll={search.trim() !== ""}
-								/>
-							)}
-						</div>
-					)
-				)}
-
-				{providerCount > 0 && (
-					<AlertBlock type="info">
-						Their {pluralize(providerCount, "git provider")} will move to the
-						organization owner, so services deploying from them keep working.
-					</AlertBlock>
-				)}
-
-				<DialogFooter>
-					<Button variant="outline" onClick={() => setIsOpen(false)}>
-						Cancel
-					</Button>
-					<Button
-						variant="destructive"
-						isLoading={isRemoving}
+		<>
+			{children && <Trigger onOpen={() => setOpen(true)}>{children}</Trigger>}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setOpen(false)}
+				size={canSeeAllProjects && hasAssignedItems ? "large" : "medium"}
+				header={`${verb} ${email}`}
+				footer={
+					<ModalFooter
+						onCancel={() => setOpen(false)}
+						primaryLabel={`${verb} user`}
+						onPrimary={() => void onRemove()}
+						loading={isRemoving}
 						disabled={canSeeAllProjects && isPending}
-						onClick={onRemove}
-					>
-						{verb} user
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					/>
+				}
+			>
+				<SpaceBetween size="l">
+					{!canSeeAllProjects ? (
+						<Box variant="p">
+							Are you sure you want to {verb.toLowerCase()} this user?
+						</Box>
+					) : isPending ? (
+						<StatusIndicator type="loading">
+							Loading assigned items
+						</StatusIndicator>
+					) : hasAssignedItems ? (
+						<ResourceTree
+							projects={visible}
+							assigneeNames={assigneeNames}
+							selection={selection}
+							onSelectionChange={setSelection}
+							isSelectable={(assignedTo, project) =>
+								assignedProject(project) || assignedTo === userId
+							}
+							expandAll={search.trim() !== ""}
+							variant="borderless"
+							header={
+								<Header
+									variant="h3"
+									counter={
+										selectedCount > 0
+											? `(${selectedCount} selected)`
+											: undefined
+									}
+									description="Everything assigned to this user. Reassign, stop, start or delete what you need first. Anything you leave stays as it is and keeps running."
+									actions={
+										<ResourceActions
+											projects={projects}
+											members={members}
+											selection={selection}
+											onDone={() => setSelection(emptySelection())}
+											excludeUserId={userId}
+										/>
+									}
+								>
+									Assigned items
+								</Header>
+							}
+							filter={
+								<TextFilter
+									filteringText={search}
+									onChange={({ detail }) => setSearch(detail.filteringText)}
+									filteringPlaceholder="Search their projects and services"
+									filteringAriaLabel="Search their projects and services"
+								/>
+							}
+							empty={
+								<Box textAlign="center" color="inherit">
+									Nothing matches "{search.trim()}"
+								</Box>
+							}
+						/>
+					) : (
+						<Box variant="p">Nothing is assigned to this user.</Box>
+					)}
+					{providerCount > 0 && (
+						<Alert type="info">
+							Their {pluralize(providerCount, "git provider")} will move to the
+							organization owner, so services deploying from them keep working.
+						</Alert>
+					)}
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

@@ -157,6 +157,7 @@ export default async function handler(
 					applicationType: "application",
 					server: !!app.serverId,
 					serverId: app.serverId ?? undefined,
+					tag: tagName,
 				};
 
 				if (IS_CLOUD && app.serverId) {
@@ -196,6 +197,7 @@ export default async function handler(
 					descriptionLog: `Hash: ${deploymentHash}`,
 					server: !!composeApp.serverId,
 					serverId: composeApp.serverId ?? undefined,
+					tag: tagName,
 				};
 
 				if (IS_CLOUD && composeApp.serverId) {

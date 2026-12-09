@@ -1,26 +1,14 @@
-import { Loader2 } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Container from "@cloudscape-design/components/container";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import SegmentedControl from "@cloudscape-design/components/segmented-control";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { resolveContainerSelection } from "~/components/dashboard/docker/logs/utils";
-import { Badge } from "~/components/ui/badge";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Label } from "~/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
 import { api } from "~/utils/api";
+
 export const DockerLogs = lazy(() =>
 	import("~/components/dashboard/docker/logs/docker-logs-id").then((e) => ({
 		default: e.DockerLogsId,
@@ -47,33 +35,43 @@ interface Props {
 	appName: string;
 	serverId?: string;
 	serviceId?: string;
+	/** Compose services; plain docker-compose has no swarm tasks to choose from. */
+	appType?: "stack" | "docker-compose";
 }
 
-export const ShowDockerLogs = ({ appName, serverId, serviceId }: Props) => {
+export const ShowDockerLogs = ({
+	appName,
+	serverId,
+	serviceId,
+	appType,
+}: Props) => {
 	const [containerId, setContainerId] = useState<string | undefined>();
 	const [option, setOption] = useState<"swarm" | "native">("native");
 
+	const hasSwarm = appType !== "docker-compose";
+	const serviceTasks = api.docker.getServiceContainersByAppName.useQuery(
+		{ appName, serverId },
+		{ enabled: !!appName && option === "swarm" && !appType },
+	);
+	const stackTasks = api.docker.getStackContainersByAppName.useQuery(
+		{ appName, serverId },
+		{
+			enabled: !!appName && option === "swarm" && appType === "stack",
+			refetchInterval: 5000,
+		},
+	);
 	const { data: services, isPending: servicesLoading } =
-		api.docker.getServiceContainersByAppName.useQuery(
-			{
-				appName,
-				serverId,
-			},
-			{
-				enabled: !!appName && option === "swarm",
-			},
-		);
+		appType === "stack" ? stackTasks : serviceTasks;
 
-	const { data: containers, isPending: containersLoading } =
+	const { data: allContainers, isPending: containersLoading } =
 		api.docker.getContainersByAppNameMatch.useQuery(
-			{
-				appName,
-				serverId,
-			},
+			{ appName, appType, serverId },
 			{
 				enabled: !!appName && option === "native",
+				refetchInterval: appType ? 5000 : undefined,
 			},
 		);
+	const containers = allContainers?.filter((c) => c.containerId);
 
 	const availableContainers = option === "native" ? containers : services;
 
@@ -84,94 +82,83 @@ export const ShowDockerLogs = ({ appName, serverId, serviceId }: Props) => {
 	}, [availableContainers]);
 
 	const isLoading = option === "native" ? containersLoading : servicesLoading;
-	const containersLength =
-		option === "native" ? containers?.length : services?.length;
+
+	const options =
+		option === "native"
+			? (containers ?? []).map((c) => ({
+					value: c.containerId,
+					label: c.name,
+					description: c.containerId,
+					labelTag: c.state,
+					tags: c.status ? [c.status] : undefined,
+				}))
+			: (services ?? []).map((c) => ({
+					value: c.containerId,
+					label: c.name,
+					description: `${c.containerId}@${c.node}`,
+					labelTag: c.state,
+					tags: c.currentState ? [c.currentState] : undefined,
+				}));
+
+	const selectedError =
+		option === "swarm"
+			? services?.find((c) => c.containerId === containerId)?.error
+			: undefined;
 
 	return (
-		<Card className="bg-background">
-			<CardHeader>
-				<CardTitle className="text-xl">Logs</CardTitle>
-				<CardDescription>
-					Watch the logs of the application in real time
-				</CardDescription>
-			</CardHeader>
-
-			<CardContent className="flex flex-col gap-4">
-				<div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
-					<Label>Select a container to view logs</Label>
-					<div className="flex flex-row gap-2 items-center">
-						<span className="text-sm text-muted-foreground">
-							{option === "native" ? "Native" : "Swarm"}
-						</span>
-						<Switch
-							checked={option === "native"}
-							onCheckedChange={(checked) => {
-								setContainerId(undefined);
-								setOption(checked ? "native" : "swarm");
-							}}
-						/>
-					</div>
-				</div>
-
-				<Select onValueChange={setContainerId} value={containerId}>
-					<SelectTrigger>
-						{isLoading ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<SelectValue placeholder="Select a container" />
-						)}
-					</SelectTrigger>
-					<SelectContent>
-						<SelectGroup>
-							{option === "native" ? (
-								<div>
-									{containers?.map((container) => (
-										<SelectItem
-											key={container.containerId}
-											value={container.containerId}
-										>
-											{container.name} ({container.containerId}){" "}
-											<Badge variant={badgeStateColor(container.state)}>
-												{container.state}
-											</Badge>
-											{container.status ? ` ${container.status}` : ""}
-										</SelectItem>
-									))}
-								</div>
-							) : (
-								<>
-									{services?.map((container) => (
-										<SelectItem
-											key={container.containerId}
-											value={container.containerId}
-										>
-											{container.name} ({container.containerId}@{container.node}
-											)
-											<Badge variant={badgeStateColor(container.state)}>
-												{container.state}
-											</Badge>
-											{container.currentState
-												? ` ${container.currentState}`
-												: ""}
-										</SelectItem>
-									))}
-								</>
-							)}
-
-							<SelectLabel>Containers ({containersLength})</SelectLabel>
-						</SelectGroup>
-					</SelectContent>
-				</Select>
-				{option === "swarm" &&
-					services?.find((c) => c.containerId === containerId)?.error && (
-						<div className="rounded-md bg-destructive/10 border border-destructive/20 px-3 py-2 text-sm text-destructive">
-							<span className="font-medium">Error: </span>
-							{services?.find((c) => c.containerId === containerId)?.error}
-						</div>
-					)}
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description="Follow the container's logs in real time."
+					counter={isLoading ? undefined : `(${options.length})`}
+				>
+					Logs
+				</Header>
+			}
+		>
+			<SpaceBetween size="l">
+				<FormField
+					label="Container"
+					description="Choose a container to view its logs."
+					secondaryControl={
+						hasSwarm && (
+							<SegmentedControl
+								selectedId={option}
+								onChange={({ detail }) => {
+									setContainerId(undefined);
+									setOption(detail.selectedId as "swarm" | "native");
+								}}
+								label="Container source"
+								options={[
+									{ id: "native", text: "Native" },
+									{ id: "swarm", text: "Swarm" },
+								]}
+							/>
+						)
+					}
+					stretch
+				>
+					<Select
+						selectedOption={
+							options.find((o) => o.value === containerId) ?? null
+						}
+						onChange={({ detail }) =>
+							setContainerId(detail.selectedOption.value)
+						}
+						options={options}
+						statusType={isLoading ? "loading" : "finished"}
+						loadingText="Loading containers"
+						placeholder="Choose a container"
+						empty="No containers found"
+						filteringType="auto"
+					/>
+				</FormField>
+				{selectedError && (
+					<Alert type="error" header="Container error">
+						{selectedError}
+					</Alert>
+				)}
 				<Suspense>
 					<DockerLogs
 						serverId={serverId || ""}
@@ -180,7 +167,7 @@ export const ShowDockerLogs = ({ appName, serverId, serviceId }: Props) => {
 						serviceId={serviceId}
 					/>
 				</Suspense>
-			</CardContent>
-		</Card>
+			</SpaceBetween>
+		</Container>
 	);
 };

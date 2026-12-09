@@ -3,13 +3,12 @@ import { api } from "~/utils/api";
 
 interface Props {
 	environmentId: string;
-	projectName?: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
-export const AddAiAssistant = ({ environmentId }: Props) => {
+export const AddAiAssistant = (props: Props) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
-
 	if (!permissions?.ai.read) return null;
-
-	return <TemplateGenerator environmentId={environmentId} />;
+	return <TemplateGenerator {...props} />;
 };

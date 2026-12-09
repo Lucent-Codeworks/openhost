@@ -1,29 +1,18 @@
-import { Folder, Loader2, Search } from "lucide-react";
+import Button from "@cloudscape-design/components/button";
+import Box from "@cloudscape-design/components/box";
+import Header from "@cloudscape-design/components/header";
+import Select from "@cloudscape-design/components/select";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { useMemo, useState } from "react";
 import { SERVICE_TYPE_OPTIONS } from "~/components/shared/service-type-icon";
-import { toPickerUser, UserPicker } from "~/components/shared/user-picker";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
 import { matchesSearch } from "~/lib/utils";
-import { ResourceActions } from "./resource-actions";
+import { memberOptions, ResourceActions } from "./resource-actions";
 import {
 	emptySelection,
 	filterTree,
 	ResourceTree,
 	type Selection,
+	selectionSize,
 	useProjectTree,
 } from "./resource-tree";
 
@@ -31,6 +20,18 @@ const ASSIGNEE_FILTERS = [
 	{ value: "all", label: "All users" },
 	{ value: "removed", label: "Removed users" },
 	{ value: "unassigned", label: "Unassigned" },
+];
+
+const STATUS_OPTIONS = [
+	{ value: "all", label: "Any status" },
+	{ value: "running", label: "Running" },
+	{ value: "stopped", label: "Stopped" },
+	{ value: "error", label: "Error" },
+];
+
+const TYPE_OPTIONS = [
+	{ value: "all", label: "Any type" },
+	...SERVICE_TYPE_OPTIONS.map(({ value, label }) => ({ value, label })),
 ];
 
 const STATUS_FILTERS: Record<string, string[]> = {
@@ -81,98 +82,113 @@ export const ShowProjectAssignments = () => {
 		assignee !== "all" ||
 		status !== "all" ||
 		type !== "all";
+	const selectedCount = selectionSize(selection);
+	const assigneeOptions = [...ASSIGNEE_FILTERS, ...memberOptions(members)];
+
+	const clearFilters = () => {
+		setSearch("");
+		setAssignee("all");
+		setStatus("all");
+		setType("all");
+	};
 
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar p-2.5 rounded-xl max-w-5xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md">
-					<CardHeader>
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<Folder className="size-6 text-muted-foreground self-center" />
-							Project Assignments
-						</CardTitle>
-						<CardDescription>
-							Every project, environment and service in this organization, and
-							the user it is assigned to. New items are assigned to whoever
-							creates them. Select items to reassign them, or start, stop or
-							delete them.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="space-y-4 py-8 border-t">
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<>
-								<div className="flex flex-col gap-2 lg:flex-row">
-									<div className="relative flex-1">
-										<Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-										<Input
-											placeholder="Search projects, environments and services..."
-											value={search}
-											onChange={(event) => setSearch(event.target.value)}
-											className="pl-9"
-										/>
-									</div>
-									<UserPicker
-										users={members.map(toPickerUser)}
-										value={assignee}
-										onChange={setAssignee}
-										placeholder="All users"
-										options={ASSIGNEE_FILTERS}
-										className="lg:w-56"
-									/>
-									<Select value={status} onValueChange={setStatus}>
-										<SelectTrigger className="lg:w-36">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="all">Any status</SelectItem>
-											<SelectItem value="running">Running</SelectItem>
-											<SelectItem value="stopped">Stopped</SelectItem>
-											<SelectItem value="error">Error</SelectItem>
-										</SelectContent>
-									</Select>
-									<Select value={type} onValueChange={setType}>
-										<SelectTrigger className="lg:w-40">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="all">Any type</SelectItem>
-											{SERVICE_TYPE_OPTIONS.map((option) => (
-												<SelectItem key={option.value} value={option.value}>
-													{option.label}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</div>
-								<ResourceActions
-									projects={projects}
-									members={members}
-									selection={selection}
-									onDone={() => setSelection(emptySelection())}
-								/>
-								{visible.length === 0 ? (
-									<div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
-										Nothing matches the current filters
-									</div>
-								) : (
-									<ResourceTree
-										projects={visible}
-										assigneeNames={assigneeNames}
-										selection={selection}
-										onSelectionChange={setSelection}
-										expandAll={isFiltering}
-									/>
-								)}
-							</>
-						)}
-					</CardContent>
+		<ResourceTree
+			variant="container"
+			projects={visible}
+			assigneeNames={assigneeNames}
+			selection={selection}
+			onSelectionChange={setSelection}
+			expandAll={isFiltering}
+			loading={isPending}
+			header={
+				<Header
+					variant="h2"
+					counter={
+						selectedCount > 0 ? `(${selectedCount} selected)` : undefined
+					}
+					description="Every project, environment and service in this organization, and the user it's assigned to. New items are assigned to whoever creates them. Select items to reassign, start, stop or delete them."
+					actions={
+						<ResourceActions
+							projects={projects}
+							members={members}
+							selection={selection}
+							onDone={() => setSelection(emptySelection())}
+						/>
+					}
+				>
+					Project assignments
+				</Header>
+			}
+			filter={
+				<div className="flex flex-wrap items-start gap-2">
+					<div className="min-w-60 flex-1">
+						<TextFilter
+							filteringText={search}
+							onChange={({ detail }) => setSearch(detail.filteringText)}
+							filteringPlaceholder="Search projects, environments and services"
+							filteringAriaLabel="Search projects, environments and services"
+						/>
+					</div>
+					<div className="w-56">
+						<Select
+							selectedOption={
+								assigneeOptions.find((option) => option.value === assignee) ??
+								null
+							}
+							onChange={({ detail }) =>
+								setAssignee(detail.selectedOption.value ?? "all")
+							}
+							options={assigneeOptions}
+							filteringType="auto"
+							filteringPlaceholder="Search by name or email"
+							ariaLabel="Filter by assignee"
+						/>
+					</div>
+					<div className="w-36">
+						<Select
+							selectedOption={
+								STATUS_OPTIONS.find((option) => option.value === status) ?? null
+							}
+							onChange={({ detail }) =>
+								setStatus(detail.selectedOption.value ?? "all")
+							}
+							options={STATUS_OPTIONS}
+							ariaLabel="Filter by status"
+						/>
+					</div>
+					<div className="w-40">
+						<Select
+							selectedOption={
+								TYPE_OPTIONS.find((option) => option.value === type) ?? null
+							}
+							onChange={({ detail }) =>
+								setType(detail.selectedOption.value ?? "all")
+							}
+							options={TYPE_OPTIONS}
+							ariaLabel="Filter by service type"
+						/>
+					</div>
 				</div>
-			</Card>
-		</div>
+			}
+			empty={
+				isFiltering ? (
+					<Box textAlign="center" color="inherit">
+						<b>No matches</b>
+						<Box variant="p" color="inherit">
+							Nothing matches the current filters.
+						</Box>
+						<Button onClick={clearFilters}>Clear filters</Button>
+					</Box>
+				) : (
+					<Box textAlign="center" color="inherit">
+						<b>No projects</b>
+						<Box variant="p" color="inherit">
+							This organization has no projects yet.
+						</Box>
+					</Box>
+				)
+			}
+		/>
 	);
 };

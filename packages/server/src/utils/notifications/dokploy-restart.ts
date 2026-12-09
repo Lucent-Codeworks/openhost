@@ -68,7 +68,7 @@ export const sendDokployRestartNotifications = async () => {
 					if (email) {
 						await sendEmailNotification(
 							email,
-							"Dokploy Server Restarted",
+							"openhost Server Restarted",
 							template,
 						);
 					}
@@ -76,7 +76,7 @@ export const sendDokployRestartNotifications = async () => {
 					if (resend) {
 						await sendResendNotification(
 							resend,
-							"Dokploy Server Restarted",
+							"openhost Server Restarted",
 							template,
 						);
 					}
@@ -87,7 +87,7 @@ export const sendDokployRestartNotifications = async () => {
 						`${discord.decoration ? decoration : ""} ${text}`.trim();
 
 					await sendDiscordNotification(discord, {
-						title: decorate(">", "`✅` Dokploy Server Restarted"),
+						title: decorate(">", "`✅` openhost Server Restarted"),
 						color: 0x57f287,
 						fields: [
 							{
@@ -108,7 +108,7 @@ export const sendDokployRestartNotifications = async () => {
 						],
 						timestamp: date.toISOString(),
 						footer: {
-							text: "Dokploy Restart Notification",
+							text: "openhost Restart Notification",
 						},
 					});
 				}
@@ -118,7 +118,7 @@ export const sendDokployRestartNotifications = async () => {
 						`${gotify.decoration ? decoration : ""} ${text}\n`;
 					await sendGotifyNotification(
 						gotify,
-						decorate("✅", "Dokploy Server Restarted"),
+						decorate("✅", "openhost Server Restarted"),
 						`${decorate("🕒", `Date: ${date.toLocaleString()}`)}`,
 					);
 				}
@@ -126,7 +126,7 @@ export const sendDokployRestartNotifications = async () => {
 				if (ntfy) {
 					await sendNtfyNotification(
 						ntfy,
-						"Dokploy Server Restarted",
+						"openhost Server Restarted",
 						"white_check_mark",
 						"",
 						`🕒Date: ${date.toLocaleString()}`,
@@ -136,7 +136,7 @@ export const sendDokployRestartNotifications = async () => {
 				if (telegram) {
 					await sendTelegramNotification(
 						telegram,
-						`<b>✅ Dokploy Server Restarted</b>\n\n<b>Date:</b> ${format(
+						`<b>✅ openhost Server Restarted</b>\n\n<b>Date:</b> ${format(
 							date,
 							"PP",
 						)}\n<b>Time:</b> ${format(date, "pp")}`,
@@ -150,7 +150,7 @@ export const sendDokployRestartNotifications = async () => {
 						attachments: [
 							{
 								color: "#00FF00",
-								pretext: ":white_check_mark: *Dokploy Server Restarted*",
+								pretext: ":white_check_mark: *openhost Server Restarted*",
 								fields: [
 									{
 										title: "Time",
@@ -165,17 +165,17 @@ export const sendDokployRestartNotifications = async () => {
 
 				if (mattermost) {
 					await sendMattermostNotification(mattermost, {
-						text: `**✅ Dokploy Server Restarted**\n\n**Date:** ${format(date, "PP")}\n**Time:** ${format(date, "pp")}`,
+						text: `**✅ openhost Server Restarted**\n\n**Date:** ${format(date, "PP")}\n**Time:** ${format(date, "pp")}`,
 						channel: mattermost.channel,
-						username: mattermost.username || "Dokploy",
+						username: mattermost.username || "openhost",
 					});
 				}
 
 				if (custom) {
 					try {
 						await sendCustomNotification(custom, {
-							title: "Dokploy Server Restarted",
-							message: "Dokploy server has been restarted successfully",
+							title: "openhost Server Restarted",
+							message: "openhost server has been restarted successfully",
 							timestamp: date.toISOString(),
 							date: date.toLocaleString(),
 							status: "success",
@@ -206,7 +206,7 @@ export const sendDokployRestartNotifications = async () => {
 							header: {
 								title: {
 									tag: "plain_text",
-									content: "✅ Dokploy Server Restarted",
+									content: "✅ openhost Server Restarted",
 								},
 								subtitle: {
 									tag: "plain_text",
@@ -264,14 +264,14 @@ export const sendDokployRestartNotifications = async () => {
 				if (pushover) {
 					await sendPushoverNotification(
 						pushover,
-						"Dokploy Server Restarted",
+						"openhost Server Restarted",
 						`Date: ${date.toLocaleString()}`,
 					);
 				}
 
 				if (teams) {
 					await sendTeamsNotification(teams, {
-						title: "✅ Dokploy Server Restarted",
+						title: "✅ openhost Server Restarted",
 						facts: [
 							{ name: "Status", value: "Successful" },
 							{ name: "Restart Time", value: format(date, "PP pp") },
@@ -283,6 +283,6 @@ export const sendDokployRestartNotifications = async () => {
 			}
 		}
 	} catch (error) {
-		console.error("[Dokploy] Restart notifications failed:", error);
+		console.error("[openhost] Restart notifications failed:", error);
 	}
 };

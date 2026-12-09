@@ -1,16 +1,17 @@
-import { Download, ExternalLink, FileText, Loader2 } from "lucide-react";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
+import Table, { type TableProps } from "@cloudscape-design/components/table";
 import type Stripe from "stripe";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
-import { api } from "~/utils/api";
+import { api, type RouterOutputs } from "~/utils/api";
+
+type Invoice = RouterOutputs["stripe"]["getInvoices"][number];
 
 const formatDate = (timestamp: number | null) => {
 	if (!timestamp) return "-";
@@ -21,117 +22,147 @@ const formatDate = (timestamp: number | null) => {
 	});
 };
 
-const formatAmount = (amount: number, currency: string) => {
-	return new Intl.NumberFormat("en-US", {
+const formatAmount = (amount: number, currency: string) =>
+	new Intl.NumberFormat("en-US", {
 		style: "currency",
 		currency: currency.toUpperCase(),
 	}).format(amount / 100);
+
+const STATUS: Record<
+	Stripe.Invoice.Status,
+	{ label: string; type: StatusIndicatorProps.Type }
+> = {
+	paid: { label: "Paid", type: "success" },
+	open: { label: "Open", type: "pending" },
+	draft: { label: "Draft", type: "stopped" },
+	void: { label: "Void", type: "error" },
+	uncollectible: { label: "Uncollectible", type: "error" },
 };
 
-const getStatusBadge = (status: Stripe.Invoice.Status | null) => {
-	const statusConfig: Record<
-		Stripe.Invoice.Status,
-		{ label: string; variant: "default" | "secondary" | "destructive" }
-	> = {
-		paid: { label: "Paid", variant: "default" },
-		open: { label: "Open", variant: "secondary" },
-		draft: { label: "Draft", variant: "secondary" },
-		void: { label: "Void", variant: "destructive" },
-		uncollectible: { label: "Uncollectible", variant: "destructive" },
-	};
-
-	if (!status) {
-		return <Badge variant="secondary">Unknown</Badge>;
-	}
-
-	const config = statusConfig[status] || {
-		label: status,
-		variant: "secondary" as const,
-	};
-
-	return <Badge variant={config.variant}>{config.label}</Badge>;
+const InvoiceStatus = ({
+	status,
+}: {
+	status: Stripe.Invoice.Status | null;
+}) => {
+	const config = status
+		? (STATUS[status] ?? { label: status, type: "info" as const })
+		: { label: "Unknown", type: "info" as const };
+	return <StatusIndicator type={config.type}>{config.label}</StatusIndicator>;
 };
+
+const COLUMNS: TableProps.ColumnDefinition<Invoice>[] = [
+	{
+		id: "number",
+		header: "Invoice",
+		isRowHeader: true,
+		cell: (i) => i.number || i.id.slice(0, 12),
+	},
+	{
+		id: "created",
+		header: "Date",
+		sortingComparator: (a, b) => (a.created ?? 0) - (b.created ?? 0),
+		cell: (i) => formatDate(i.created),
+	},
+	{
+		id: "due",
+		header: "Due date",
+		sortingComparator: (a, b) => (a.dueDate ?? 0) - (b.dueDate ?? 0),
+		cell: (i) => formatDate(i.dueDate),
+	},
+	{
+		id: "amount",
+		header: "Amount",
+		sortingComparator: (a, b) => a.amountDue - b.amountDue,
+		cell: (i) => formatAmount(i.amountDue, i.currency),
+	},
+	{
+		id: "status",
+		header: "Status",
+		cell: (i) => <InvoiceStatus status={i.status} />,
+	},
+];
 
 export const ShowInvoices = () => {
-	const { data: invoices, isPending } = api.stripe.getInvoices.useQuery();
+	const {
+		data: invoices,
+		isPending,
+		isFetching,
+		refetch,
+	} = api.stripe.getInvoices.useQuery();
+
+	const { items, collectionProps } = useCollection(invoices ?? [], {
+		selection: { trackBy: "id", keepSelection: false },
+		sorting: {},
+	});
+	const selected = collectionProps.selectedItems?.[0];
 
 	return (
-		<div className="space-y-4">
-			{isPending ? (
-				<div className="flex items-center justify-center min-h-[20vh]">
-					<span className="text-base text-muted-foreground flex flex-row gap-3 items-center">
-						Loading invoices...
-						<Loader2 className="animate-spin" />
-					</span>
-				</div>
-			) : invoices && invoices.length > 0 ? (
-				<div className="rounded-md border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Invoice</TableHead>
-								<TableHead>Date</TableHead>
-								<TableHead>Due Date</TableHead>
-								<TableHead>Amount</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{invoices.map((invoice) => (
-								<TableRow key={invoice.id}>
-									<TableCell className="font-medium">
-										{invoice.number || invoice.id.slice(0, 12)}
-									</TableCell>
-									<TableCell>{formatDate(invoice.created)}</TableCell>
-									<TableCell>{formatDate(invoice.dueDate)}</TableCell>
-									<TableCell>
-										{formatAmount(invoice.amountDue, invoice.currency)}
-									</TableCell>
-									<TableCell>{getStatusBadge(invoice.status)}</TableCell>
-									<TableCell className="text-right">
-										<div className="flex justify-end gap-2">
-											{invoice.hostedInvoiceUrl && (
-												<Button
-													variant="outline"
-													size="sm"
-													onClick={() =>
-														window.open(
-															invoice.hostedInvoiceUrl || "",
-															"_blank",
-														)
-													}
-												>
-													<ExternalLink className="h-4 w-4" />
-												</Button>
-											)}
-											{invoice.invoicePdf && (
-												<Button
-													variant="outline"
-													size="sm"
-													onClick={() =>
-														window.open(invoice.invoicePdf || "", "_blank")
-													}
-												>
-													<Download className="h-4 w-4" />
-												</Button>
-											)}
-										</div>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
-			) : (
-				<div className="flex flex-col items-center justify-center min-h-[20vh] gap-2">
-					<FileText className="size-12 text-muted-foreground" />
-					<p className="text-base text-muted-foreground">No invoices found</p>
-					<p className="text-sm text-muted-foreground">
-						Your invoices will appear here once you have a subscription
-					</p>
-				</div>
-			)}
-		</div>
+		<Table
+			{...collectionProps}
+			trackBy="id"
+			selectionType="single"
+			ariaLabels={{
+				selectionGroupLabel: "Invoice selection",
+				itemSelectionLabel: (_, i) => `Select ${i.number || i.id}`,
+			}}
+			items={items}
+			loading={isPending}
+			loadingText="Loading invoices"
+			columnDefinitions={COLUMNS}
+			header={
+				<Header
+					variant="h2"
+					counter={isPending ? undefined : `(${invoices?.length ?? 0})`}
+					actions={
+						<SpaceBetween direction="horizontal" size="xs">
+							<Button
+								iconName="refresh"
+								ariaLabel="Refresh invoices"
+								loading={isFetching && !isPending}
+								onClick={() => void refetch()}
+							/>
+							<ButtonDropdown
+								disabled={!selected}
+								items={[
+									{
+										id: "view",
+										text: "View invoice",
+										external: true,
+										disabled: !selected?.hostedInvoiceUrl,
+									},
+									{
+										id: "download",
+										text: "Download PDF",
+										iconName: "download",
+										disabled: !selected?.invoicePdf,
+									},
+								]}
+								onItemClick={({ detail }) => {
+									const url =
+										detail.id === "view"
+											? selected?.hostedInvoiceUrl
+											: selected?.invoicePdf;
+									if (url) window.open(url, "_blank");
+								}}
+							>
+								Actions
+							</ButtonDropdown>
+						</SpaceBetween>
+					}
+				>
+					Invoices
+				</Header>
+			}
+			empty={
+				<Box textAlign="center" color="inherit">
+					<SpaceBetween size="xxs">
+						<b>No invoices</b>
+						<Box variant="p" color="inherit">
+							Your invoices will appear here once you have a subscription.
+						</Box>
+					</SpaceBetween>
+				</Box>
+			}
+		/>
 	);
 };

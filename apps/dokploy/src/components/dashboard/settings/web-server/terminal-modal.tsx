@@ -1,14 +1,12 @@
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Spinner from "@cloudscape-design/components/spinner";
 import type React from "react";
 import { lazy, Suspense, useEffect, useState } from "react";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 import LocalServerConfig from "./local-server-config";
 
@@ -23,23 +21,32 @@ const getTerminalKey = () => {
 interface Props {
 	children?: React.ReactNode;
 	serverId: string;
+	/** Ignored: `children` is always the trigger now. Kept for old callers. */
 	asButton?: boolean;
 	defaultOpen?: boolean;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 export const TerminalModal = ({
 	children,
 	serverId,
-	asButton = false,
 	defaultOpen = false,
+	open,
+	onOpenChange,
 }: Props) => {
 	const [terminalKey, setTerminalKey] = useState<string>(() =>
 		getTerminalKey(),
 	);
-	const [isOpen, setIsOpen] = useState(defaultOpen);
+	const [ownOpen, setOwnOpen] = useState(defaultOpen);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 
 	useEffect(() => {
-		if (defaultOpen) setIsOpen(true);
+		if (defaultOpen) setOwnOpen(true);
 	}, [defaultOpen]);
 	const isLocalServer = serverId === "local";
 
@@ -51,44 +58,45 @@ export const TerminalModal = ({
 	);
 
 	const handleLocalServerConfigSave = () => {
-		// Rerender Terminal component to reconnect using new component key when saving local server config
+		// A new key remounts the terminal so it reconnects with the saved settings.
 		setTerminalKey(getTerminalKey());
 	};
 
+	const trigger =
+		children ?? (open === undefined ? <Button>Terminal</Button> : null);
+
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			{asButton ? (
-				<DialogTrigger asChild>{children}</DialogTrigger>
-			) : (
-				<DropdownMenuItem
-					className="w-full cursor-pointer space-x-3"
-					onSelect={(e) => {
-						e.preventDefault();
-						setIsOpen(true);
-					}}
-				>
-					{children}
-				</DropdownMenuItem>
-			)}
-			<DialogContent
-				className="sm:max-w-7xl"
-				onEscapeKeyDown={(event) => event.preventDefault()}
+		<>
+			{trigger && <Trigger onOpen={() => setVisible(true)}>{trigger}</Trigger>}
+			<Modal
+				visible={visible}
+				// Escape belongs to the shell running in the terminal.
+				onDismiss={({ detail }) => {
+					if (detail.reason !== "keyboard") setVisible(false);
+				}}
+				size="max"
+				header={
+					<Header description="A shell on the server, in your browser.">
+						Terminal ({data?.name ?? serverId})
+					</Header>
+				}
+				footer={
+					<ModalFooter onCancel={() => setVisible(false)} cancelLabel="Close" />
+				}
 			>
-				<DialogHeader className="flex flex-col gap-1">
-					<DialogTitle>Terminal ({data?.name ?? serverId})</DialogTitle>
-					<DialogDescription>Easy way to access the server</DialogDescription>
-				</DialogHeader>
-
-				{isLocalServer && (
-					<LocalServerConfig onSave={handleLocalServerConfigSave} />
+				{visible && (
+					<SpaceBetween size="m">
+						{isLocalServer && (
+							<LocalServerConfig onSave={handleLocalServerConfigSave} />
+						)}
+						<div className="h-[552px]">
+							<Suspense fallback={<Spinner />}>
+								<Terminal id="terminal" key={terminalKey} serverId={serverId} />
+							</Suspense>
+						</div>
+					</SpaceBetween>
 				)}
-
-				<div className="flex flex-col gap-4 h-[552px]">
-					<Suspense>
-						<Terminal id="terminal" key={terminalKey} serverId={serverId} />
-					</Suspense>
-				</div>
-			</DialogContent>
-		</Dialog>
+			</Modal>
+		</>
 	);
 };

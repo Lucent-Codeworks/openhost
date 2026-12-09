@@ -1,18 +1,10 @@
-import { AlertTriangle, DatabaseIcon } from "lucide-react";
-import { toast } from "sonner";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "~/components/ui/alert-dialog";
-import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { notify } from "~/components/console/notify";
+import { DialogAction } from "~/components/shared/dialog-action";
 import { api } from "~/utils/api";
 
 interface Props {
@@ -44,78 +36,44 @@ export const RebuildDatabase = ({ id, type }: Props) => {
 				postgresId: type === "postgres" ? id : "",
 				redisId: type === "redis" ? id : "",
 			});
-			toast.success("Database rebuilt successfully");
+			notify("success", { header: "Database rebuilt" });
 			await utils.invalidate();
 		} catch (error) {
-			toast.error("Error rebuilding database", {
-				description: error instanceof Error ? error.message : "Unknown error",
+			notify("error", {
+				header: "Couldn't rebuild the database",
+				content: error instanceof Error ? error.message : "Unknown error",
 			});
 		}
 	};
 
 	return (
-		<Card className="bg-background border-destructive/50">
-			<CardHeader>
-				<CardTitle className="text-xl flex items-center gap-2">
-					<AlertTriangle className="h-5 w-5 text-destructive" />
-					Danger Zone
-				</CardTitle>
-			</CardHeader>
-			<CardContent>
-				<div className="flex flex-col gap-4">
-					<div className="flex flex-col gap-2">
-						<h3 className="text-base font-semibold">Rebuild Database</h3>
-						<p className="text-sm text-muted-foreground">
-							This action will completely reset your database to its initial
-							state. All data, tables, and configurations will be removed.
-						</p>
-					</div>
-					<AlertDialog>
-						<AlertDialogTrigger asChild>
-							<Button
-								isLoading={isPending}
-								variant="outline"
-								className="w-full border-destructive/50 hover:bg-destructive/10 hover:text-destructive text-destructive"
-							>
-								<DatabaseIcon className="mr-2 h-4 w-4" />
-								Rebuild Database
-							</Button>
-						</AlertDialogTrigger>
-						<AlertDialogContent>
-							<AlertDialogHeader>
-								<AlertDialogTitle className="flex items-center gap-2">
-									<AlertTriangle className="h-5 w-5 text-destructive" />
-									Are you absolutely sure?
-								</AlertDialogTitle>
-								<AlertDialogDescription asChild>
-									<div className="space-y-2">
-										<p>This action will:</p>
-										<ul className="list-disc list-inside space-y-1">
-											<li>Stop the current database service</li>
-											<li>Delete all existing data and volumes</li>
-											<li>Reset to the default configuration</li>
-											<li>Restart the service with a clean state</li>
-										</ul>
-										<p className="font-medium text-destructive mt-4">
-											This action cannot be undone.
-										</p>
-									</div>
-								</AlertDialogDescription>
-							</AlertDialogHeader>
-							<AlertDialogFooter>
-								<AlertDialogCancel>Cancel</AlertDialogCancel>
-								<AlertDialogAction
-									onClick={handleRebuild}
-									disabled={isPending}
-									variant="destructive"
-								>
-									Yes, rebuild database
-								</AlertDialogAction>
-							</AlertDialogFooter>
-						</AlertDialogContent>
-					</AlertDialog>
-				</div>
-			</CardContent>
-		</Card>
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description="Actions here permanently remove data."
+				>
+					Danger zone
+				</Header>
+			}
+		>
+			<div className="flex flex-wrap items-center justify-between gap-4">
+				<SpaceBetween size="xxs">
+					<Box variant="h3">Rebuild database</Box>
+					<Box variant="p" color="text-body-secondary">
+						Resets the database to its initial state. All data, tables and
+						configuration are removed.
+					</Box>
+				</SpaceBetween>
+				<DialogAction
+					title="Rebuild database?"
+					confirmLabel="Rebuild database"
+					description="This stops the service, deletes all existing data and volumes, resets it to the default configuration and restarts it with a clean state. You can't undo this action."
+					onClick={handleRebuild}
+				>
+					<Button loading={isPending}>Rebuild database</Button>
+				</DialogAction>
+			</div>
+		</Container>
 	);
 };

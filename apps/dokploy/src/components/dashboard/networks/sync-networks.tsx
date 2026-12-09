@@ -1,303 +1,273 @@
-"use client";
-
-import { Loader2, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
 import { useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Separator } from "~/components/ui/separator";
-import { api } from "~/utils/api";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { api, type RouterOutputs } from "~/utils/api";
+
+type Importable =
+	RouterOutputs["network"]["networksToSync"]["importable"][number];
 
 interface Props {
 	serverId?: string;
 }
 
+const errorText = (error: unknown) =>
+	error instanceof Error ? error.message : "Unknown error";
+
 export const SyncNetworks = ({ serverId }: Props) => {
 	const [open, setOpen] = useState(false);
-	const [selected, setSelected] = useState<Set<string>>(new Set());
+	const [selected, setSelected] = useState<Importable[]>([]);
 	const utils = api.useUtils();
 
 	const { data, isLoading, error, refetch } =
 		api.network.networksToSync.useQuery({ serverId }, { enabled: open });
-
 	const importMutation = api.network.import.useMutation();
 	const removeMutation = api.network.remove.useMutation();
 	const recreateMutation = api.network.recreate.useMutation();
 	const resyncMutation = api.network.resync.useMutation();
 
-	const toggleSelected = (name: string) => {
-		setSelected((prev) => {
-			const next = new Set(prev);
-			if (next.has(name)) {
-				next.delete(name);
-			} else {
-				next.add(name);
-			}
-			return next;
-		});
+	const close = () => {
+		setOpen(false);
+		setSelected([]);
+	};
+
+	const refresh = async () => {
+		await utils.network.all.invalidate();
+		await utils.network.networksToSync.invalidate();
+		await refetch();
 	};
 
 	const onImport = async () => {
 		try {
 			const result = await importMutation.mutateAsync({
 				serverId,
-				names: Array.from(selected),
+				names: selected.map((s) => s.name),
 			});
-
-			if (result.imported.length > 0) {
-				toast.success(`Imported ${result.imported.length} network(s)`);
-			}
-			for (const failure of result.errors) {
-				toast.error(`Could not import "${failure.name}"`, {
-					description: failure.error,
+			if (result.imported.length > 0)
+				notify("success", {
+					header: `Imported ${result.imported.length} ${result.imported.length === 1 ? "network" : "networks"}`,
 				});
-			}
-
-			setSelected(new Set());
+			for (const failure of result.errors)
+				notify("error", {
+					header: `Couldn't import ${failure.name}`,
+					content: failure.error,
+				});
 			await utils.network.all.invalidate();
-
-			setOpen(false);
-			await refetch();
-		} catch (error) {
-			toast.error("Error importing networks", {
-				description: error instanceof Error ? error.message : "Unknown error",
+			close();
+		} catch (err) {
+			notify("error", {
+				header: "Couldn't import the networks",
+				content: errorText(err),
 			});
 		}
 	};
 
-	const onRemoveStale = async (networkId: string, name: string) => {
+	const run = async (
+		action: () => Promise<unknown>,
+		success: string,
+		failure: string,
+	) => {
 		try {
-			await removeMutation.mutateAsync({ networkId });
-			toast.success(`Removed stale record "${name}"`);
-			await utils.network.all.invalidate();
-			await refetch();
-		} catch (error) {
-			toast.error("Error removing record", {
-				description: error instanceof Error ? error.message : "Unknown error",
-			});
-		}
-	};
-
-	const onRecreate = async (networkId: string, name: string) => {
-		try {
-			await recreateMutation.mutateAsync({ networkId });
-			toast.success(`Network "${name}" recreated in Docker`);
-			await utils.network.all.invalidate();
-			await utils.network.networksToSync.invalidate();
-			await refetch();
-		} catch (error) {
-			toast.error("Error recreating network", {
-				description: error instanceof Error ? error.message : "Unknown error",
-			});
-		}
-	};
-
-	const onResync = async (networkId: string, name: string) => {
-		try {
-			await resyncMutation.mutateAsync({ networkId });
-			toast.success(`Network "${name}" updated from Docker`);
-			await utils.network.all.invalidate();
-			await utils.network.networksToSync.invalidate();
-			await refetch();
-		} catch (error) {
-			toast.error("Error updating network", {
-				description: error instanceof Error ? error.message : "Unknown error",
-			});
+			await action();
+			notify("success", { header: success });
+			await refresh();
+		} catch (err) {
+			notify("error", { header: failure, content: errorText(err) });
 		}
 	};
 
 	return (
-		<Dialog
-			open={open}
-			onOpenChange={(value) => {
-				setOpen(value);
-				if (!value) setSelected(new Set());
-			}}
-		>
-			<DialogTrigger asChild>
-				<Button variant="outline">
-					<RefreshCw className="size-4" />
-					Sync
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						<RefreshCw className="size-5 text-muted-foreground" />
+		<>
+			<Button iconName="refresh" onClick={() => setOpen(true)}>
+				Sync
+			</Button>
+			<Modal
+				visible={open}
+				onDismiss={close}
+				size="large"
+				header={
+					<Header description="Import networks that exist in Docker but aren't tracked here, and clean up records whose network is gone.">
 						Sync networks
-					</DialogTitle>
-					<DialogDescription>
-						Import networks that exist in Docker but not in Dokploy, and clean
-						up records whose network no longer exists.
-					</DialogDescription>
-				</DialogHeader>
-
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={close}
+						cancelLabel="Close"
+						primaryLabel={`Import selected (${selected.length})`}
+						onPrimary={onImport}
+						loading={importMutation.isPending}
+						disabled={selected.length === 0}
+					/>
+				}
+			>
 				{error ? (
-					<AlertBlock type="error">{error.message}</AlertBlock>
+					<Alert type="error">{error.message}</Alert>
 				) : isLoading ? (
-					<div className="flex flex-row gap-2 items-center justify-center py-10 text-sm text-muted-foreground">
-						<span>Scanning Docker networks...</span>
-						<Loader2 className="animate-spin size-4" />
-					</div>
+					<StatusIndicator type="loading">
+						Scanning Docker networks
+					</StatusIndicator>
 				) : (
-					<div className="flex flex-col gap-4">
-						<div className="flex flex-col gap-2">
-							<span className="text-sm font-medium">
-								Found in Docker ({data?.importable.length ?? 0})
-							</span>
-							{data?.importable.length ? (
-								data.importable.map((dockerNetwork) => (
-									<label
-										key={dockerNetwork.name}
-										htmlFor={`import-network-${dockerNetwork.name}`}
-										className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3"
-									>
-										<div className="flex items-center gap-3">
-											<Checkbox
-												id={`import-network-${dockerNetwork.name}`}
-												checked={selected.has(dockerNetwork.name)}
-												onCheckedChange={() =>
-													toggleSelected(dockerNetwork.name)
-												}
-											/>
-											<div className="flex flex-col">
-												<span className="text-sm font-medium">
-													{dockerNetwork.name}
-												</span>
-												{dockerNetwork.subnets.length > 0 && (
-													<span className="text-xs text-muted-foreground">
-														{dockerNetwork.subnets.join(" · ")}
-													</span>
-												)}
-											</div>
-										</div>
-										<Badge variant="outline">{dockerNetwork.driver}</Badge>
-									</label>
-								))
-							) : (
-								<span className="text-sm text-muted-foreground">
-									Nothing to import — everything is in sync.
-								</span>
-							)}
-						</div>
-
+					<SpaceBetween size="l">
+						<Table
+							variant="embedded"
+							selectionType="multi"
+							selectedItems={selected}
+							onSelectionChange={({ detail }) =>
+								setSelected(detail.selectedItems)
+							}
+							items={data?.importable ?? []}
+							trackBy="name"
+							header={
+								<Header
+									variant="h3"
+									counter={`(${data?.importable.length ?? 0})`}
+								>
+									Found in Docker
+								</Header>
+							}
+							empty={
+								<Box textAlign="center" color="inherit">
+									Nothing to import. Everything is in sync.
+								</Box>
+							}
+							columnDefinitions={[
+								{
+									id: "name",
+									header: "Name",
+									isRowHeader: true,
+									cell: (n) => n.name,
+								},
+								{ id: "driver", header: "Driver", cell: (n) => n.driver },
+								{
+									id: "subnets",
+									header: "Subnets",
+									cell: (n) => n.subnets.join(", ") || "-",
+								},
+							]}
+						/>
 						{!!data?.changed.length && (
-							<>
-								<Separator />
-								<div className="flex flex-col gap-2">
-									<span className="text-sm font-medium">
-										Changed ({data.changed.length})
-									</span>
-									<span className="text-xs text-muted-foreground">
-										These networks were deleted and recreated in Docker under
-										the same name — attributes in Dokploy are outdated.
-									</span>
-									{data.changed.map((changed) => (
-										<div
-											key={changed.networkId}
-											className="flex items-center justify-between gap-3 rounded-lg border border-dashed p-3"
-										>
-											<div className="flex items-center gap-3">
-												<span className="text-sm">{changed.name}</span>
-												{changed.driver && (
-													<Badge variant="outline">{changed.driver}</Badge>
-												)}
-											</div>
+							<Table
+								variant="embedded"
+								items={data.changed}
+								trackBy="networkId"
+								header={
+									<Header
+										variant="h3"
+										counter={`(${data.changed.length})`}
+										description="Deleted and recreated in Docker under the same name, so the stored attributes are outdated."
+									>
+										Changed
+									</Header>
+								}
+								columnDefinitions={[
+									{
+										id: "name",
+										header: "Name",
+										isRowHeader: true,
+										cell: (n) => n.name,
+									},
+									{
+										id: "driver",
+										header: "Driver",
+										cell: (n) => n.driver ?? "-",
+									},
+									{
+										id: "action",
+										header: <span className="sr-only">Action</span>,
+										cell: (n) => (
 											<Button
-												variant="outline"
-												size="xs"
-												isLoading={resyncMutation.isPending}
+												loading={resyncMutation.isPending}
 												onClick={() =>
-													onResync(changed.networkId, changed.name)
+													run(
+														() =>
+															resyncMutation.mutateAsync({
+																networkId: n.networkId,
+															}),
+														`${n.name} updated from Docker`,
+														`Couldn't update ${n.name}`,
+													)
 												}
 											>
-												<RotateCcw className="size-3.5" />
 												Update
 											</Button>
-										</div>
-									))}
-								</div>
-							</>
+										),
+									},
+								]}
+							/>
 						)}
-
 						{!!data?.missing.length && (
-							<>
-								<Separator />
-								<div className="flex flex-col gap-2">
-									<span className="text-sm font-medium">
-										Missing in Docker ({data.missing.length})
-									</span>
-									<span className="text-xs text-muted-foreground">
-										These records exist in Dokploy but their network is gone
-										from Docker.
-									</span>
-									{data.missing.map((stale) => (
-										<div
-											key={stale.networkId}
-											className="flex items-center justify-between gap-3 rounded-lg border border-dashed p-3"
-										>
-											<span className="text-sm">{stale.name}</span>
-											<div className="flex items-center gap-2">
+							<Table
+								variant="embedded"
+								items={data.missing}
+								trackBy="networkId"
+								header={
+									<Header
+										variant="h3"
+										counter={`(${data.missing.length})`}
+										description="Tracked here, but the network is gone from Docker."
+									>
+										Missing in Docker
+									</Header>
+								}
+								columnDefinitions={[
+									{
+										id: "name",
+										header: "Name",
+										isRowHeader: true,
+										cell: (n) => n.name,
+									},
+									{
+										id: "actions",
+										header: <span className="sr-only">Actions</span>,
+										cell: (n) => (
+											<SpaceBetween direction="horizontal" size="xs">
 												<Button
-													variant="outline"
-													size="xs"
-													isLoading={recreateMutation.isPending}
+													loading={recreateMutation.isPending}
 													onClick={() =>
-														onRecreate(stale.networkId, stale.name)
+														run(
+															() =>
+																recreateMutation.mutateAsync({
+																	networkId: n.networkId,
+																}),
+															`${n.name} recreated in Docker`,
+															`Couldn't recreate ${n.name}`,
+														)
 													}
 												>
-													<RotateCcw className="size-3.5" />
 													Recreate
 												</Button>
 												<Button
-													variant="ghost"
-													size="icon-sm"
-													aria-label={`Remove stale record ${stale.name}`}
-													isLoading={removeMutation.isPending}
+													loading={removeMutation.isPending}
 													onClick={() =>
-														onRemoveStale(stale.networkId, stale.name)
+														run(
+															() =>
+																removeMutation.mutateAsync({
+																	networkId: n.networkId,
+																}),
+															`Removed the record for ${n.name}`,
+															`Couldn't remove ${n.name}`,
+														)
 													}
 												>
-													<Trash2 className="size-4 text-destructive" />
+													Remove record
 												</Button>
-											</div>
-										</div>
-									))}
-								</div>
-							</>
+											</SpaceBetween>
+										),
+									},
+								]}
+							/>
 						)}
-					</div>
+					</SpaceBetween>
 				)}
-
-				<DialogFooter>
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => setOpen(false)}
-					>
-						Close
-					</Button>
-					<Button
-						type="button"
-						disabled={selected.size === 0}
-						isLoading={importMutation.isPending}
-						onClick={onImport}
-					>
-						Import selected ({selected.size})
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+			</Modal>
+		</>
 	);
 };

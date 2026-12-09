@@ -83,48 +83,6 @@ export const webServerSettings = pgTable("webServerSettings", {
 				},
 			},
 		}),
-	// Whitelabeling Configuration (Enterprise / Proprietary)
-	whitelabelingConfig: jsonb("whitelabelingConfig")
-		.$type<{
-			appName: string | null;
-			appDescription: string | null;
-			logoUrl: string | null;
-			faviconUrl: string | null;
-			customCss: string | null;
-			loginLogoUrl: string | null;
-			supportUrl: string | null;
-			docsUrl: string | null;
-			errorPageTitle: string | null;
-			errorPageDescription: string | null;
-			footerText: string | null;
-			ogImageUrl: string | null;
-			passwordResetGuide: string | null;
-			supportEmail: string | null;
-			logoLightUrl: string | null;
-			loginLogoLightUrl: string | null;
-			faviconLightUrl: string | null;
-			dualModeBranding: boolean;
-		}>()
-		.default({
-			appName: null,
-			appDescription: null,
-			logoUrl: null,
-			faviconUrl: null,
-			customCss: null,
-			loginLogoUrl: null,
-			supportUrl: null,
-			docsUrl: null,
-			errorPageTitle: null,
-			errorPageDescription: null,
-			footerText: null,
-			ogImageUrl: null,
-			passwordResetGuide: null,
-			supportEmail: null,
-			logoLightUrl: null,
-			loginLogoLightUrl: null,
-			faviconLightUrl: null,
-			dualModeBranding: false,
-		}),
 	// Deployment Configuration (self-hosted only)
 	remoteServersOnly: boolean("remoteServersOnly").notNull().default(false),
 	// Concurrent builds on the local web server
@@ -240,39 +198,6 @@ export const apiSaveSSHKey = z
 export const apiUpdateDockerCleanup = z.object({
 	enableDockerCleanup: z.boolean(),
 	serverId: z.string().optional(),
-});
-
-// Whitelabeling validation schemas
-const safeUrl = z
-	.string()
-	.refine((url) => /^https?:\/\//i.test(url), {
-		message: "Only http:// and https:// URLs are allowed",
-	})
-	.nullable();
-
-export const whitelabelingConfigSchema = z.object({
-	appName: z.string().nullable(),
-	appDescription: z.string().nullable(),
-	logoUrl: safeUrl,
-	faviconUrl: safeUrl,
-	customCss: z.string().nullable(),
-	loginLogoUrl: safeUrl,
-	supportUrl: safeUrl,
-	docsUrl: safeUrl,
-	errorPageTitle: z.string().nullable(),
-	errorPageDescription: z.string().nullable(),
-	footerText: z.string().nullable(),
-	ogImageUrl: safeUrl,
-	passwordResetGuide: z.string().nullable(),
-	supportEmail: z.string().email().nullable(),
-	logoLightUrl: safeUrl,
-	loginLogoLightUrl: safeUrl,
-	faviconLightUrl: safeUrl,
-	dualModeBranding: z.boolean(),
-});
-
-export const apiUpdateWhitelabeling = z.object({
-	whitelabelingConfig: whitelabelingConfigSchema,
 });
 
 export const apiUpdateWebServerMonitoring = z.object({

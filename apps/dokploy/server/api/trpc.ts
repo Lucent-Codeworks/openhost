@@ -10,7 +10,7 @@
 import { IS_CLOUD } from "@dokploy/server/constants";
 // import { getServerAuthSession } from "@/server/auth";
 import { db } from "@dokploy/server/db";
-import { hasValidLicense, isInstanceOwner } from "@dokploy/server/index";
+import { isInstanceOwner } from "@dokploy/server/index";
 import type { statements } from "@dokploy/server/lib/access-control";
 import {
 	emitAuditEvent,
@@ -53,8 +53,6 @@ interface CreateContextOptions {
 		| (User & {
 				role: "member" | "admin" | "owner";
 				ownerId: string;
-				enableEnterpriseFeatures: boolean;
-				isValidEnterpriseLicense: boolean;
 		  })
 		| null;
 	session:
@@ -188,7 +186,7 @@ const auditedProcedure = t.procedure.use(
 	},
 );
 
-const ROUTERS_WITHOUT_PLAN = ["stripe.", "cloudServer.", "sensitiveAction."];
+const ROUTERS_WITHOUT_PLAN = ["stripe.", "sensitiveAction."];
 
 const PATHS_WITHOUT_PLAN = new Set([
 	"user.get",
@@ -207,12 +205,9 @@ const PATHS_WITHOUT_PLAN = new Set([
 	"organization.one",
 	"organization.active",
 	"organization.setDefault",
-	"whitelabeling.get",
-	"whitelabeling.getPublic",
 	"settings.isCloud",
 	"settings.getDokployVersion",
 	"settings.getPostHogConfig",
-	"licenseKey.haveValidLicenseKey",
 	"project.onboardingStatus",
 	"project.saveOnboardingStep",
 	"project.completeOnboarding",
@@ -315,39 +310,6 @@ export const ownerProcedure = adminProcedure.use(({ ctx, next }) => {
 	return next();
 });
 
-/**
- * Requires admin/owner role AND enterprise enabled with a license key in DB.
- * Does NOT call the license server on every request; full validation (haveValidLicenseKey)
- * is used in the UI gate and when activating/validating keys.
- */
-export const enterpriseProcedure = planProcedure.use(async ({ ctx, next }) => {
-	if (
-		!ctx.session ||
-		!ctx.user ||
-		(ctx.user.role !== "owner" && ctx.user.role !== "admin")
-	) {
-		throw new TRPCError({ code: "UNAUTHORIZED" });
-	}
-
-	const hasValidLicenseResult = await hasValidLicense(
-		ctx.session.activeOrganizationId,
-	);
-
-	if (!hasValidLicenseResult) {
-		throw new TRPCError({
-			code: "FORBIDDEN",
-			message: "Valid enterprise license required",
-		});
-	}
-
-	return next({
-		ctx: {
-			session: ctx.session,
-			user: ctx.user,
-		},
-	});
-});
-
 export const selfHostedProcedure = protectedProcedure.use(({ next }) => {
 	if (IS_CLOUD) {
 		throw new TRPCError({
@@ -391,9 +353,9 @@ export const requireSensitiveVerification = t.middleware(
  *
  * Verifies the caller has the required resource+action permission before the
  * handler runs. Works for all role types:
- * - owner / admin  → always granted (static roles, no license needed)
- * - member         → legacy boolean fields (no license needed)
- * - custom role    → enterprise license verified automatically inside resolveRole
+ * - owner / admin  → always granted
+ * - member         → legacy boolean fields
+ * - custom role    → permissions from the organization's custom role
  *
  * Usage:
  *   create: withPermission("project", "create")

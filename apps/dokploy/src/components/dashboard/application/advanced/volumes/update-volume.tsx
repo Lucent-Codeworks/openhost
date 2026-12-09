@@ -1,79 +1,30 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBoxIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
-import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
-
-const mountSchema = z.object({
-	mountPath: z.string().min(1, "Mount path required"),
-});
-
-const mySchema = z.discriminatedUnion("type", [
-	z
-		.object({
-			type: z.literal("bind"),
-			hostPath: z.string().min(1, "Host path required"),
-		})
-		.merge(mountSchema),
-	z
-		.object({
-			type: z.literal("volume"),
-			volumeName: z
-				.string()
-				.min(1, "Volume name required")
-				.regex(
-					/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/,
-					"Invalid volume name. Use letters, numbers, '._-' and start with a letter/number.",
-				),
-		})
-		.merge(mountSchema),
-	z
-		.object({
-			type: z.literal("file"),
-			content: z.string().optional(),
-			filePath: z.string().min(1, "File path required"),
-		})
-		.merge(mountSchema),
-]);
-
-type UpdateMount = z.infer<typeof mySchema>;
+import {
+	MountFields,
+	type MountServiceType,
+	type MountValues,
+	mountSchema,
+} from "./mount-fields";
 
 interface Props {
 	mountId: string;
-	type: "bind" | "volume" | "file";
+	type: MountValues["type"];
 	refetch: () => void;
-	serviceType:
-		| "application"
-		| "compose"
-		| "libsql"
-		| "mariadb"
-		| "mongo"
-		| "mysql"
-		| "postgres"
-		| "redis";
+	serviceType: MountServiceType;
+	/** Replaces the default button, e.g. with a menu item. */
+	trigger?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 export const UpdateVolume = ({
@@ -81,265 +32,127 @@ export const UpdateVolume = ({
 	type,
 	refetch,
 	serviceType,
+	trigger,
+	open,
+	onOpenChange,
 }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
-	const _utils = api.useUtils();
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const { mutateAsync, isPending, error, isError, reset } =
+		api.mounts.update.useMutation();
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+		reset();
+	};
+
 	const { data } = api.mounts.one.useQuery(
-		{
-			mountId,
-		},
-		{
-			enabled: !!mountId,
-		},
+		{ mountId },
+		{ enabled: !!mountId && visible },
 	);
 	const { data: diskContent, isFetching: isReadingDisk } =
 		api.mounts.readFileContent.useQuery(
 			{ mountId },
 			{
-				enabled: !!mountId && isOpen && type === "file",
+				enabled: !!mountId && visible && type === "file",
 				refetchOnWindowFocus: false,
 			},
 		);
 
-	const { mutateAsync, isPending, error, isError, reset } =
-		api.mounts.update.useMutation();
-
-	const form = useForm<UpdateMount>({
-		defaultValues: {
-			type,
-			hostPath: "",
-			mountPath: "",
-		},
-		resolver: zodResolver(mySchema),
+	const form = useForm<MountValues>({
+		defaultValues: { type, mountPath: "" } as MountValues,
+		resolver: zodResolver(mountSchema),
 	});
 
-	const typeForm = form.watch("type");
-
 	useEffect(() => {
-		if (data) {
-			if (typeForm === "bind") {
-				form.reset({
-					hostPath: data.hostPath || "",
-					mountPath: data.mountPath,
-					type: "bind",
-				});
-			} else if (typeForm === "volume") {
-				form.reset({
-					volumeName: data.volumeName || "",
-					mountPath: data.mountPath,
-					type: "volume",
-				});
-			} else if (typeForm === "file") {
-				form.reset({
-					content: diskContent ?? (data.content || ""),
-					mountPath: serviceType === "compose" ? "/" : data.mountPath,
-					filePath: data.filePath || "",
-					type: "file",
-				});
-			}
-		}
-	}, [form, form.reset, data, diskContent]);
+		if (!data || !visible) return;
+		if (type === "bind")
+			form.reset({
+				type,
+				hostPath: data.hostPath || "",
+				mountPath: data.mountPath,
+			});
+		else if (type === "volume")
+			form.reset({
+				type,
+				volumeName: data.volumeName || "",
+				mountPath: data.mountPath,
+			});
+		else
+			form.reset({
+				type,
+				content: diskContent ?? (data.content || ""),
+				mountPath: serviceType === "compose" ? "/" : data.mountPath,
+				filePath: data.filePath || "",
+			});
+	}, [data, diskContent, visible]);
 
-	const onSubmit = async (data: UpdateMount) => {
-		if (data.type === "bind") {
-			await mutateAsync({
-				hostPath: data.hostPath,
-				mountPath: data.mountPath,
-				type: data.type,
-				mountId,
+	const onSubmit = form.handleSubmit(async (values) => {
+		await mutateAsync({
+			mountId,
+			...values,
+			...(values.type === "file" ? { expectedContent: diskContent } : {}),
+		})
+			.then(() => {
+				notify("success", { header: "Mount updated" });
+				refetch();
+				setVisible(false);
 			})
-				.then(() => {
-					toast.success("Mount Update");
-					setIsOpen(false);
-				})
-				.catch(() => {
-					toast.error("Error updating the Bind mount");
-				});
-		} else if (data.type === "volume") {
-			await mutateAsync({
-				volumeName: data.volumeName,
-				mountPath: data.mountPath,
-				type: data.type,
-				mountId,
-			})
-				.then(() => {
-					toast.success("Mount Update");
-					setIsOpen(false);
-				})
-				.catch(() => {
-					toast.error("Error updating the Volume mount");
-				});
-		} else if (data.type === "file") {
-			await mutateAsync({
-				content: data.content,
-				mountPath: data.mountPath,
-				type: data.type,
-				filePath: data.filePath,
-				mountId,
-				expectedContent: diskContent,
-			})
-				.then(() => {
-					toast.success("Mount Update");
-					setIsOpen(false);
-				})
-				.catch(() => {
-					toast.error("Error updating the File mount");
-				});
-		}
-		refetch();
-	};
+			.catch(() => notify("error", { header: "Error updating the mount" }));
+	});
 
 	return (
-		<Dialog
-			open={isOpen}
-			onOpenChange={(open) => {
-				setIsOpen(open);
-				reset();
-			}}
-		>
-			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="group hover:bg-blue-500/10 "
-					isLoading={isPending}
+		<>
+			{trigger ? (
+				<Trigger onOpen={() => setVisible(true)}>{trigger}</Trigger>
+			) : (
+				open === undefined && (
+					<Button
+						variant="icon"
+						iconName="edit"
+						ariaLabel="Edit mount"
+						onClick={() => setVisible(true)}
+					/>
+				)
+			)}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="large"
+				header="Edit mount"
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						primaryLabel="Save"
+						onPrimary={onSubmit}
+						loading={isPending}
+						disabled={isReadingDisk}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						onSubmit();
+					}}
 				>
-					<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-3xl">
-				<DialogHeader>
-					<DialogTitle>Update</DialogTitle>
-					<DialogDescription>Update the mount</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-				{type === "file" && (
-					<AlertBlock type="warning">
-						Updating the mount will recreate the file or directory.
-					</AlertBlock>
-				)}
-
-				<Form {...form}>
-					<form
-						id="hook-form-update-volume"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
-					>
-						<div className="flex flex-col gap-4">
-							{type === "bind" && (
-								<FormField
-									control={form.control}
-									name="hostPath"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Host Path</FormLabel>
-											<FormControl>
-												<Input placeholder="Host Path" {...field} />
-											</FormControl>
-
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-							)}
-							{type === "volume" && (
-								<FormField
-									control={form.control}
-									name="volumeName"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Volume Name</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="Volume Name"
-													{...field}
-													value={field.value || ""}
-												/>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-							)}
-
-							{type === "file" && (
-								<>
-									<FormField
-										control={form.control}
-										name="content"
-										render={({ field }) => (
-											<FormItem className="w-full max-w-180">
-												<FormLabel>Content</FormLabel>
-												<FormControl>
-													<FormControl>
-														<CodeEditor
-															language="properties"
-															placeholder={`NODE_ENV=production
-PORT=3000
-`}
-															className="h-96 font-mono w-full"
-															{...field}
-															disabled={isReadingDisk}
-														/>
-													</FormControl>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-
-									<FormField
-										control={form.control}
-										name="filePath"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>File Path</FormLabel>
-												<FormControl>
-													<Input
-														disabled
-														placeholder="Name of the file"
-														{...field}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								</>
-							)}
-							{serviceType !== "compose" && (
-								<FormField
-									control={form.control}
-									name="mountPath"
-									render={({ field }) => (
-										<FormItem>
-											<FormLabel>Mount Path (In the container)</FormLabel>
-											<FormControl>
-												<Input
-													placeholder="Mount Path"
-													{...field}
-													disabled={isReadingDisk}
-												/>
-											</FormControl>
-
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
-							)}
-						</div>
-						<DialogFooter>
-							<Button
-								isLoading={isPending || isReadingDisk}
-								// form="hook-form-update-volume"
-								type="submit"
-							>
-								Update
-							</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					<SpaceBetween size="m">
+						{isError && <Alert type="error">{error?.message}</Alert>}
+						{type === "file" && (
+							<Alert type="warning">
+								Saving recreates the file in the container.
+							</Alert>
+						)}
+						<MountFields
+							control={form.control}
+							type={type}
+							serviceType={serviceType}
+							editing
+							disabled={isReadingDisk}
+						/>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

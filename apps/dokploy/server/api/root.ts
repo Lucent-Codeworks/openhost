@@ -8,6 +8,7 @@ import { bitbucketRouter } from "./routers/bitbucket";
 import { certificateRouter } from "./routers/certificate";
 import { clusterRouter } from "./routers/cluster";
 import { composeRouter } from "./routers/compose";
+import { customRoleRouter } from "./routers/custom-role";
 import { deploymentRouter } from "./routers/deployment";
 import { destinationRouter } from "./routers/destination";
 import { dnsProviderRouter } from "./routers/dns-provider";
@@ -17,6 +18,7 @@ import { dockerImageRouter } from "./routers/docker-image";
 import { dockerVolumeRouter } from "./routers/docker-volume";
 import { domainRouter } from "./routers/domain";
 import { environmentRouter } from "./routers/environment";
+import { forwardAuthRouter } from "./routers/forward-auth";
 import { gitProviderRouter } from "./routers/git-provider";
 import { giteaRouter } from "./routers/gitea";
 import { githubRouter } from "./routers/github";
@@ -37,25 +39,20 @@ import { postgresRouter } from "./routers/postgres";
 import { previewDeploymentRouter } from "./routers/preview-deployment";
 import { projectRouter } from "./routers/project";
 import { projectExportImportRouter } from "./routers/project-export-import";
-import { cloudServerRouter } from "./routers/proprietary/cloud-server";
-import { customRoleRouter } from "./routers/proprietary/custom-role";
-import { forwardAuthRouter } from "./routers/proprietary/forward-auth";
-import { licenseKeyRouter } from "./routers/proprietary/license-key";
-import { scimRouter } from "./routers/proprietary/scim";
-import { ssoRouter } from "./routers/proprietary/sso";
-import { whitelabelingRouter } from "./routers/proprietary/whitelabeling";
 import { redirectsRouter } from "./routers/redirects";
 import { redisRouter } from "./routers/redis";
 import { registryRouter } from "./routers/registry";
 import { rollbackRouter } from "./routers/rollbacks";
 import { sandboxRouter } from "./routers/sandbox";
 import { scheduleRouter } from "./routers/schedule";
+import { scimRouter } from "./routers/scim";
 import { securityRouter } from "./routers/security";
 import { sensitiveActionRouter } from "./routers/sensitive-action";
 import { serverRouter } from "./routers/server";
 import { serverSecurityRouter } from "./routers/server-security";
 import { settingsRouter } from "./routers/settings";
 import { sshRouter } from "./routers/ssh-key";
+import { ssoRouter } from "./routers/sso";
 import { stripeRouter } from "./routers/stripe";
 import { swarmRouter } from "./routers/swarm";
 import { tagRouter } from "./routers/tag";
@@ -118,11 +115,9 @@ export const appRouter = createTRPCRouter({
 	organization: organizationRouter,
 	ownershipTransfer: ownershipTransferRouter,
 	sensitiveAction: sensitiveActionRouter,
-	licenseKey: licenseKeyRouter,
 	sso: ssoRouter,
 	scim: scimRouter,
 	forwardAuth: forwardAuthRouter,
-	whitelabeling: whitelabelingRouter,
 	customRole: customRoleRouter,
 	auditLog: auditLogRouter,
 	schedule: scheduleRouter,
@@ -135,7 +130,6 @@ export const appRouter = createTRPCRouter({
 	transfer: transferRouter,
 	sandbox: sandboxRouter,
 	projectExportImport: projectExportImportRouter,
-	cloudServer: cloudServerRouter,
 });
 
 // export type definition of API

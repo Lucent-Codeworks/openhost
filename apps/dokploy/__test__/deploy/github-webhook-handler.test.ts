@@ -301,6 +301,7 @@ describe("GitHub app webhook auto-deploy", () => {
 				applicationType: "application",
 				titleLog: "Tag created: v1.0.0",
 				type: "deploy",
+				tag: "v1.0.0",
 			}),
 			expect.objectContaining({
 				removeOnComplete: true,
@@ -311,6 +312,29 @@ describe("GitHub app webhook auto-deploy", () => {
 		expect(res.json).toHaveBeenCalledWith({
 			message: "Deployed 1 apps based on tag v1.0.0",
 		});
+	});
+
+	it("queues compose tag deploys with the tag to build", async () => {
+		mocks.applicationsFindMany.mockResolvedValue([]);
+		mocks.composeFindMany.mockImplementation(({ where }) =>
+			Promise.resolve(
+				getConditionValue(where, "compose.triggerType") === "tag"
+					? [{ composeId: "compose-id", serverId: null }]
+					: [],
+			),
+		);
+
+		await callHandler(createTagRequest("v2.3.0"), createResponse());
+
+		expect(mocks.queueAdd).toHaveBeenCalledWith(
+			"deployments",
+			expect.objectContaining({
+				applicationType: "compose",
+				composeId: "compose-id",
+				tag: "v2.3.0",
+			}),
+			expect.anything(),
+		);
 	});
 
 	it("does not deploy when the pushed branch does not match", async () => {

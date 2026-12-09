@@ -1,398 +1,167 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Tiles from "@cloudscape-design/components/tiles";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PlusIcon } from "lucide-react";
-import type React from "react";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
-import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { CodeEditor } from "~/components/shared/code-editor";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
-import { cn } from "~/lib/utils";
+import { type ReactNode, useEffect, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
+import {
+	MountFields,
+	type MountServiceType,
+	type MountValues,
+	mountSchema,
+} from "./mount-fields";
 
 interface Props {
 	serviceId: string;
-	serviceType:
-		| "application"
-		| "compose"
-		| "libsql"
-		| "mariadb"
-		| "mongo"
-		| "mysql"
-		| "postgres"
-		| "redis";
+	serviceType: MountServiceType;
 	refetch: () => void;
-	children?: React.ReactNode;
+	/** Label of the default button. */
+	children?: ReactNode;
+	/** Replaces the default button, e.g. with a menu item. */
+	trigger?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
-
-const mountSchema = z.object({
-	mountPath: z.string().min(1, "Mount path required"),
-});
-
-const mySchema = z.discriminatedUnion("type", [
-	z
-		.object({
-			type: z.literal("bind"),
-			hostPath: z.string().min(1, "Host path required"),
-		})
-		.merge(mountSchema),
-	z
-		.object({
-			type: z.literal("volume"),
-			volumeName: z
-				.string()
-				.min(1, "Volume name required")
-				.regex(
-					/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/,
-					"Invalid volume name. Use letters, numbers, '._-' and start with a letter/number.",
-				),
-		})
-		.merge(mountSchema),
-	z
-		.object({
-			type: z.literal("file"),
-			filePath: z.string().min(1, "File path required"),
-			content: z.string().optional(),
-		})
-		.merge(mountSchema),
-]);
-
-type AddMount = z.infer<typeof mySchema>;
 
 export const AddVolumes = ({
 	serviceId,
 	serviceType,
 	refetch,
-	children = <PlusIcon className="h-4 w-4" />,
+	children,
+	trigger,
+	open,
+	onOpenChange,
 }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
-	const { mutateAsync } = api.mounts.create.useMutation();
-	const form = useForm<AddMount>({
-		defaultValues: {
-			type: serviceType === "compose" ? "file" : "bind",
-			hostPath: "",
-			mountPath: serviceType === "compose" ? "/" : "",
-		},
-		resolver: zodResolver(mySchema),
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	const { mutateAsync, isPending, error, isError } =
+		api.mounts.create.useMutation();
+	const isCompose = serviceType === "compose";
+	const defaults = (
+		isCompose
+			? { type: "file", filePath: "", content: "", mountPath: "/" }
+			: { type: "bind", hostPath: "", mountPath: "" }
+	) as MountValues;
+
+	const form = useForm<MountValues>({
+		defaultValues: defaults,
+		resolver: zodResolver(mountSchema),
 	});
-	const type = form.watch("type");
+	const type = useWatch({ control: form.control, name: "type" });
 
 	useEffect(() => {
-		form.reset();
-	}, [form, form.reset, form.formState.isSubmitSuccessful]);
+		if (visible) form.reset(defaults);
+	}, [visible]);
 
-	const onSubmit = async (data: AddMount) => {
-		if (data.type === "bind") {
-			await mutateAsync({
-				serviceId,
-				hostPath: data.hostPath,
-				mountPath: data.mountPath,
-				type: data.type,
-				serviceType,
+	const onSubmit = form.handleSubmit(async (values) => {
+		await mutateAsync({ serviceId, serviceType, ...values })
+			.then(() => {
+				notify("success", { header: "Mount added" });
+				refetch();
+				setVisible(false);
 			})
-				.then(() => {
-					toast.success("Mount Created");
-					setIsOpen(false);
-				})
-				.catch(() => {
-					toast.error("Error creating the Bind mount");
-				});
-		} else if (data.type === "volume") {
-			await mutateAsync({
-				serviceId,
-				volumeName: data.volumeName,
-				mountPath: data.mountPath,
-				type: data.type,
-				serviceType,
-			})
-				.then(() => {
-					toast.success("Mount Created");
-					setIsOpen(false);
-				})
-				.catch(() => {
-					toast.error("Error creating the Volume mount");
-				});
-		} else if (data.type === "file") {
-			await mutateAsync({
-				serviceId,
-				content: data.content,
-				mountPath: data.mountPath,
-				filePath: data.filePath,
-				type: data.type,
-				serviceType,
-			})
-				.then(() => {
-					toast.success("Mount Created");
-					setIsOpen(false);
-				})
-				.catch(() => {
-					toast.error("Error creating the File mount");
-				});
-		}
+			.catch(() => notify("error", { header: "Error adding the mount" }));
+	});
 
-		refetch();
-	};
+	const tiles = [
+		...(isCompose
+			? []
+			: [
+					{
+						value: "bind",
+						label: "Bind mount",
+						description: "A folder from the server.",
+					},
+					{
+						value: "volume",
+						label: "Volume",
+						description: "Storage managed by Docker.",
+					},
+				]),
+		{
+			value: "file",
+			label: "File",
+			description: "A file whose content you write here.",
+		},
+	];
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger className="" asChild>
-				<Button>{children}</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-3xl">
-				<DialogHeader>
-					<DialogTitle>Volumes / Mounts</DialogTitle>
-				</DialogHeader>
-				{/* {isError && (
-        <div className="flex items-center flex-row gap-4 rounded-lg bg-red-50 p-2 dark:bg-red-950">
-          <AlertTriangle className="text-red-600 dark:text-red-400" />
-          <span className="text-sm text-red-600 dark:text-red-400">
-            {error?.message}
-          </span>
-        </div>
-      )} */}
-
-				<Form {...form}>
-					<form
-						id="hook-form-volume"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-8 "
-					>
-						{type === "bind" && (
-							<AlertBlock>
-								<div className="space-y-2">
-									<p>
-										Make sure the host path is a valid path and exists in the
-										host machine.
-									</p>
-									<p className="text-sm text-muted-foreground">
-										<strong>Cluster Warning:</strong> If you're using cluster
-										features, bind mounts may cause deployment failures since
-										the path must exist on all worker/manager nodes. Consider
-										using external tools to distribute the folder across nodes
-										or use named volumes instead.
-									</p>
-								</div>
-							</AlertBlock>
-						)}
-						<FormField
+		<>
+			{trigger ? (
+				<Trigger onOpen={() => setVisible(true)}>{trigger}</Trigger>
+			) : (
+				open === undefined && (
+					<Button onClick={() => setVisible(true)}>
+						{children ?? "Add mount"}
+					</Button>
+				)
+			)}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				size="large"
+				header="Add mount"
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						primaryLabel="Add"
+						onPrimary={onSubmit}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						onSubmit();
+					}}
+				>
+					<SpaceBetween size="m">
+						{isError && <Alert type="error">{error?.message}</Alert>}
+						<Controller
 							control={form.control}
-							defaultValue={form.control._defaultValues.type}
 							name="type"
 							render={({ field }) => (
-								<FormItem className="space-y-3">
-									<FormLabel className="text-muted-foreground">
-										Select the Mount Type
-									</FormLabel>
-									<FormControl>
-										<RadioGroup
-											onValueChange={field.onChange}
-											defaultValue={field.value}
-											className="grid w-full grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"
-										>
-											{serviceType !== "compose" && (
-												<FormItem className="flex items-center space-x-3 space-y-0">
-													<FormControl className="w-full">
-														<div>
-															<RadioGroupItem
-																value="bind"
-																id="bind"
-																className="peer sr-only"
-															/>
-															<Label
-																htmlFor="bind"
-																className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary has-data-[state=checked]:border-primary cursor-pointer"
-															>
-																Bind Mount
-															</Label>
-														</div>
-													</FormControl>
-												</FormItem>
-											)}
-
-											{serviceType !== "compose" && (
-												<FormItem className="flex items-center space-x-3 space-y-0">
-													<FormControl className="w-full">
-														<div>
-															<RadioGroupItem
-																value="volume"
-																id="volume"
-																className="peer sr-only"
-															/>
-															<Label
-																htmlFor="volume"
-																className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary has-data-[state=checked]:border-primary cursor-pointer"
-															>
-																Volume Mount
-															</Label>
-														</div>
-													</FormControl>
-												</FormItem>
-											)}
-
-											<FormItem
-												className={cn(
-													serviceType === "compose" && "col-span-3",
-													"flex items-center space-x-3 space-y-0",
-												)}
-											>
-												<FormControl className="w-full">
-													<div>
-														<RadioGroupItem
-															value="file"
-															id="file"
-															className="peer sr-only"
-														/>
-														<Label
-															htmlFor="file"
-															className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary has-data-[state=checked]:border-primary cursor-pointer"
-														>
-															File Mount
-														</Label>
-													</div>
-												</FormControl>
-											</FormItem>
-										</RadioGroup>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
+								<FormField label="Mount type" stretch>
+									<Tiles
+										value={field.value}
+										onChange={({ detail }) => {
+											form.reset({
+												...defaults,
+												type: detail.value,
+											} as MountValues);
+										}}
+										items={tiles}
+										columns={tiles.length}
+									/>
+								</FormField>
 							)}
 						/>
-						<div className="flex flex-col gap-4">
-							<FormLabel className="text-lg font-semibold leading-none tracking-tight">
-								Fill the next fields.
-							</FormLabel>
-							<div className="flex flex-col gap-2">
-								{type === "bind" && (
-									<FormField
-										control={form.control}
-										name="hostPath"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Host Path</FormLabel>
-												<FormControl>
-													<Input placeholder="Host Path" {...field} />
-												</FormControl>
-
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-								{type === "volume" && (
-									<FormField
-										control={form.control}
-										name="volumeName"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Volume Name</FormLabel>
-												<FormControl>
-													<Input
-														placeholder="Volume Name"
-														{...field}
-														value={field.value || ""}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-
-								{type === "file" && (
-									<>
-										<FormField
-											control={form.control}
-											name="content"
-											render={({ field }) => (
-												<FormItem className="max-w-full max-w-180">
-													<FormLabel>Content</FormLabel>
-													<FormControl>
-														<FormControl>
-															<CodeEditor
-																language="properties"
-																placeholder={`NODE_ENV=production
-PORT=3000
-`}
-																className="h-96 font-mono "
-																{...field}
-															/>
-														</FormControl>
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-										<FormField
-											control={form.control}
-											name="filePath"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>File Path</FormLabel>
-													<FormControl>
-														<FormControl>
-															<Input
-																placeholder="Name of the file"
-																{...field}
-															/>
-														</FormControl>
-													</FormControl>
-													<FormMessage />
-												</FormItem>
-											)}
-										/>
-									</>
-								)}
-								{serviceType !== "compose" && (
-									<FormField
-										control={form.control}
-										name="mountPath"
-										render={({ field }) => (
-											<FormItem>
-												<FormLabel>Mount Path (In the container)</FormLabel>
-												<FormControl>
-													<Input placeholder="Mount Path" {...field} />
-												</FormControl>
-
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-							</div>
-						</div>
-					</form>
-
-					<DialogFooter>
-						<Button
-							isLoading={form.formState.isSubmitting}
-							form="hook-form-volume"
-							type="submit"
-						>
-							Create
-						</Button>
-					</DialogFooter>
-				</Form>
-			</DialogContent>
-		</Dialog>
+						{type === "bind" && (
+							<Alert type="warning" header="Bind mounts on a cluster">
+								The host path must exist on every node that can run this
+								service, or deployments fail. Use a volume if you run a cluster.
+							</Alert>
+						)}
+						<MountFields
+							control={form.control}
+							type={type}
+							serviceType={serviceType}
+						/>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

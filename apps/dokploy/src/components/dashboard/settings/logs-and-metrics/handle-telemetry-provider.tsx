@@ -1,43 +1,24 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Tiles from "@cloudscape-design/components/tiles";
 import type {
 	TelemetryProviderType,
 	TelemetrySignal,
 } from "@dokploy/server/services/logs-and-metrics/types";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBoxIcon, PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { type ReactNode, useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
 import { telemetryProviderIcons } from "~/components/icons/telemetry-provider-icons";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput, RhfSelect, RhfToggle } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const TOP_LEVEL_KEYS = new Set(["endpoint", "apiKey", "apiSecret"]);
@@ -71,6 +52,11 @@ const toSignals = (value: string) =>
 
 interface Props {
 	telemetryProviderId?: string;
+	/** Replaces the default trigger button. */
+	children?: ReactNode;
+	/** Controlled mode; no trigger is rendered when `open` is set without children. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 export const agentsUsingProvider = (
@@ -89,9 +75,19 @@ export const agentsUsingProvider = (
 		.map((target) => target.name)
 		.join(", ");
 
-export const HandleTelemetryProvider = ({ telemetryProviderId }: Props) => {
+export const HandleTelemetryProvider = ({
+	telemetryProviderId,
+	children,
+	open: controlledOpen,
+	onOpenChange,
+}: Props) => {
 	const utils = api.useUtils();
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = controlledOpen ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const [initialFields, setInitialFields] = useState<Record<string, string>>(
 		{},
 	);
@@ -116,12 +112,14 @@ export const HandleTelemetryProvider = ({ telemetryProviderId }: Props) => {
 		isPending: isTestingRaw,
 		error: testError,
 		isError: testIsError,
+		reset: resetTest,
 	} = api.telemetryProvider.testConnection.useMutation();
 	const {
 		mutateAsync: testConnectionById,
 		isPending: isTestingById,
 		error: testByIdError,
 		isError: testByIdIsError,
+		reset: resetTestById,
 	} = api.telemetryProvider.testConnectionById.useMutation();
 
 	const form = useForm<ProviderForm>({
@@ -168,6 +166,17 @@ export const HandleTelemetryProvider = ({ telemetryProviderId }: Props) => {
 		}
 		setClearedKeys({});
 	}, [form, provider, isOpen]);
+
+	useEffect(() => {
+		if (isOpen) {
+			resetTest();
+			resetTestById();
+			createMutation.reset();
+			updateMutation.reset();
+		}
+		// The mutation objects change every render; only opening should reset them.
+		// biome-ignore lint/correctness/useExhaustiveDependencies: see above
+	}, [isOpen]);
 
 	const buildPayload = () => {
 		const payload: {
@@ -250,9 +259,9 @@ export const HandleTelemetryProvider = ({ telemetryProviderId }: Props) => {
 
 	const showTestResult = (result: { warning?: string }) => {
 		if (result.warning) {
-			toast.message(result.warning);
+			notify("info", { header: result.warning });
 		} else {
-			toast.success("Connection tested successfully");
+			notify("success", { header: "Connection tested successfully" });
 		}
 	};
 
@@ -264,18 +273,16 @@ export const HandleTelemetryProvider = ({ telemetryProviderId }: Props) => {
 				...(signalsChanged ? { signals } : {}),
 			})
 				.then(showTestResult)
-				.catch((e) => {
-					toast.error(
-						e instanceof Error ? e.message : "Connection test failed",
-					);
+				.catch(() => {
+					// The test error is shown in the modal.
 				});
 			return;
 		}
 		if (!validateRequiredFields()) return;
 		await testConnection(buildPayload())
 			.then(showTestResult)
-			.catch((e) => {
-				toast.error(e instanceof Error ? e.message : "Connection test failed");
+			.catch(() => {
+				// The test error is shown in the modal.
 			});
 	};
 
@@ -296,11 +303,7 @@ export const HandleTelemetryProvider = ({ telemetryProviderId }: Props) => {
 				await createMutation.mutateAsync(payload);
 			}
 		} catch {
-			toast.error(
-				telemetryProviderId
-					? "Error updating provider"
-					: "Error adding provider",
-			);
+			// The mutation error is shown in the modal.
 			return;
 		}
 		utils.telemetryProvider.all.invalidate();
@@ -315,193 +318,171 @@ export const HandleTelemetryProvider = ({ telemetryProviderId }: Props) => {
 				telemetryProviderId,
 			);
 		if (warning) {
-			toast.warning("Provider updated", { description: warning });
+			notify("warning", { header: "Provider updated", content: warning });
 		} else {
-			toast.success(
-				telemetryProviderId ? "Provider updated" : "Provider added",
-				reapplied && agents
-					? { description: `The Vector agent on ${agents} was re-applied.` }
-					: undefined,
-			);
+			notify("success", {
+				header: telemetryProviderId ? "Provider updated" : "Provider added",
+				content:
+					reapplied && agents
+						? `The Vector agent on ${agents} was re-applied.`
+						: undefined,
+			});
 		}
 		setIsOpen(false);
 	};
 
 	const isTesting = isTestingRaw || isTestingById;
 
-	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				{telemetryProviderId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 "
-					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<Button className="cursor-pointer space-x-3">
-						<PlusIcon className="h-4 w-4" />
-						Add provider
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle>
-						{telemetryProviderId ? "Edit provider" : "Add a provider"}
-					</DialogTitle>
-					<DialogDescription>
-						Vector ships container logs and host/container metrics from every
-						server you deploy it on to this provider.
-					</DialogDescription>
-				</DialogHeader>
-				{(isError || testIsError || testByIdIsError) && (
-					<AlertBlock type="error" className="w-full">
-						{testError?.message || testByIdError?.message || error?.message}
-					</AlertBlock>
-				)}
+	const showTrigger = children !== undefined || controlledOpen === undefined;
+	const submit = form.handleSubmit(onSubmit);
+	const errorMessage =
+		testError?.message || testByIdError?.message || error?.message;
 
-				<Form {...form}>
-					<form
-						id="hook-form-telemetry-provider"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
-					>
-						<FormField
+	return (
+		<>
+			{showTrigger && (
+				<Trigger onOpen={() => setIsOpen(true)}>
+					{children ??
+						(telemetryProviderId ? (
+							<Button iconName="edit">Edit</Button>
+						) : (
+							<Button variant="primary">Add provider</Button>
+						))}
+				</Trigger>
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				size="large"
+				header={
+					<Header description="Vector ships container logs and host and container metrics from every server you deploy it on to this provider.">
+						{telemetryProviderId ? "Edit provider" : "Add provider"}
+					</Header>
+				}
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel={telemetryProviderId ? "Save changes" : "Add provider"}
+						onPrimary={() => void submit()}
+						loading={isSaving}
+						extra={
+							<Button
+								loading={isTesting}
+								disabled={!providerType || isPartiallyTouched}
+								onClick={() => void onTest()}
+							>
+								Test connection
+							</Button>
+						}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void submit();
+					}}
+				>
+					<SpaceBetween size="l">
+						{(isError || testIsError || testByIdIsError) && (
+							<Alert
+								type="error"
+								header={
+									testIsError || testByIdIsError
+										? "Connection test failed"
+										: "Couldn't save the provider"
+								}
+							>
+								{errorMessage}
+							</Alert>
+						)}
+						<RhfInput
 							control={form.control}
 							name="name"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Name</FormLabel>
-									<FormControl>
-										<Input placeholder="e.g. Production Loki" {...field} />
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Name"
+							placeholder="Production Loki"
 						/>
-						<FormField
+						<Controller
 							control={form.control}
 							name="providerType"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Provider</FormLabel>
-									<Select
-										value={field.value}
-										onValueChange={(value) => {
-											field.onChange(value);
+							render={({ field, fieldState }) => (
+								<FormField
+									label="Provider"
+									errorText={fieldState.error?.message}
+									description={
+										telemetryProviderId
+											? "The provider type can't be changed after it's created."
+											: undefined
+									}
+									stretch
+								>
+									<Tiles
+										value={field.value || null}
+										onChange={({ detail }) => {
+											field.onChange(detail.value);
 											form.setValue("signals", "");
 											form.setValue("fields", {});
 											form.clearErrors();
 										}}
-										disabled={!!telemetryProviderId}
-									>
-										<FormControl>
-											<SelectTrigger>
-												<SelectValue placeholder="Select a provider" />
-											</SelectTrigger>
-										</FormControl>
-										<SelectContent>
-											{availableTypes?.map((type) => {
-												const ProviderIcon =
-													telemetryProviderIcons[
-														type.type as keyof typeof telemetryProviderIcons
-													];
-												return (
-													<SelectItem key={type.type} value={type.type}>
-														<div className="flex flex-row items-center gap-2">
-															{ProviderIcon && (
-																<ProviderIcon className="size-4 shrink-0" />
-															)}
-															{type.label}
-														</div>
-													</SelectItem>
-												);
-											})}
-										</SelectContent>
-									</Select>
-									<FormMessage />
-								</FormItem>
+										columns={3}
+										items={(availableTypes ?? []).map((type) => {
+											const ProviderIcon =
+												telemetryProviderIcons[
+													type.type as keyof typeof telemetryProviderIcons
+												];
+											return {
+												value: type.type,
+												label: type.label,
+												disabled: !!telemetryProviderId,
+												image: ProviderIcon ? (
+													<ProviderIcon className="size-8" />
+												) : undefined,
+											};
+										})}
+									/>
+								</FormField>
 							)}
 						/>
-
 						{selectedType && (
-							<FormField
+							<RhfSelect
 								control={form.control}
 								name="signals"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Sends</FormLabel>
-										<Select value={field.value} onValueChange={field.onChange}>
-											<FormControl>
-												<SelectTrigger>
-													<SelectValue placeholder="Select what this provider sends" />
-												</SelectTrigger>
-											</FormControl>
-											<SelectContent>
-												{signalOptions.map((option) => (
-													<SelectItem key={option.value} value={option.value}>
-														{option.label}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										<FormMessage />
-									</FormItem>
-								)}
+								label="Sends"
+								placeholder="Choose what this provider sends"
+								options={signalOptions.map((option) => ({
+									value: option.value,
+									label: option.label,
+								}))}
 							/>
 						)}
-
-						{visibleFields.map((credentialField) => (
-							<FormField
-								key={credentialField.key}
-								control={form.control}
-								name={`fields.${credentialField.key}`}
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>
-											{credentialField.label}
-											{!credentialField.required && " (Optional)"}
-										</FormLabel>
-										{credentialField.helpText && (
-											<FormDescription>
-												{credentialField.helpText}
-											</FormDescription>
-										)}
-										<div className="flex flex-row gap-2">
-											<FormControl>
-												<Input
-													type={
-														credentialField.type === "password"
-															? "password"
-															: "text"
-													}
-													disabled={!!clearedKeys[credentialField.key]}
-													placeholder={
-														clearedKeys[credentialField.key]
-															? "Will be cleared on update"
-															: telemetryProviderId &&
-																	TOP_LEVEL_KEYS.has(credentialField.key)
-																? "Leave blank to keep existing"
-																: credentialField.placeholder
-													}
-													autoComplete={
-														credentialField.type === "password"
-															? "new-password"
-															: "off"
-													}
-													{...field}
-													value={field.value ?? ""}
-												/>
-											</FormControl>
-											{telemetryProviderId &&
-												TOP_LEVEL_KEYS.has(credentialField.key) &&
-												!credentialField.required && (
+						{visibleFields.map((credentialField) => {
+							const canClear =
+								!!telemetryProviderId &&
+								TOP_LEVEL_KEYS.has(credentialField.key) &&
+								!credentialField.required;
+							const cleared = !!clearedKeys[credentialField.key];
+							return (
+								<Controller
+									key={credentialField.key}
+									control={form.control}
+									name={`fields.${credentialField.key}`}
+									render={({ field, fieldState }) => (
+										<FormField
+											label={
+												credentialField.required ? (
+													credentialField.label
+												) : (
+													<span>
+														{credentialField.label} <i>- optional</i>
+													</span>
+												)
+											}
+											description={credentialField.helpText}
+											errorText={fieldState.error?.message}
+											secondaryControl={
+												canClear ? (
 													<Button
-														type="button"
-														variant="outline"
+														formAction="none"
 														onClick={() => {
 															setClearedKeys((prev) => ({
 																...prev,
@@ -511,65 +492,52 @@ export const HandleTelemetryProvider = ({ telemetryProviderId }: Props) => {
 															field.onChange("");
 														}}
 													>
-														{clearedKeys[credentialField.key]
-															? "Keep"
-															: "Clear"}
+														{cleared ? "Keep" : "Clear"}
 													</Button>
-												)}
-										</div>
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-						))}
-
-						<FormField
-							control={form.control}
-							name="enabled"
-							render={({ field }) => (
-								<FormItem className="flex flex-row items-center gap-2 space-y-0">
-									<FormControl>
-										<Switch
-											checked={field.value}
-											onCheckedChange={field.onChange}
-										/>
-									</FormControl>
-									<FormLabel>Enabled</FormLabel>
-								</FormItem>
-							)}
-						/>
-					</form>
-				</Form>
-
-				<DialogFooter className="flex flex-col w-full sm:justify-between gap-4 flex-wrap sm:flex-col">
-					{isPartiallyTouched && (
-						<span className="text-xs text-muted-foreground">
-							You changed something that needs a fresh credential to test — fill
-							in every credential field to test with the new values, or revert
-							it to test with what's already saved.
-						</span>
-					)}
-					<div className="flex flex-row gap-2 justify-between">
-						<Button
-							type="button"
-							variant="secondary"
-							isLoading={isTesting}
-							disabled={!providerType || isPartiallyTouched}
-							onClick={onTest}
-						>
-							Test connection
-						</Button>
-						<Button
-							type="submit"
-							form="hook-form-telemetry-provider"
-							isLoading={isSaving}
-							disabled={isSaving}
-						>
-							{telemetryProviderId ? "Update" : "Create"}
-						</Button>
-					</div>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+												) : undefined
+											}
+										>
+											<Input
+												type={
+													credentialField.type === "password"
+														? "password"
+														: "text"
+												}
+												value={field.value ?? ""}
+												onChange={({ detail }) => field.onChange(detail.value)}
+												onBlur={field.onBlur}
+												disabled={cleared}
+												invalid={!!fieldState.error}
+												placeholder={
+													cleared
+														? "Will be cleared on update"
+														: telemetryProviderId &&
+																TOP_LEVEL_KEYS.has(credentialField.key)
+															? "Leave blank to keep existing"
+															: credentialField.placeholder
+												}
+												autoComplete={
+													credentialField.type === "password"
+														? "new-password"
+														: "off"
+												}
+											/>
+										</FormField>
+									)}
+								/>
+							);
+						})}
+						<RhfToggle control={form.control} name="enabled" label="Enabled" />
+						{isPartiallyTouched && (
+							<Alert type="info">
+								You changed something that needs a fresh credential to test.
+								Fill in every credential field to test with the new values, or
+								revert it to test with what's already saved.
+							</Alert>
+						)}
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

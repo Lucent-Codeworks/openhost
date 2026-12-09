@@ -1,16 +1,13 @@
-import { Users } from "lucide-react";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Table from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { useState } from "react";
-import { RoleBadge, userName } from "~/components/shared/user-picker";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { userName } from "~/components/shared/user-name";
 import { matchesSearch, pluralize } from "~/lib/utils";
 import { api } from "~/utils/api";
 
@@ -27,6 +24,11 @@ export const ProjectAccessDialog = ({ projectId, projectName }: Props) => {
 		enabled: isOpen,
 	});
 
+	const close = () => {
+		setIsOpen(false);
+		setSearch("");
+	};
+
 	const withAccess = (members ?? []).filter(
 		(member) =>
 			member.role === "owner" ||
@@ -38,75 +40,73 @@ export const ProjectAccessDialog = ({ projectId, projectName }: Props) => {
 	);
 
 	return (
-		<Dialog
-			open={isOpen}
-			onOpenChange={(open) => {
-				setIsOpen(open);
-				if (!open) setSearch("");
-			}}
-		>
-			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="size-8 shrink-0"
-					title="View access"
-					aria-label="View access"
-				>
-					<Users className="size-4" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-md">
-				<DialogHeader>
-					<DialogTitle className="truncate">
-						Access to {projectName}
-					</DialogTitle>
-					<DialogDescription>
+		<>
+			<Button
+				variant="icon"
+				iconName="group"
+				ariaLabel={`View access to ${projectName}`}
+				onClick={() => setIsOpen(true)}
+			/>
+			<Modal
+				visible={isOpen}
+				onDismiss={close}
+				header={`Access to ${projectName}`}
+				footer={<ModalFooter onCancel={close} cancelLabel="Close" />}
+			>
+				<SpaceBetween size="m">
+					<Box variant="p" color="text-body-secondary">
 						{isPending
-							? "Loading..."
+							? "Loading users"
 							: `${pluralize(withAccess.length, "user")}. Owners and admins can access every project.`}
-					</DialogDescription>
-				</DialogHeader>
-				{!isPending && (
-					<>
-						{withAccess.length > 10 && (
-							<Input
-								value={search}
-								onChange={(event) => setSearch(event.target.value)}
-								placeholder="Search by name or email"
-							/>
-						)}
-						<ul className="max-h-64 divide-y overflow-y-auto rounded-md border">
-							{visible.map((member) => {
-								const name = userName(member.user);
-								return (
-									<li
-										key={member.id}
-										className="flex h-9 items-center gap-2 px-3 text-sm"
-									>
-										<span className="truncate">
-											{name || member.user.email}
-										</span>
-										{name && (
-											<span className="truncate text-xs text-muted-foreground">
-												{member.user.email}
-											</span>
-										)}
-										<RoleBadge role={member.role} className="ml-auto" />
-									</li>
-								);
-							})}
-							{visible.length === 0 && (
-								<li className="h-9 truncate px-3 text-sm leading-9 text-muted-foreground">
-									{search.trim()
-										? `Nothing matches "${search.trim()}"`
-										: "No users"}
-								</li>
-							)}
-						</ul>
-					</>
-				)}
-			</DialogContent>
-		</Dialog>
+					</Box>
+					<Table
+						variant="embedded"
+						items={visible}
+						trackBy="id"
+						loading={isPending}
+						loadingText="Loading users"
+						filter={
+							withAccess.length > 10 ? (
+								<TextFilter
+									filteringText={search}
+									onChange={({ detail }) => setSearch(detail.filteringText)}
+									filteringPlaceholder="Search by name or email"
+									filteringAriaLabel="Search users"
+								/>
+							) : undefined
+						}
+						columnDefinitions={[
+							{
+								id: "name",
+								header: "User",
+								isRowHeader: true,
+								cell: (member) => userName(member.user) || member.user.email,
+							},
+							{
+								id: "email",
+								header: "Email",
+								cell: (member) => member.user.email,
+							},
+							{
+								id: "role",
+								header: "Role",
+								cell: (member) => (
+									<Badge color={member.role === "owner" ? "blue" : "grey"}>
+										{member.role}
+									</Badge>
+								),
+							},
+						]}
+						empty={
+							<Box textAlign="center" color="inherit">
+								{search.trim()
+									? `Nothing matches "${search.trim()}"`
+									: "No users"}
+							</Box>
+						}
+					/>
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

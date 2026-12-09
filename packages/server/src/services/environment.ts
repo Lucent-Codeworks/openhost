@@ -166,6 +166,8 @@ export const findEnvironmentById = async (environmentId: string) => {
 				columns: {
 					composeId: true,
 					name: true,
+					appName: true,
+					composeType: true,
 					createdAt: true,
 					composeStatus: true,
 					description: true,

@@ -1,0 +1,286 @@
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
+import { slugify } from "~/lib/slug";
+import { api } from "~/utils/api";
+import { notify } from "../notify";
+import { PageHeader } from "../page-header";
+import { Wizard, type WizardStep } from "../wizard";
+import {
+	type ApplicationForm,
+	applicationDefaults,
+	buildsFromSource,
+	makeApplicationSchema,
+	STEP_FIELDS,
+} from "./schema";
+import {
+	BasicsStep,
+	BuildStep,
+	HOST_SERVER_LABEL,
+	NetworkingStep,
+	ReviewStep,
+	SourceStep,
+} from "./steps";
+import { useSaveApplication } from "./use-save-application";
+
+const ROUTE =
+	"/dashboard/project/$projectId/environment/$environmentId/create/application";
+
+const errorMessage = (error: unknown) =>
+	error instanceof Error ? error.message : "Unknown error";
+
+export const CreateApplicationWizard = () => {
+	const { projectId, environmentId } = useParams({ from: ROUTE });
+	const navigate = useNavigate();
+	const utils = api.useUtils();
+
+	const { data: project } = api.project.one.useQuery({ projectId });
+	const { data: environment } = api.environment.one.useQuery({ environmentId });
+	const { data: isCloud } = api.settings.isCloud.useQuery();
+	const { data: webServerSettings } =
+		api.settings.getWebServerSettings.useQuery();
+	const { data: servers = [] } = api.server.withSSHKey.useQuery();
+	const showLocalOption =
+		isCloud === false && !webServerSettings?.remoteServersOnly;
+
+	const slug = slugify(project?.name);
+	const schema = useMemo(
+		() => makeApplicationSchema({ requireServer: !showLocalOption }),
+		[showLocalOption],
+	);
+	const form = useForm<ApplicationForm>({
+		defaultValues: applicationDefaults(slug),
+		resolver: zodResolver(schema),
+		mode: "onTouched",
+	});
+	// The project name arrives after the form mounts; prefix the suggested
+	// app name with it unless the user has already typed their own.
+	useEffect(() => {
+		if (slug && !form.getFieldState("appName").isDirty) {
+			form.setValue(
+				"appName",
+				`${slug}-${slugify(form.getValues("name").trim())}`,
+			);
+		}
+	}, [slug, form]);
+
+	const source = useWatch({ control: form.control, name: "source" });
+	const serverId = useWatch({ control: form.control, name: "serverId" });
+	const serverName =
+		servers.find((server) => server.serverId === serverId)?.name ??
+		HOST_SERVER_LABEL;
+
+	const create = api.application.create.useMutation();
+	const { saveSource, saveBuild } = useSaveApplication();
+	const saveEnvironment = api.application.saveEnvironment.useMutation();
+	const generateDomain = api.domain.generateDomain.useMutation();
+	const createDomain = api.domain.create.useMutation();
+	const deploy = api.application.deploy.useMutation();
+	const [submitting, setSubmitting] = useState(false);
+
+	const validate = (fields: readonly string[]) => () =>
+		form.trigger(fields as (keyof ApplicationForm)[], { shouldFocus: true });
+
+	const backToEnvironment = () =>
+		navigate({
+			to: "/dashboard/project/$projectId/environment/$environmentId",
+			params: { projectId, environmentId },
+		});
+
+	// The application is created first and then configured step by step. If a
+	// later step fails the application still exists, so the user is taken to
+	// it with a note of what to finish there, rather than rolling it back.
+	const submit = form.handleSubmit(async (values) => {
+		setSubmitting(true);
+		const id = notify("in-progress", {
+			header: `Creating ${values.name}`,
+			keepOnNavigate: true,
+		});
+
+		let applicationId: string;
+		try {
+			const application = await create.mutateAsync({
+				name: values.name.trim(),
+				appName: values.appName,
+				description: values.description || undefined,
+				serverId: values.serverId || undefined,
+				environmentId,
+			});
+			applicationId = application.applicationId;
+		} catch (error) {
+			notify("error", {
+				id,
+				header: `Couldn't create ${values.name}`,
+				content: errorMessage(error),
+			});
+			setSubmitting(false);
+			return;
+		}
+
+		const failures: string[] = [];
+		const attempt = async (label: string, run: () => Promise<unknown>) => {
+			try {
+				await run();
+			} catch (error) {
+				failures.push(`${label}: ${errorMessage(error)}`);
+			}
+		};
+
+		if (values.source !== "later") {
+			await attempt("Source", () => saveSource(applicationId, values));
+		}
+		if (buildsFromSource(values.source)) {
+			await attempt("Build settings", () =>
+				saveBuild(applicationId, values.build),
+			);
+		}
+
+		if (values.env.trim()) {
+			await attempt("Environment variables", () =>
+				saveEnvironment.mutateAsync({
+					applicationId,
+					env: values.env,
+					buildArgs: "",
+					buildSecrets: "",
+					createEnvFile: true,
+				}),
+			);
+		}
+
+		if (values.domain.mode !== "none") {
+			await attempt("Domain", async () => {
+				const custom = values.domain.mode === "custom";
+				const host = custom
+					? values.domain.host.trim()
+					: await generateDomain.mutateAsync({
+							appName: values.appName,
+							serverId: values.serverId || undefined,
+						});
+				const https = custom && values.domain.https;
+				await createDomain.mutateAsync({
+					applicationId,
+					domainType: "application",
+					host,
+					port: Number(values.domain.port),
+					https,
+					certificateType: https ? "letsencrypt" : "none",
+				});
+			});
+		}
+
+		const shouldDeploy =
+			values.deploy && values.source !== "later" && failures.length === 0;
+		if (shouldDeploy) {
+			await attempt("Deploy", () =>
+				deploy.mutateAsync({ applicationId, title: "Initial deployment" }),
+			);
+		}
+
+		await utils.environment.one.invalidate({ environmentId });
+
+		if (failures.length > 0) {
+			notify("warning", {
+				id,
+				keepOnNavigate: true,
+				header: `${values.name} was created, but some settings weren't saved`,
+				content: (
+					<ul>
+						{failures.map((failure) => (
+							<li key={failure}>{failure}</li>
+						))}
+					</ul>
+				),
+			});
+		} else {
+			notify("success", {
+				id,
+				keepOnNavigate: true,
+				header: shouldDeploy
+					? `${values.name} was created and its first deployment has started`
+					: `${values.name} was created`,
+			});
+		}
+
+		await navigate({
+			to: "/dashboard/project/$projectId/environment/$environmentId/services/application/$applicationId",
+			params: { projectId, environmentId, applicationId },
+		});
+	});
+
+	const builds = buildsFromSource(source);
+	const steps: WizardStep[] = [
+		{
+			id: "basics",
+			title: "Name and server",
+			description: "Name the application and choose where it runs.",
+			content: (
+				<BasicsStep
+					slug={slug}
+					servers={servers}
+					showLocalOption={showLocalOption}
+				/>
+			),
+			validate: validate(STEP_FIELDS.basics),
+		},
+		{
+			id: "source",
+			title: "Source",
+			description: "Where the application's code or image comes from.",
+			content: <SourceStep />,
+			validate: validate(STEP_FIELDS.source),
+		},
+		{
+			id: "build",
+			title: "Build",
+			description: "How the source is turned into an image.",
+			skipped: !builds,
+			content: <BuildStep />,
+			validate: validate(STEP_FIELDS.build),
+		},
+		{
+			id: "networking",
+			title: "Networking and environment",
+			description:
+				"How the application is reached and what it's configured with.",
+			optional: true,
+			content: <NetworkingStep />,
+			validate: validate(STEP_FIELDS.networking),
+		},
+		{
+			id: "review",
+			title: "Review and create",
+			content: (wizard) => (
+				<ReviewStep wizard={wizard} serverName={serverName} />
+			),
+		},
+	];
+
+	return (
+		<SpaceBetween size="l">
+			<PageHeader
+				title="Create application"
+				description={
+					project && environment
+						? `In ${project.name} / ${environment.name}`
+						: undefined
+				}
+			/>
+			<FormProvider {...form}>
+				<form
+					onSubmit={(e) => e.preventDefault()}
+					aria-label="Create application"
+				>
+					<Wizard
+						steps={steps}
+						onCancel={backToEnvironment}
+						onSubmit={submit}
+						submitLabel="Create application"
+						submitting={submitting}
+					/>
+				</form>
+			</FormProvider>
+		</SpaceBetween>
+	);
+};

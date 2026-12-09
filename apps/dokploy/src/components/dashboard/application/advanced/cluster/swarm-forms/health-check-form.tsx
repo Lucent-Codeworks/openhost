@@ -1,21 +1,19 @@
+import AttributeEditor from "@cloudscape-design/components/attribute-editor";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
 import { normalizeSwarmHealthCheck } from "@dokploy/server/utils/docker/health-check";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { Button } from "~/components/ui/button";
+import { RhfInput } from "~/components/kit/rhf";
 import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import { api } from "~/utils/api";
+	type SwarmServiceType,
+	SwarmForm,
+	useSwarmSave,
+	useSwarmService,
+} from "./swarm-form";
 
 const optionalNumber = z
 	.union([z.string(), z.number()])
@@ -32,61 +30,30 @@ export const healthCheckFormSchema = z.object({
 
 interface HealthCheckFormProps {
 	id: string;
-	type:
-		| "postgres"
-		| "mariadb"
-		| "mongo"
-		| "mysql"
-		| "redis"
-		| "application"
-		| "libsql";
+	type: SwarmServiceType;
 }
 
+const EMPTY = {
+	Test: [],
+	Interval: undefined,
+	Timeout: undefined,
+	StartPeriod: undefined,
+	Retries: undefined,
+};
+
 export const HealthCheckForm = ({ id, type }: HealthCheckFormProps) => {
-	const [isLoading, setIsLoading] = useState(false);
-
-	const queryMap = {
-		postgres: () =>
-			api.postgres.one.useQuery({ postgresId: id }, { enabled: !!id }),
-		redis: () => api.redis.one.useQuery({ redisId: id }, { enabled: !!id }),
-		mysql: () => api.mysql.one.useQuery({ mysqlId: id }, { enabled: !!id }),
-		mariadb: () =>
-			api.mariadb.one.useQuery({ mariadbId: id }, { enabled: !!id }),
-		application: () =>
-			api.application.one.useQuery({ applicationId: id }, { enabled: !!id }),
-		mongo: () => api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id }),
-		libsql: () => api.libsql.one.useQuery({ libsqlId: id }, { enabled: !!id }),
-	};
-	const { data, refetch } = queryMap[type]
-		? queryMap[type]()
-		: api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id });
-
-	const mutationMap = {
-		postgres: () => api.postgres.update.useMutation(),
-		redis: () => api.redis.update.useMutation(),
-		mysql: () => api.mysql.update.useMutation(),
-		mariadb: () => api.mariadb.update.useMutation(),
-		application: () => api.application.update.useMutation(),
-		mongo: () => api.mongo.update.useMutation(),
-		libsql: () => api.libsql.update.useMutation(),
-	};
-
-	const { mutateAsync } = mutationMap[type]
-		? mutationMap[type]()
-		: api.mongo.update.useMutation();
+	const { data, refetch, mutateAsync, ids } = useSwarmService(id, type);
+	const { saving, error, run, errorHeader } = useSwarmSave(
+		"Updated the health check",
+		"Couldn't update the health check",
+	);
 
 	const form = useForm<any>({
 		resolver: zodResolver(healthCheckFormSchema),
-		defaultValues: {
-			Test: [],
-			Interval: undefined,
-			Timeout: undefined,
-			StartPeriod: undefined,
-			Retries: undefined,
-		},
+		defaultValues: EMPTY,
 	});
 
-	const testCommands = form.watch("Test") || [];
+	const testCommands: string[] = form.watch("Test") || [];
 
 	useEffect(() => {
 		if (data?.healthCheckSwarm) {
@@ -101,203 +68,102 @@ export const HealthCheckForm = ({ id, type }: HealthCheckFormProps) => {
 		}
 	}, [data, form]);
 
-	const onSubmit = async (formData: z.infer<typeof healthCheckFormSchema>) => {
-		setIsLoading(true);
-		try {
-			const normalizedHealthCheck = normalizeSwarmHealthCheck(formData);
-
+	const onSubmit = form.handleSubmit((formData) =>
+		run(async () => {
+			const normalizedHealthCheck = normalizeSwarmHealthCheck(
+				formData as z.infer<typeof healthCheckFormSchema>,
+			);
 			await mutateAsync({
-				applicationId: id || "",
-				postgresId: id || "",
-				redisId: id || "",
-				mysqlId: id || "",
-				mariadbId: id || "",
-				mongoId: id || "",
-				libsqlId: id || "",
+				...ids,
 				healthCheckSwarm: normalizedHealthCheck ?? null,
 			});
-
-			toast.success("Health check updated successfully");
 			refetch();
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Error updating health check",
-			);
-		} finally {
-			setIsLoading(false);
-		}
-	};
+		}),
+	);
 
-	const addTestCommand = () => {
-		form.setValue("Test", [...testCommands, ""]);
-	};
-
-	const updateTestCommand = (index: number, value: string) => {
-		const newCommands = [...testCommands];
-		newCommands[index] = value;
-		form.setValue("Test", newCommands);
-	};
-
-	const removeTestCommand = (index: number) => {
-		form.setValue(
-			"Test",
-			testCommands.filter((_: string, i: number) => i !== index),
-		);
-	};
+	const setTest = (next: string[]) => form.setValue("Test", next);
 
 	return (
-		<Form {...form}>
-			<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-				<div>
-					<FormLabel>Test Commands</FormLabel>
-					<FormDescription>
-						Add one array item per field, paste a JSON array into one field, or
-						enter a single shell command. Example: ["CMD-SHELL", "curl -f
-						http://localhost:3000/health"]
-					</FormDescription>
-					<div className="space-y-2 mt-2">
-						{testCommands.map((cmd: string, index: number) => (
-							<div key={index} className="flex gap-2">
+		<SwarmForm
+			onSubmit={() => void onSubmit()}
+			onClear={() => form.reset(EMPTY)}
+			saving={saving}
+			error={error}
+			errorHeader={errorHeader}
+			submitLabel="Save health check"
+		>
+			<FormField
+				label="Test command"
+				description='Add one array item per row, paste a JSON array into one row, or enter a single shell command. Example: ["CMD-SHELL", "curl -f http://localhost:3000/health"]'
+				stretch
+			>
+				<AttributeEditor
+					items={testCommands}
+					addButtonText="Add command item"
+					removeButtonText="Remove"
+					empty="No test command."
+					onAddButtonClick={() => setTest([...testCommands, ""])}
+					onRemoveButtonClick={({ detail }) =>
+						setTest(testCommands.filter((_, i) => i !== detail.itemIndex))
+					}
+					definition={[
+						{
+							control: (cmd, index) => (
 								<Input
 									value={cmd}
-									onChange={(e) => updateTestCommand(index, e.target.value)}
+									onChange={({ detail }) =>
+										setTest(
+											testCommands.map((c, i) =>
+												i === index ? detail.value : c,
+											),
+										)
+									}
 									placeholder={
 										index === 0
 											? "CMD-SHELL"
 											: "curl -f http://localhost:3000/health"
 									}
+									ariaLabel={`Command item ${index + 1}`}
 								/>
-								<Button
-									type="button"
-									variant="destructive"
-									size="sm"
-									onClick={() => removeTestCommand(index)}
-								>
-									Remove
-								</Button>
-							</div>
-						))}
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							onClick={addTestCommand}
-						>
-							Add Command
-						</Button>
-					</div>
-				</div>
-
-				<FormField
+							),
+						},
+					]}
+				/>
+			</FormField>
+			<ColumnLayout columns={2}>
+				<RhfInput
 					control={form.control}
 					name="Interval"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Interval (nanoseconds)</FormLabel>
-							<FormDescription>
-								Time between health checks (e.g., 10000000000 for 10 seconds)
-							</FormDescription>
-							<FormControl>
-								<Input
-									type="number"
-									placeholder="10000000000"
-									{...field}
-									value={field.value ?? ""}
-								/>
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Interval (nanoseconds)"
+					description="Time between health checks, e.g. 10000000000 for 10 seconds."
+					type="number"
+					placeholder="10000000000"
 				/>
-
-				<FormField
+				<RhfInput
 					control={form.control}
 					name="Timeout"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Timeout (nanoseconds)</FormLabel>
-							<FormDescription>
-								Maximum time to wait for health check response
-							</FormDescription>
-							<FormControl>
-								<Input
-									type="number"
-									placeholder="10000000000"
-									{...field}
-									value={field.value ?? ""}
-								/>
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Timeout (nanoseconds)"
+					description="Maximum time to wait for a health check response."
+					type="number"
+					placeholder="10000000000"
 				/>
-
-				<FormField
+				<RhfInput
 					control={form.control}
 					name="StartPeriod"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Start Period (nanoseconds)</FormLabel>
-							<FormDescription>
-								Initial grace period before health checks begin
-							</FormDescription>
-							<FormControl>
-								<Input
-									type="number"
-									placeholder="10000000000"
-									{...field}
-									value={field.value ?? ""}
-								/>
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Start period (nanoseconds)"
+					description="Initial grace period before health checks begin."
+					type="number"
+					placeholder="10000000000"
 				/>
-
-				<FormField
+				<RhfInput
 					control={form.control}
 					name="Retries"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Retries</FormLabel>
-							<FormDescription>
-								Number of consecutive failures needed to consider container
-								unhealthy
-							</FormDescription>
-							<FormControl>
-								<Input
-									type="number"
-									placeholder="3"
-									{...field}
-									value={field.value ?? ""}
-								/>
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
+					label="Retries"
+					description="Consecutive failures needed to consider the container unhealthy."
+					type="number"
+					placeholder="3"
 				/>
-
-				<div className="flex justify-end gap-2">
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							form.reset({
-								Test: [],
-								Interval: undefined,
-								Timeout: undefined,
-								StartPeriod: undefined,
-								Retries: undefined,
-							});
-						}}
-					>
-						Clear
-					</Button>
-					<Button type="submit" isLoading={isLoading}>
-						Save Health Check
-					</Button>
-				</div>
-			</form>
-		</Form>
+			</ColumnLayout>
+		</SwarmForm>
 	);
 };

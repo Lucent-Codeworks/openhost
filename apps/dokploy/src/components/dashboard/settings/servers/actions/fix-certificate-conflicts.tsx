@@ -1,8 +1,13 @@
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { DialogAction } from "~/components/shared/dialog-action";
-import { ViewAllDialog } from "~/components/shared/view-all-dialog";
-import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ExpandableSection from "@cloudscape-design/components/expandable-section";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { type ReactNode, useState } from "react";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { useHealthCheckAfterMutation } from "~/hooks/use-health-check-after-mutation";
 import { api } from "~/utils/api";
 
@@ -13,22 +18,41 @@ const describeHosts = (hosts: string[]) =>
 
 export const showCertificateConflictsHint = (hosts?: string[]) => {
 	if (!hosts?.length) return;
-	toast.warning(
-		`An old Let's Encrypt certificate is still served for ${describeHosts(hosts)}`,
-		{
-			description:
-				"Use Fix Certificate Conflicts in this server's Traefik actions to remove it.",
-			duration: 10000,
-		},
-	);
+	notify("warning", {
+		header: `An old Let's Encrypt certificate is still served for ${describeHosts(hosts)}`,
+		content:
+			"Use Fix certificate conflicts in this server's Traefik actions to remove it.",
+	});
 };
+
+const HostList = ({ hosts }: { hosts: string[] }) => (
+	<div>
+		{hosts.map((host) => (
+			<Box key={host} variant="code" display="block">
+				{host}
+			</Box>
+		))}
+	</div>
+);
 
 export const FixCertificateConflicts = ({
 	serverId,
+	children,
+	open,
+	onOpenChange,
 }: {
 	serverId?: string;
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }) => {
 	const utils = api.useUtils();
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const { data: hosts } = api.settings.certificateConflicts.useQuery({
 		serverId,
 	});
@@ -43,66 +67,66 @@ export const FixCertificateConflicts = ({
 
 	if (!hosts?.length) return null;
 
+	const fix = async () => {
+		try {
+			const removed = await mutateAsync({ serverId, hosts });
+			setVisible(false);
+			if (removed.length === 0) {
+				notify("info", { header: "No certificate conflicts found" });
+				await utils.settings.certificateConflicts.invalidate();
+				return;
+			}
+			await execute(async () => removed);
+		} catch (error) {
+			notify("error", {
+				header:
+					(error as Error)?.message || "Couldn't fix certificate conflicts",
+			});
+		}
+	};
+
+	const trigger =
+		children ??
+		(open === undefined ? <Button>Fix certificate conflicts</Button> : null);
+
 	return (
-		<DialogAction
-			title="Fix Certificate Conflicts"
-			description={
-				<span className="block space-y-4">
-					<AlertBlock type="warning">
+		<>
+			{trigger && <Trigger onOpen={() => setVisible(true)}>{trigger}</Trigger>}
+			<Modal
+				visible={visible}
+				onDismiss={() => !isPending && setVisible(false)}
+				header="Fix certificate conflicts"
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						primaryLabel="Fix conflicts"
+						onPrimary={() => void fix()}
+						loading={isPending}
+						disabled={isExecuting}
+					/>
+				}
+			>
+				<SpaceBetween size="m">
+					<Alert type="warning">
 						Traefik will restart. Sites on this server will be down until it is
 						back up.
-					</AlertBlock>
-					<span className="block">
+					</Alert>
+					<Box variant="p">
 						An old Let's Encrypt certificate is served instead of the one you
 						chose.{" "}
-						{hosts.length > INLINE_LIMIT ? (
-							<>
-								It will be removed for {hosts.length} hosts.{" "}
-								<ViewAllDialog
-									items={hosts.map((host) => ({ id: host, label: host }))}
-									title="Hosts to fix"
-									noun={{ one: "host", other: "hosts" }}
-								/>
-							</>
-						) : (
-							"It will be removed for:"
-						)}
-					</span>
-					{hosts.length <= INLINE_LIMIT && (
-						<span className="block font-mono text-sm">
-							{hosts.map((host) => (
-								<span key={host} className="block">
-									{host}
-								</span>
-							))}
-						</span>
+						{hosts.length > INLINE_LIMIT
+							? `It will be removed for ${hosts.length} hosts.`
+							: "It will be removed for:"}
+					</Box>
+					{hosts.length > INLINE_LIMIT ? (
+						<ExpandableSection headerText={`Hosts to fix (${hosts.length})`}>
+							<HostList hosts={hosts} />
+						</ExpandableSection>
+					) : (
+						<HostList hosts={hosts} />
 					)}
-				</span>
-			}
-			type="default"
-			disabled={isPending || isExecuting}
-			onClick={async () => {
-				try {
-					const removed = await mutateAsync({ serverId, hosts });
-					if (removed.length === 0) {
-						toast.info("No certificate conflicts found");
-						await utils.settings.certificateConflicts.invalidate();
-						return;
-					}
-					await execute(async () => removed);
-				} catch (error) {
-					toast.error(
-						(error as Error)?.message || "Failed to fix certificate conflicts",
-					);
-				}
-			}}
-		>
-			<DropdownMenuItem
-				onSelect={(e) => e.preventDefault()}
-				className="cursor-pointer"
-			>
-				<span>Fix Certificate Conflicts</span>
-			</DropdownMenuItem>
-		</DialogAction>
+				</SpaceBetween>
+			</Modal>
+		</>
 	);
 };

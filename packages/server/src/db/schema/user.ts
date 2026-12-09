@@ -58,7 +58,7 @@ export const user = pgTable("user", {
 	// Metrics
 	enablePaidFeatures: boolean("enablePaidFeatures").notNull().default(false),
 	allowImpersonation: boolean("allowImpersonation").notNull().default(false),
-	// Enterprise / proprietary features
+	// Dokploy licence columns: openhost ignores them but keeps the data of instances that switched over.
 	enableEnterpriseFeatures: boolean("enableEnterpriseFeatures")
 		.notNull()
 		.default(false),

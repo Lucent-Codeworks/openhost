@@ -1,54 +1,22 @@
-import type {
-	OverviewServiceType,
-	OverviewSortBy,
-} from "@dokploy/server/services/overview-shared";
-import { sortOverviewServices } from "@dokploy/server/services/overview-shared";
-import { Link } from "@tanstack/react-router";
-import {
-	Ban,
-	CircuitBoard,
-	GlobeIcon,
-	Loader2,
-	MoreHorizontal,
-	RefreshCw,
-	Search,
-	ServerIcon,
-} from "lucide-react";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Box from "@cloudscape-design/components/box";
+import ButtonDropdown from "@cloudscape-design/components/button-dropdown";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import Pagination from "@cloudscape-design/components/pagination";
+import Select, { type SelectProps } from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
+import type { OverviewServiceType } from "@dokploy/server/services/overview-shared";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
-import { DB_ENGINE_ICONS } from "~/components/icons/data-tools-icons";
-import { DateTooltip } from "~/components/shared/date-tooltip";
+import { notify } from "~/components/console/notify";
+import { useFollow } from "~/components/console/use-follow";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { StatusTooltip } from "~/components/shared/status-tooltip";
-import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from "~/components/ui/dropdown-menu";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
-import { useSortPreference } from "~/hooks/use-sort-preference";
 import { api } from "~/utils/api";
-
-const PAGE_SIZE_OPTIONS = [25, 50, 100, 200];
 
 const TYPE_LABELS = {
 	application: "Application",
@@ -58,33 +26,21 @@ const TYPE_LABELS = {
 	mysql: "MySQL",
 	redis: "Redis",
 	compose: "Compose",
-	libsql: "Libsql",
+	libsql: "libSQL",
 } satisfies Record<OverviewServiceType, string>;
 
-const STATUS_OPTIONS = ["running", "idle", "done", "error"];
-
-// "done" is the steady live state (green); "running" only holds mid-deploy (yellow) — relabeled to match what users expect.
-const STATUS_LABELS: Record<string, string> = {
-	running: "Deploying",
-	idle: "Idle",
-	done: "Running",
-	error: "Error",
+// "done" is the steady live state; "running" only holds mid-deploy, so they're relabeled to match what users expect.
+const STATUS: Record<
+	string,
+	{ type: StatusIndicatorProps.Type; label: string }
+> = {
+	running: { type: "in-progress", label: "Deploying" },
+	idle: { type: "stopped", label: "Idle" },
+	done: { type: "success", label: "Running" },
+	error: { type: "error", label: "Error" },
 };
 
-const SORT_OPTIONS: { value: OverviewSortBy; label: string }[] = [
-	{ value: "lastDeploy-desc", label: "Recently deployed" },
-	{ value: "lastDeploy-asc", label: "Oldest deployed" },
-	{ value: "createdAt-desc", label: "Newest first" },
-	{ value: "createdAt-asc", label: "Oldest first" },
-	{ value: "name-asc", label: "Name (A-Z)" },
-	{ value: "name-desc", label: "Name (Z-A)" },
-	{ value: "type-asc", label: "Type (A-Z)" },
-	{ value: "type-desc", label: "Type (Z-A)" },
-];
-
-const SORT_VALUES = SORT_OPTIONS.map((opt) => opt.value);
-
-// libsql has no deploy/stop actions, same as environment/[environmentId].tsx.
+// libsql has no deploy/stop actions, same as the environment page.
 const idKeyByType: Record<string, string> = {
 	application: "applicationId",
 	compose: "composeId",
@@ -95,25 +51,23 @@ const idKeyByType: Record<string, string> = {
 	mongo: "mongoId",
 };
 
-export const ShowOverviewServices = () => {
-	const utils = api.useUtils();
-	const {
-		data: services,
-		isLoading,
-		refetch,
-	} = api.overview.services.useQuery();
-	const { data: allProjects } = api.project.all.useQuery();
+type Option = SelectProps.Option & { value: string };
+const all = (label: string): Option => ({ value: "all", label });
+const LOCAL = "local";
 
-	const [searchQuery, setSearchQuery] = useState("");
-	const [selectedProjectId, setSelectedProjectId] = useState("all");
-	const [selectedType, setSelectedType] = useState("all");
-	const [selectedStatus, setSelectedStatus] = useState("all");
-	const [selectedServerId, setSelectedServerId] = useState("all");
-	const [sortBy, setSort] = useSortPreference<OverviewSortBy>(
-		"overviewServicesSort",
-		"lastDeploy-desc",
-		SORT_VALUES,
-	);
+const time = (d?: string | Date | null) => (d ? new Date(d).getTime() : 0);
+
+export const ShowOverviewServices = () => {
+	const follow = useFollow();
+	const utils = api.useUtils();
+	const { data: services = [], isLoading } = api.overview.services.useQuery();
+	const { data: projects = [] } = api.project.all.useQuery();
+	const [project, setProject] = useState(all("All projects"));
+	const [type, setType] = useState(all("All types"));
+	const [status, setStatus] = useState(all("All statuses"));
+	const [server, setServer] = useState(all("All servers"));
+	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [dialog, setDialog] = useState<"deploy" | "stop" | null>(null);
 
 	const applicationActions = {
 		deploy: api.application.deploy.useMutation(),
@@ -160,391 +114,263 @@ export const ShowOverviewServices = () => {
 		mongo: mongoActions,
 	};
 
-	const handleAction = async (
-		service: NonNullable<typeof services>[number],
-		action: "deploy" | "stop",
-	) => {
+	type Service = (typeof services)[number];
+
+	const runAction = async (service: Service, action: "deploy" | "stop") => {
 		const actions = actionsByType[service.type];
 		const idKey = idKeyByType[service.type];
 		if (!actions || !idKey) return;
-
-		const labels =
-			action === "deploy"
-				? {
-						loading: "Deploying",
-						success: "queued for deployment",
-						error: "deploying",
-					}
-				: { loading: "Stopping", success: "stopped", error: "stopping" };
-
-		toast.promise(
-			(async () => {
-				await actions[action].mutateAsync({ [idKey]: service.id });
-			})(),
-			{
-				loading: `${labels.loading} ${service.name}...`,
-				success: () => {
-					utils.overview.services.invalidate();
-					return `${service.name} ${labels.success} successfully`;
-				},
-				error: (error) =>
-					`Error ${labels.error} ${service.name}: ${error instanceof Error ? error.message : "Unknown error"}`,
-			},
-		);
+		try {
+			await actions[action].mutateAsync({ [idKey]: service.id });
+			utils.overview.services.invalidate();
+			notify("success", {
+				header:
+					action === "deploy"
+						? `${service.name} queued for deployment`
+						: `${service.name} stopped`,
+			});
+		} catch (error) {
+			notify("error", {
+				header: `Couldn't ${action} ${service.name}`,
+				content: error instanceof Error ? error.message : undefined,
+			});
+		}
 	};
 
-	const availableServers = useMemo(() => {
-		if (!services) return [];
+	const projectOptions = useMemo(
+		() => [
+			all("All projects"),
+			...projects.map((p) => ({ value: p.projectId, label: p.name })),
+		],
+		[projects],
+	);
+	const serverOptions = useMemo(() => {
 		const map = new Map<string, string>();
-		for (const service of services) {
-			if (service.serverId && service.serverName) {
-				map.set(service.serverId, service.serverName);
-			}
-		}
-		return Array.from(map.entries()).map(([serverId, serverName]) => ({
-			serverId,
-			serverName,
-		}));
+		for (const s of services)
+			if (s.serverId && s.serverName) map.set(s.serverId, s.serverName);
+		return [
+			all("All servers"),
+			...(services.some((s) => !s.serverId)
+				? [{ value: LOCAL, label: "This server" }]
+				: []),
+			...Array.from(map, ([value, label]) => ({ value, label })),
+		];
 	}, [services]);
 
-	const hasServicesWithoutServer = useMemo(
-		() => !!services?.some((service) => !service.serverId),
-		[services],
+	const rows = useMemo(
+		() =>
+			services.filter(
+				(s) =>
+					(project.value === "all" || s.projectId === project.value) &&
+					(type.value === "all" || s.type === type.value) &&
+					(status.value === "all" || s.status === status.value) &&
+					(server.value === "all" ||
+						(server.value === LOCAL
+							? !s.serverId
+							: s.serverId === server.value)),
+			),
+		[services, project, type, status, server],
 	);
 
-	const filteredServices = useMemo(() => {
-		if (!services) return [];
-		const filtered = services.filter(
-			(service) =>
-				service.name.toLowerCase().includes(searchQuery.toLowerCase()) &&
-				(selectedProjectId === "all" ||
-					service.projectId === selectedProjectId) &&
-				(selectedType === "all" || service.type === selectedType) &&
-				(selectedStatus === "all" || service.status === selectedStatus) &&
-				(selectedServerId === "all" ||
-					(selectedServerId === "dokploy-server" && !service.serverId) ||
-					service.serverId === selectedServerId),
-		);
-		return sortOverviewServices(filtered, sortBy);
-	}, [
-		services,
-		searchQuery,
-		selectedProjectId,
-		selectedType,
-		selectedStatus,
-		selectedServerId,
-		sortBy,
-	]);
+	const {
+		items,
+		collectionProps,
+		filterProps,
+		paginationProps,
+		filteredItemsCount,
+	} = useCollection(rows, {
+		filtering: {
+			filteringFunction: (s, text) =>
+				s.name.toLowerCase().includes(text.toLowerCase()),
+			empty: (
+				<Box textAlign="center" color="inherit" padding="l">
+					No services match the filters.
+				</Box>
+			),
+			noMatch: (
+				<Box textAlign="center" color="inherit">
+					No services match the search.
+				</Box>
+			),
+		},
+		sorting: {
+			defaultState: {
+				sortingColumn: {
+					sortingComparator: (a, b) =>
+						time(a.lastDeployAt) - time(b.lastDeployAt),
+				},
+				isDescending: true,
+			},
+		},
+		pagination: { pageSize: 50 },
+	});
 
-	// pageIndex is clamped against the filtered count each render instead of reset via an effect.
-	const [pageSize, setPageSize] = useState(50);
-	const [pageIndex, setPageIndex] = useState(0);
-	const pageCount = Math.max(1, Math.ceil(filteredServices.length / pageSize));
-	const currentPageIndex = Math.min(pageIndex, pageCount - 1);
-	const pagedServices = filteredServices.slice(
-		currentPageIndex * pageSize,
-		currentPageIndex * pageSize + pageSize,
-	);
-
-	const renderIcon = (service: NonNullable<typeof services>[number]) => {
-		if (service.type in DB_ENGINE_ICONS) {
-			const Icon =
-				DB_ENGINE_ICONS[service.type as keyof typeof DB_ENGINE_ICONS];
-			return <Icon className="h-5 w-5" />;
-		}
-		if (service.icon) {
-			return (
-				<img
-					src={service.icon}
-					alt={service.name}
-					className="size-5 object-contain rounded-sm"
-				/>
-			);
-		}
-		return service.type === "compose" ? (
-			<CircuitBoard className="h-5 w-5" />
-		) : (
-			<GlobeIcon className="h-5 w-5" />
-		);
-	};
+	const selected = services.find((s) => s.id === selectedId);
+	const canAct = !!selected && selected.type in actionsByType;
 
 	return (
-		<Card className="bg-sidebar p-1.5 sm:p-2.5 rounded-xl w-full">
-			<div className="rounded-xl bg-background shadow-md p-6 flex flex-col gap-4">
-				<div className="flex flex-wrap items-center gap-3 justify-between">
-					<h3 className="text-lg font-medium">
-						Services{" "}
-						<span className="text-sm font-normal text-muted-foreground">
-							({filteredServices.length})
-						</span>
-					</h3>
-					<div className="flex flex-wrap items-center gap-2">
-						<div className="relative">
-							<Input
-								placeholder="Filter services..."
-								value={searchQuery}
-								onChange={(e) => setSearchQuery(e.target.value)}
-								className="pr-9 w-[200px]"
-							/>
-							<Search className="absolute right-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-						</div>
-						<Select
-							value={selectedProjectId}
-							onValueChange={setSelectedProjectId}
-						>
-							<SelectTrigger className="w-[160px]">
-								<SelectValue placeholder="Project" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All projects</SelectItem>
-								{allProjects?.map((project) => (
-									<SelectItem key={project.projectId} value={project.projectId}>
-										{project.name}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<Select value={selectedType} onValueChange={setSelectedType}>
-							<SelectTrigger className="w-[150px]">
-								<SelectValue placeholder="Type" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All types</SelectItem>
-								{Object.entries(TYPE_LABELS).map(([value, label]) => (
-									<SelectItem key={value} value={value}>
-										{label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<Select value={selectedStatus} onValueChange={setSelectedStatus}>
-							<SelectTrigger className="w-[130px]">
-								<SelectValue placeholder="Status" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All statuses</SelectItem>
-								{STATUS_OPTIONS.map((status) => (
-									<SelectItem key={status} value={status}>
-										{STATUS_LABELS[status] ?? status}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						{(availableServers.length > 0 || hasServicesWithoutServer) && (
-							<Select
-								value={selectedServerId}
-								onValueChange={setSelectedServerId}
+		<>
+			<Table
+				{...collectionProps}
+				variant="container"
+				loading={isLoading}
+				loadingText="Loading services"
+				items={items}
+				trackBy="id"
+				selectionType="single"
+				selectedItems={selected ? [selected] : []}
+				onSelectionChange={({ detail }) =>
+					setSelectedId(detail.selectedItems[0]?.id ?? null)
+				}
+				header={
+					<Header
+						counter={`(${rows.length})`}
+						description="Every service across your projects."
+						actions={
+							<ButtonDropdown
+								disabled={!canAct}
+								items={[
+									{ id: "deploy", text: "Deploy" },
+									{ id: "stop", text: "Stop" },
+								]}
+								onItemClick={({ detail }) =>
+									setDialog(detail.id as "deploy" | "stop")
+								}
 							>
-								<SelectTrigger className="w-[170px]">
-									<SelectValue placeholder="Server" />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="all">All servers</SelectItem>
-									{hasServicesWithoutServer && (
-										<SelectItem value="dokploy-server">
-											Dokploy server
-										</SelectItem>
-									)}
-									{availableServers.map((s) => (
-										<SelectItem key={s.serverId} value={s.serverId}>
-											{s.serverName}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						)}
+								Actions
+							</ButtonDropdown>
+						}
+					>
+						Services
+					</Header>
+				}
+				filter={
+					<SpaceBetween direction="horizontal" size="xs">
+						<TextFilter
+							{...filterProps}
+							filteringPlaceholder="Search services"
+							countText={`${filteredItemsCount ?? 0} matches`}
+						/>
 						<Select
-							value={sortBy}
-							onValueChange={(v) => setSort(v as OverviewSortBy)}
-						>
-							<SelectTrigger className="w-[190px]">
-								<SelectValue placeholder="Sort by..." />
-							</SelectTrigger>
-							<SelectContent>
-								{SORT_OPTIONS.map((opt) => (
-									<SelectItem key={opt.value} value={opt.value}>
-										{opt.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-				</div>
-
-				{isLoading && (
-					<div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading services...
-					</div>
-				)}
-
-				{!isLoading && filteredServices.length === 0 && (
-					<div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
-						<span>No services match the current filters.</span>
-					</div>
-				)}
-
-				{!isLoading && filteredServices.length > 0 && (
-					<>
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Service</TableHead>
-									<TableHead>Type</TableHead>
-									<TableHead>Status</TableHead>
-									<TableHead>Server</TableHead>
-									<TableHead>Created</TableHead>
-									<TableHead>Last Deploy</TableHead>
-									<TableHead className="text-right">Actions</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{pagedServices.map((service) => {
-									const href = `/dashboard/project/${service.projectId}/environment/${service.environmentId}/services/${service.type}/${service.id}`;
-									const hasActions = service.type in actionsByType;
-									return (
-										<TableRow key={service.id}>
-											<TableCell>
-												<Link to={href} className="flex items-center gap-2">
-													{renderIcon(service)}
-													<div className="flex flex-col min-w-0">
-														<span className="font-medium truncate">
-															{service.name}
-														</span>
-														<span className="text-xs font-normal text-muted-foreground">
-															{service.projectName} / {service.environmentName}
-														</span>
-													</div>
-												</Link>
-											</TableCell>
-											<TableCell>{TYPE_LABELS[service.type]}</TableCell>
-											<TableCell>
-												<StatusTooltip
-													status={service.status as any}
-													className="size-2.5"
-												/>
-											</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-1.5 text-muted-foreground">
-													<ServerIcon className="size-3.5" />
-													<span className="truncate">
-														{service.serverName ?? "Dokploy server"}
-													</span>
-												</div>
-											</TableCell>
-											<TableCell>
-												<DateTooltip date={service.createdAt} />
-											</TableCell>
-											<TableCell>
-												{service.lastDeployAt ? (
-													<DateTooltip date={service.lastDeployAt} />
-												) : (
-													<span className="text-muted-foreground">—</span>
-												)}
-											</TableCell>
-											<TableCell className="text-right">
-												{hasActions && (
-													<DropdownMenu>
-														<DropdownMenuTrigger asChild>
-															<Button variant="ghost" className="h-8 w-8 p-0">
-																<span className="sr-only">Open menu</span>
-																<MoreHorizontal className="h-4 w-4" />
-															</Button>
-														</DropdownMenuTrigger>
-														<DropdownMenuContent align="end">
-															<DropdownMenuLabel className="truncate">
-																{service.name}
-															</DropdownMenuLabel>
-															<DialogAction
-																title="Deploy Service"
-																description={`Are you sure you want to deploy "${service.name}"?`}
-																type="default"
-																onClick={() => handleAction(service, "deploy")}
-															>
-																<DropdownMenuItem
-																	className="flex items-center gap-2"
-																	onSelect={(e) => e.preventDefault()}
-																>
-																	<RefreshCw className="size-4" />
-																	Deploy
-																</DropdownMenuItem>
-															</DialogAction>
-															<DialogAction
-																title="Stop Service"
-																description={`Are you sure you want to stop "${service.name}"?`}
-																onClick={() => handleAction(service, "stop")}
-															>
-																<DropdownMenuItem
-																	className="flex items-center gap-2 text-orange-500 focus:text-orange-500"
-																	onSelect={(e) => e.preventDefault()}
-																>
-																	<Ban className="size-4" />
-																	Stop
-																</DropdownMenuItem>
-															</DialogAction>
-														</DropdownMenuContent>
-													</DropdownMenu>
-												)}
-											</TableCell>
-										</TableRow>
-									);
-								})}
-							</TableBody>
-						</Table>
-
-						<div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-							<span>
-								{filteredServices.length}{" "}
-								{filteredServices.length === 1 ? "service" : "services"} total
-							</span>
-							<div className="flex flex-wrap items-center gap-3">
-								<div className="flex items-center gap-2">
-									<span className="whitespace-nowrap">Rows per page</span>
-									<Select
-										value={String(pageSize)}
-										onValueChange={(value) => {
-											setPageSize(Number(value));
-											setPageIndex(0);
-										}}
-									>
-										<SelectTrigger className="w-[80px] h-8">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											{PAGE_SIZE_OPTIONS.map((size) => (
-												<SelectItem key={size} value={String(size)}>
-													{size}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</div>
-								<span className="whitespace-nowrap">
-									Page {currentPageIndex + 1} of {pageCount}
-								</span>
-								<div className="flex gap-2">
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => setPageIndex(currentPageIndex - 1)}
-										disabled={currentPageIndex === 0}
-									>
-										Previous
-									</Button>
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => setPageIndex(currentPageIndex + 1)}
-										disabled={currentPageIndex + 1 >= pageCount}
-									>
-										Next
-									</Button>
-								</div>
-							</div>
-						</div>
-					</>
-				)}
-			</div>
-		</Card>
+							selectedOption={project}
+							onChange={({ detail }) =>
+								setProject(detail.selectedOption as Option)
+							}
+							options={projectOptions}
+							filteringType="auto"
+						/>
+						<Select
+							selectedOption={type}
+							onChange={({ detail }) =>
+								setType(detail.selectedOption as Option)
+							}
+							options={[
+								all("All types"),
+								...Object.entries(TYPE_LABELS).map(([value, label]) => ({
+									value,
+									label,
+								})),
+							]}
+						/>
+						<Select
+							selectedOption={status}
+							onChange={({ detail }) =>
+								setStatus(detail.selectedOption as Option)
+							}
+							options={[
+								all("All statuses"),
+								...Object.entries(STATUS).map(([value, s]) => ({
+									value,
+									label: s.label,
+								})),
+							]}
+						/>
+						{serverOptions.length > 1 && (
+							<Select
+								selectedOption={server}
+								onChange={({ detail }) =>
+									setServer(detail.selectedOption as Option)
+								}
+								options={serverOptions}
+							/>
+						)}
+					</SpaceBetween>
+				}
+				pagination={<Pagination {...paginationProps} />}
+				columnDefinitions={[
+					{
+						id: "name",
+						header: "Service",
+						isRowHeader: true,
+						sortingField: "name",
+						cell: (s) => (
+							<>
+								<Link
+									href={`/dashboard/project/${s.projectId}/environment/${s.environmentId}/services/${s.type}/${s.id}`}
+									onFollow={follow}
+								>
+									{s.name}
+								</Link>
+								<Box variant="small" color="text-body-secondary">
+									{s.projectName} / {s.environmentName}
+								</Box>
+							</>
+						),
+					},
+					{
+						id: "type",
+						header: "Type",
+						sortingField: "type",
+						cell: (s) => TYPE_LABELS[s.type],
+					},
+					{
+						id: "status",
+						header: "Status",
+						sortingField: "status",
+						cell: (s) => {
+							const st = STATUS[s.status ?? ""];
+							return st ? (
+								<StatusIndicator type={st.type}>{st.label}</StatusIndicator>
+							) : (
+								(s.status ?? "-")
+							);
+						},
+					},
+					{
+						id: "server",
+						header: "Server",
+						cell: (s) => s.serverName ?? "This server",
+					},
+					{
+						id: "createdAt",
+						header: "Created",
+						sortingComparator: (a, b) => time(a.createdAt) - time(b.createdAt),
+						cell: (s) => new Date(s.createdAt).toLocaleString(),
+					},
+					{
+						id: "lastDeploy",
+						header: "Last deploy",
+						sortingComparator: (a, b) =>
+							time(a.lastDeployAt) - time(b.lastDeployAt),
+						cell: (s) =>
+							s.lastDeployAt ? new Date(s.lastDeployAt).toLocaleString() : "-",
+					},
+				]}
+			/>
+			{selected && (
+				<DialogAction
+					open={dialog !== null}
+					onOpenChange={(o) => !o && setDialog(null)}
+					title={dialog === "stop" ? "Stop service?" : "Deploy service?"}
+					confirmLabel={dialog === "stop" ? "Stop" : "Deploy"}
+					description={
+						dialog === "stop"
+							? `Stop ${selected.name}?`
+							: `Deploy ${selected.name}?`
+					}
+					onClick={() => runAction(selected, dialog ?? "deploy")}
+				/>
+			)}
+		</>
 	);
 };

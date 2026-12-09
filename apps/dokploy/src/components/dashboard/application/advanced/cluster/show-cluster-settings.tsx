@@ -1,37 +1,17 @@
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Link } from "@tanstack/react-router";
-import { Server } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import { notify } from "~/components/console/notify";
+import { useFollow } from "~/components/console/use-follow";
+import { RhfInput, RhfSelect } from "~/components/kit/rhf";
 import { api } from "~/utils/api";
 import { AddSwarmSettings } from "./modify-swarm-settings";
 
@@ -63,6 +43,7 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 		? queryMap[type]()
 		: api.mongo.one.useQuery({ mongoId: id }, { enabled: !!id });
 	const { data: registries } = api.registry.all.useQuery();
+	const onFollow = useFollow();
 
 	const mutationMap = {
 		application: () => api.application.update.useMutation(),
@@ -74,7 +55,7 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 		redis: () => api.redis.update.useMutation(),
 	};
 
-	const { mutateAsync, isPending } = mutationMap[type]
+	const { mutateAsync, isPending, error } = mutationMap[type]
 		? mutationMap[type]()
 		: api.mongo.update.useMutation();
 
@@ -103,148 +84,110 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 		});
 	}, [form, id, type, savedReplicas, savedRegistryId]);
 
-	const onSubmit = async (data: AddCommand) => {
-		await mutateAsync({
-			applicationId: id || "",
-			mariadbId: id || "",
-			mongoId: id || "",
-			mysqlId: id || "",
-			postgresId: id || "",
-			redisId: id || "",
-			...(type === "application"
-				? {
-						registryId:
-							data?.registryId === "none" || !data?.registryId
-								? null
-								: data?.registryId,
-					}
-				: {}),
-			replicas: data?.replicas,
-		})
-			.then(async () => {
-				toast.success("Command Updated");
-				await refetch();
-			})
-			.catch(() => {
-				toast.error("Error updating the command");
+	const onSubmit = form.handleSubmit(async (data) => {
+		try {
+			await mutateAsync({
+				applicationId: id || "",
+				mariadbId: id || "",
+				mongoId: id || "",
+				mysqlId: id || "",
+				postgresId: id || "",
+				redisId: id || "",
+				...(type === "application"
+					? {
+							registryId:
+								data?.registryId === "none" || !data?.registryId
+									? null
+									: data?.registryId,
+						}
+					: {}),
+				replicas: data?.replicas,
 			});
-	};
+			notify("success", { header: "Updated the cluster settings" });
+			await refetch();
+		} catch {
+			// The mutation error is shown in the form.
+		}
+	});
+
+	const registryOptions = [
+		...(registries ?? []).map((registry) => ({
+			value: registry.registryId,
+			label: registry.registryName,
+		})),
+		{ value: "none", label: "None" },
+	];
 
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row justify-between">
-				<div>
-					<CardTitle className="text-xl">Cluster Settings</CardTitle>
-					<CardDescription>
-						Modify swarm settings for the service.
-					</CardDescription>
-				</div>
-				<AddSwarmSettings id={id} type={type} />
-			</CardHeader>
-			<CardContent className="flex flex-col gap-4">
-				<AlertBlock type="info">
-					Please remember to click Redeploy after modify the cluster settings to
-					apply the changes.
-				</AlertBlock>
-				<Form {...form}>
-					<form
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
-					>
-						<div className="flex flex-col gap-4">
-							<FormField
+		<Container
+			header={
+				<Header
+					variant="h2"
+					description="Modify swarm settings for the service."
+					actions={<AddSwarmSettings id={id} type={type} />}
+				>
+					Cluster settings
+				</Header>
+			}
+		>
+			<form
+				onSubmit={(event) => {
+					event.preventDefault();
+					void onSubmit();
+				}}
+			>
+				<SpaceBetween size="l">
+					<Alert type="info">
+						Redeploy after changing the cluster settings to apply them.
+					</Alert>
+					{error && (
+						<Alert type="error" header="Couldn't update the cluster settings">
+							{error.message}
+						</Alert>
+					)}
+					<RhfInput
+						control={form.control}
+						name="replicas"
+						label="Replicas"
+						type="number"
+						placeholder="1"
+					/>
+					{type === "application" &&
+						(registries && registries.length === 0 ? (
+							<Box textAlign="center" color="text-body-secondary" padding="l">
+								<Box variant="strong" color="inherit">
+									No registries
+								</Box>
+								<Box variant="p" color="inherit">
+									To use cluster features, configure at least one registry first
+									in{" "}
+									<Link
+										href="/dashboard/docker?tab=swarm&subtab=nodes"
+										onFollow={onFollow}
+									>
+										Settings
+									</Link>
+									.
+								</Box>
+							</Box>
+						) : (
+							<RhfSelect
 								control={form.control}
-								name="replicas"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Replicas</FormLabel>
-										<FormControl>
-											<Input
-												placeholder="1"
-												{...field}
-												onChange={(e) => {
-													const value = e.target.value;
-													field.onChange(value === "" ? 0 : Number(value));
-												}}
-												type="number"
-												value={field.value || ""}
-											/>
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
+								name="registryId"
+								label="Registry"
+								description={`${registries?.length ?? 0} registries available.`}
+								options={registryOptions}
+								placeholder="Choose a registry"
+								filtering
 							/>
-						</div>
-
-						{type === "application" && (
-							<>
-								{registries && registries?.length === 0 ? (
-									<div className="pt-10">
-										<div className="flex flex-col items-center gap-3">
-											<Server className="size-8 text-muted-foreground" />
-											<span className="text-base text-muted-foreground">
-												To use a cluster feature, you need to configure at least
-												a registry first. Please, go to{" "}
-												<Link
-													to="/dashboard/docker"
-													search={{ tab: "swarm", subtab: "nodes" }}
-													className="text-foreground"
-												>
-													Settings
-												</Link>{" "}
-												to do so.
-											</span>
-										</div>
-									</div>
-								) : (
-									<>
-										<FormField
-											control={form.control}
-											name="registryId"
-											render={({ field }) => (
-												<FormItem>
-													<FormLabel>Select a registry</FormLabel>
-													<Select
-														onValueChange={field.onChange}
-														value={field.value}
-													>
-														<SelectTrigger>
-															<SelectValue placeholder="Select a registry" />
-														</SelectTrigger>
-														<SelectContent>
-															<SelectGroup>
-																{registries?.map((registry) => (
-																	<SelectItem
-																		key={registry.registryId}
-																		value={registry.registryId}
-																	>
-																		{registry.registryName}
-																	</SelectItem>
-																))}
-																<SelectItem value={"none"}>None</SelectItem>
-																<SelectLabel>
-																	Registries ({registries?.length})
-																</SelectLabel>
-															</SelectGroup>
-														</SelectContent>
-													</Select>
-												</FormItem>
-											)}
-										/>
-									</>
-								)}
-							</>
-						)}
-
-						<div className="flex justify-end">
-							<Button isLoading={isPending} type="submit" className="w-fit">
-								Save
-							</Button>
-						</div>
-					</form>
-				</Form>
-			</CardContent>
-		</Card>
+						))}
+					<Box float="right">
+						<Button variant="primary" loading={isPending}>
+							Save
+						</Button>
+					</Box>
+				</SpaceBetween>
+			</form>
+		</Container>
 	);
 };

@@ -1,25 +1,16 @@
-import {
-	AlertCircle,
-	ChevronDown,
-	ChevronRight,
-	Link,
-	Loader2,
-	Server,
-	ShieldCheck,
-	Trash2,
-} from "lucide-react";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Popover from "@cloudscape-design/components/popover";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
 import { useState } from "react";
-import { toast } from "sonner";
+import { notify } from "~/components/console/notify";
 import { AlertBlock } from "~/components/shared/alert-block";
 import { DialogAction } from "~/components/shared/dialog-action";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import { api } from "~/utils/api";
 import { HandleCertificate } from "./handle-certificate";
 import {
@@ -29,224 +20,184 @@ import {
 	getExpirationStatus,
 } from "./utils";
 
+const STATUS: Record<string, StatusIndicatorProps.Type> = {
+	expired: "error",
+	warning: "warning",
+	valid: "success",
+	unknown: "stopped",
+};
+
 export const ShowCertificates = () => {
 	const { mutateAsync, isPending: isRemoving } =
 		api.certificates.remove.useMutation();
 	const { data, isPending, refetch } = api.certificates.all.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
-	const [expandedChains, setExpandedChains] = useState<Set<string>>(new Set());
+
+	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+	const certificates = data ?? [];
+	const selected =
+		certificates.find((c) => c.certificateId === selectedId) ?? null;
+
+	const handleDelete = async () => {
+		if (!selected) return;
+		try {
+			await mutateAsync({ certificateId: selected.certificateId });
+			notify("success", { header: `Deleted ${selected.name}` });
+			setSelectedId(null);
+			refetch();
+		} catch {
+			notify("error", { header: "Couldn't delete the certificate" });
+		}
+	};
 
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar  p-1.5 sm:p-2.5 rounded-xl  max-w-5xl mx-auto">
-				<div className="rounded-xl bg-background shadow-md ">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<ShieldCheck className="size-6 text-muted-foreground self-center" />
-							Certificates
-						</CardTitle>
-						<CardDescription>
-							Create certificates in the Traefik directory
-						</CardDescription>
-
-						<AlertBlock type="warning">
-							Certificates are created in the Traefik directory. Traefik uses
-							these certificates to secure your applications. Using invalid
-							certificates can break your Traefik instance, preventing access to
-							your applications.
-						</AlertBlock>
-					</CardHeader>
-					<CardContent className="px-3 sm:px-6 space-y-2 py-8 border-t">
-						{isPending ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[25vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : (
-							<>
-								{data?.length === 0 ? (
-									<div className="flex flex-col items-center gap-3  min-h-[25vh] justify-center">
-										<ShieldCheck className="size-8 self-center text-muted-foreground" />
-										<span className="text-base text-muted-foreground text-center">
-											You don't have any certificates created
-										</span>
-										{permissions?.certificate.create && <HandleCertificate />}
-									</div>
-								) : (
-									<div className="flex flex-col gap-4  min-h-[25vh]">
-										<div className="flex flex-col gap-4 rounded-lg ">
-											{data?.map((certificate, index) => {
-												const expiration = getExpirationStatus(
-													certificate.certificateData,
-												);
-												const chainInfo = getCertificateChainInfo(
-													certificate.certificateData,
-												);
-												const commonName = extractLeafCommonName(
-													certificate.certificateData,
-												);
-												const chainDetails = chainInfo.isChain
-													? getCertificateChainExpirationDetails(
-															certificate.certificateData,
-														)
-													: null;
-												const isExpanded = expandedChains.has(
-													certificate.certificateId,
-												);
-
-												const toggleChain = () => {
-													setExpandedChains((prev) => {
-														const next = new Set(prev);
-														if (next.has(certificate.certificateId)) {
-															next.delete(certificate.certificateId);
-														} else {
-															next.add(certificate.certificateId);
-														}
-														return next;
-													});
-												};
-
-												return (
-													<div
-														key={certificate.certificateId}
-														className="flex items-center justify-between bg-sidebar p-1 w-full rounded-lg"
-													>
-														<div className="flex items-center justify-between p-3.5 rounded-lg bg-background border  w-full">
-															<div className="flex items-center justify-between">
-																<div className="flex gap-2 flex-col">
-																	<span className="text-sm font-medium">
-																		{index + 1}. {certificate.name}
-																	</span>
-																	{commonName && (
-																		<span className="text-xs text-muted-foreground">
-																			CN: {commonName}
-																		</span>
-																	)}
-																	<span className="text-xs text-muted-foreground flex items-center gap-1">
-																		<Server className="size-3" />
-																		{certificate.server
-																			? `${certificate.server.name} (${certificate.server.ipAddress})`
-																			: "Dokploy (Local)"}
-																	</span>
-																	{chainInfo.isChain && (
-																		<div className="flex flex-col gap-1.5 mt-1">
-																			<button
-																				type="button"
-																				onClick={toggleChain}
-																				className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted/50 w-fit hover:bg-muted transition-colors"
-																			>
-																				{isExpanded ? (
-																					<ChevronDown className="size-3 text-muted-foreground" />
-																				) : (
-																					<ChevronRight className="size-3 text-muted-foreground" />
-																				)}
-																				<Link className="size-3 text-muted-foreground" />
-																				<span className="text-xs text-muted-foreground">
-																					Chain ({chainInfo.count} certificates)
-																				</span>
-																			</button>
-																			{isExpanded && (
-																				<div className="flex flex-col gap-3 pl-2 border-l-2 border-muted">
-																					{chainDetails?.map((cert) => (
-																						<div
-																							key={cert.index}
-																							className="flex flex-col gap-1 p-2 rounded-md bg-muted/30"
-																						>
-																							<span className="text-xs font-medium text-muted-foreground">
-																								{cert.label}
-																							</span>
-																							{cert.commonName && (
-																								<span className="text-xs text-muted-foreground/80">
-																									CN: {cert.commonName}
-																								</span>
-																							)}
-																							<span
-																								className={`text-xs ${cert.className}`}
-																							>
-																								{cert.message}
-																							</span>
-																						</div>
-																					))}
-																				</div>
-																			)}
-																		</div>
-																	)}
-																	<div
-																		className={`text-xs flex items-center gap-1.5 ${expiration.className}`}
-																	>
-																		{expiration.status !== "valid" && (
-																			<AlertCircle className="size-3" />
-																		)}
-																		{expiration.message}
-																		{certificate.autoRenew &&
-																			expiration.status !== "valid" && (
-																				<span className="text-xs text-emerald-500 ml-1">
-																					(Auto-renewal enabled)
-																				</span>
-																			)}
-																	</div>
-																</div>
-															</div>
-
-															<div className="flex flex-row gap-1">
-																{permissions?.certificate.update && (
-																	<HandleCertificate
-																		certificateId={certificate.certificateId}
-																	/>
-																)}
-
-																{permissions?.certificate.delete && (
-																	<DialogAction
-																		title="Delete Certificate"
-																		description="Are you sure you want to delete this certificate?"
-																		type="destructive"
-																		onClick={async () => {
-																			await mutateAsync({
-																				certificateId:
-																					certificate.certificateId,
-																			})
-																				.then(() => {
-																					toast.success(
-																						"Certificate deleted successfully",
-																					);
-																					refetch();
-																				})
-																				.catch(() => {
-																					toast.error(
-																						"Error deleting certificate",
-																					);
-																				});
-																		}}
-																	>
-																		<Button
-																			variant="ghost"
-																			size="icon"
-																			className="group hover:bg-red-500/10"
-																			isLoading={isRemoving}
-																		>
-																			<Trash2 className="size-4 text-primary group-hover:text-red-500" />
-																		</Button>
-																	</DialogAction>
-																)}
-															</div>
-														</div>
-													</div>
-												);
-											})}
-										</div>
-
-										{permissions?.certificate.create && (
-											<div className="flex flex-row gap-2 flex-wrap w-full justify-end mr-4">
-												<HandleCertificate />
-											</div>
-										)}
-									</div>
+		<SpaceBetween size="l">
+			<AlertBlock type="warning">
+				Certificates are written to the Traefik directory and used to secure
+				your applications. An invalid certificate can break Traefik and make
+				your applications unreachable.
+			</AlertBlock>
+			<Table
+				variant="full-page"
+				loading={isPending}
+				loadingText="Loading certificates"
+				items={certificates}
+				trackBy="certificateId"
+				selectionType="single"
+				selectedItems={selected ? [selected] : []}
+				onSelectionChange={({ detail }) =>
+					setSelectedId(detail.selectedItems[0]?.certificateId ?? null)
+				}
+				header={
+					<Header
+						variant="awsui-h1-sticky"
+						counter={`(${certificates.length})`}
+						description="Custom TLS certificates served by Traefik."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								{permissions?.certificate.delete && (
+									<Button
+										disabled={!selected}
+										loading={isRemoving}
+										onClick={() => setDialog("delete")}
+									>
+										Delete
+									</Button>
 								)}
-							</>
-						)}
-					</CardContent>
-				</div>
-			</Card>
-		</div>
+								{permissions?.certificate.update && (
+									<Button
+										disabled={!selected}
+										onClick={() => setDialog("edit")}
+									>
+										Edit
+									</Button>
+								)}
+								{permissions?.certificate.create && <HandleCertificate />}
+							</SpaceBetween>
+						}
+					>
+						Certificates
+					</Header>
+				}
+				empty={
+					<Box textAlign="center" color="inherit" padding="s">
+						<SpaceBetween size="xs">
+							<b>No certificates</b>
+							<Box color="inherit">
+								Add one to serve your own TLS certificate.
+							</Box>
+						</SpaceBetween>
+					</Box>
+				}
+				columnDefinitions={[
+					{
+						id: "name",
+						header: "Name",
+						cell: (c) => c.name,
+						isRowHeader: true,
+					},
+					{
+						id: "cn",
+						header: "Common name",
+						cell: (c) => extractLeafCommonName(c.certificateData) || "-",
+					},
+					{
+						id: "server",
+						header: "Server",
+						cell: (c) =>
+							c.server
+								? `${c.server.name} (${c.server.ipAddress})`
+								: "openhost (local)",
+					},
+					{
+						id: "expires",
+						header: "Expiration",
+						cell: (c) => {
+							const exp = getExpirationStatus(c.certificateData);
+							return (
+								<StatusIndicator type={STATUS[exp.status] ?? "stopped"}>
+									{exp.message}
+									{c.autoRenew && exp.status !== "valid"
+										? " (auto-renews)"
+										: ""}
+								</StatusIndicator>
+							);
+						},
+					},
+					{
+						id: "chain",
+						header: "Chain",
+						cell: (c) => {
+							const chain = getCertificateChainInfo(c.certificateData);
+							if (!chain.isChain) return "-";
+							const details = getCertificateChainExpirationDetails(
+								c.certificateData,
+							);
+							return (
+								<Popover
+									size="large"
+									header="Certificate chain"
+									content={
+										<SpaceBetween size="s">
+											{details.map((cert) => (
+												<div key={cert.index}>
+													<Box variant="awsui-key-label">{cert.label}</Box>
+													{cert.commonName && (
+														<Box variant="small">CN: {cert.commonName}</Box>
+													)}
+													<StatusIndicator
+														type={STATUS[cert.status] ?? "stopped"}
+													>
+														{cert.message}
+													</StatusIndicator>
+												</div>
+											))}
+										</SpaceBetween>
+									}
+								>
+									{chain.count} certificates
+								</Popover>
+							);
+						},
+					},
+				]}
+			/>
+			{selected && (
+				<HandleCertificate
+					certificateId={selected.certificateId}
+					open={dialog === "edit"}
+					onOpenChange={(open) => setDialog(open ? "edit" : null)}
+				/>
+			)}
+			<DialogAction
+				open={dialog === "delete"}
+				onOpenChange={(open) => setDialog(open ? "delete" : null)}
+				title="Delete certificate"
+				confirmLabel="Delete"
+				description={`Delete the ${selected?.name ?? ""} certificate? Applications using it fall back to Traefik's default certificate.`}
+				onClick={handleDelete}
+			/>
+		</SpaceBetween>
 	);
 };

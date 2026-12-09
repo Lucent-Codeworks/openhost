@@ -16,7 +16,6 @@ vi.mock("@dokploy/server", () => ({
 	findIncomingTransfer: noop,
 	findOwnedOrganizations: noop,
 	findPendingOutgoingTransfer: noop,
-	hasValidLicense: vi.fn(async () => false),
 	IS_CLOUD: false,
 	isInstanceOwner: mockIsInstanceOwner,
 	listTransferRecipients: mockListTransferRecipients,

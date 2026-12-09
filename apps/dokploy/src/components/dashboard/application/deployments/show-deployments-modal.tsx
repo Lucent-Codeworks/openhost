@@ -1,8 +1,7 @@
-import { useState } from "react";
-import { Button } from "~/components/ui/button";
-import { Dialog, DialogContent, DialogTrigger } from "~/components/ui/dialog";
-import type { RouterOutputs } from "~/utils/api";
-import { ShowDeployment } from "../deployments/show-deployment";
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import { type ReactNode, useState } from "react";
+import { Trigger } from "~/components/kit/trigger";
 import { ShowDeployments } from "./show-deployments";
 
 interface Props {
@@ -17,15 +16,10 @@ interface Props {
 		| "volumeBackup";
 	serverId?: string;
 	refreshToken?: string;
-	children?: React.ReactNode;
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
-
-const formatDuration = (seconds: number) => {
-	if (seconds < 60) return `${seconds}s`;
-	const minutes = Math.floor(seconds / 60);
-	const remainingSeconds = seconds % 60;
-	return `${minutes}m ${remainingSeconds}s`;
-};
 
 export const ShowDeploymentsModal = ({
 	id,
@@ -33,37 +27,41 @@ export const ShowDeploymentsModal = ({
 	serverId,
 	refreshToken,
 	children,
+	open,
+	onOpenChange,
 }: Props) => {
-	const [activeLog, setActiveLog] = useState<
-		RouterOutputs["deployment"]["all"][number] | null
-	>(null);
-	const [isOpen, setIsOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>
-				{children ? (
-					children
-				) : (
-					<Button className="sm:w-auto w-full" size="sm" variant="outline">
-						View Logs
-					</Button>
+		<>
+			{children ? (
+				<Trigger onOpen={() => setIsOpen(true)}>{children}</Trigger>
+			) : (
+				open === undefined && (
+					<Button onClick={() => setIsOpen(true)}>View logs</Button>
+				)
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				size="max"
+				header="Deployments"
+			>
+				{isOpen && (
+					<ShowDeployments
+						id={id}
+						type={type}
+						serverId={serverId}
+						refreshToken={refreshToken}
+						embedded
+					/>
 				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-5xl p-0">
-				<ShowDeployments
-					id={id}
-					type={type}
-					serverId={serverId}
-					refreshToken={refreshToken}
-				/>
-			</DialogContent>
-			<ShowDeployment
-				serverId={serverId || ""}
-				open={Boolean(activeLog && activeLog.logPath !== null)}
-				onClose={() => setActiveLog(null)}
-				logPath={activeLog?.logPath || ""}
-				errorMessage={activeLog?.errorMessage || ""}
-			/>
-		</Dialog>
+			</Modal>
+		</>
 	);
 };

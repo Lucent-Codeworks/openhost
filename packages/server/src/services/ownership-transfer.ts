@@ -329,9 +329,6 @@ const moveOwnership = async (
 		.where(eq(backups.userId, fromUserId));
 
 	const ownerColumns = {
-		enableEnterpriseFeatures: true,
-		licenseKey: true,
-		isValidEnterpriseLicense: true,
 		trustedOrigins: true,
 		enablePaidFeatures: true,
 	} as const;
@@ -345,18 +342,9 @@ const moveOwnership = async (
 	});
 
 	if (previousOwner && nextOwner) {
-		const license =
-			[previousOwner, nextOwner].find(
-				(owner) => owner.isValidEnterpriseLicense,
-			) ?? (previousOwner.licenseKey ? previousOwner : nextOwner);
 		await tx
 			.update(user)
 			.set({
-				enableEnterpriseFeatures:
-					previousOwner.enableEnterpriseFeatures ||
-					nextOwner.enableEnterpriseFeatures,
-				licenseKey: license.licenseKey,
-				isValidEnterpriseLicense: license.isValidEnterpriseLicense,
 				trustedOrigins: [
 					...new Set([
 						...(nextOwner.trustedOrigins ?? []),
@@ -370,9 +358,6 @@ const moveOwnership = async (
 		await tx
 			.update(user)
 			.set({
-				enableEnterpriseFeatures: false,
-				licenseKey: null,
-				isValidEnterpriseLicense: false,
 				trustedOrigins: null,
 				enablePaidFeatures: false,
 			})

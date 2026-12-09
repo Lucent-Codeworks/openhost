@@ -1,64 +1,24 @@
-"use client";
-
-import {
-	type ColumnDef,
-	flexRender,
-	getCoreRowModel,
-	getPaginationRowModel,
-	getSortedRowModel,
-	type PaginationState,
-	type SortingState,
-	useReactTable,
-} from "@tanstack/react-table";
-import type { inferRouterOutputs } from "@trpc/server";
-import { ArrowUpDown, Eye, Layers, Loader2, Trash2 } from "lucide-react";
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import Pagination from "@cloudscape-design/components/pagination";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
+import TextFilter from "@cloudscape-design/components/text-filter";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
-import type { AppRouter } from "@/server/api/root";
-import { AlertBlock } from "~/components/shared/alert-block";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { CodeEditor } from "~/components/shared/code-editor";
 import { DialogAction } from "~/components/shared/dialog-action";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "~/components/ui/alert-dialog";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
-import { api } from "~/utils/api";
+import { api, type RouterOutputs } from "~/utils/api";
 
-type ImageBase =
-	inferRouterOutputs<AppRouter>["dockerImage"]["getImages"][number];
+type ImageBase = RouterOutputs["dockerImage"]["getImages"][number];
 type ImageRow = ImageBase & { key: string };
+type Dialog = "config" | "delete" | null;
 
 interface Props {
 	serverId?: string;
@@ -87,100 +47,66 @@ const getReference = (image: ImageBase) =>
 const FORCE_HINT_REGEX =
 	/must be forced|image is being used|referenced in multiple repositories/i;
 
-const SortableHeader = ({
-	column,
-	title,
-}: {
-	column: {
-		getIsSorted: () => false | "asc" | "desc";
-		toggleSorting: (asc: boolean) => void;
-	};
-	title: string;
-}) => (
-	<Button
-		variant="ghost"
-		className="-ml-3 h-8"
-		onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-	>
-		{title}
-		<ArrowUpDown className="ml-2 size-4" />
-	</Button>
-);
-
 const ShowImageConfig = ({
 	imageRef,
 	serverId,
+	open,
+	onClose,
 }: {
 	imageRef: string;
 	serverId?: string;
+	open: boolean;
+	onClose: () => void;
 }) => {
-	const [open, setOpen] = useState(false);
 	const { data, isLoading, error } = api.dockerImage.getImageConfig.useQuery(
 		{ imageRef, serverId },
 		{ enabled: open },
 	);
-
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger asChild>
-				<Button variant="ghost" size="icon-sm" aria-label="View image config">
-					<Eye className="size-4" />
-				</Button>
-			</DialogTrigger>
-			<DialogContent className="w-full md:w-[70vw] min-w-[70vw]">
-				<DialogHeader>
-					<DialogTitle>Image Config</DialogTitle>
-					<DialogDescription>
-						docker image inspect output for "{imageRef}"
-					</DialogDescription>
-				</DialogHeader>
-				{error ? (
-					<AlertBlock type="error">{error.message}</AlertBlock>
-				) : isLoading ? (
-					<div className="flex flex-row gap-2 items-center justify-center py-10 text-sm text-muted-foreground">
-						<span>Loading...</span>
-						<Loader2 className="animate-spin size-4" />
-					</div>
-				) : (
-					<div className="text-wrap rounded-lg border p-4 overflow-y-auto text-sm bg-card max-h-[80vh]">
-						<code>
-							<pre className="whitespace-pre-wrap wrap-break-word">
-								<CodeEditor
-									language="json"
-									lineWrapping
-									lineNumbers={false}
-									readOnly
-									value={JSON.stringify(data, null, 2)}
-								/>
-							</pre>
-						</code>
-					</div>
-				)}
-			</DialogContent>
-		</Dialog>
+		<Modal
+			visible={open}
+			onDismiss={onClose}
+			size="large"
+			header={
+				<Header description={`docker image inspect ${imageRef}`}>
+					Image config
+				</Header>
+			}
+			footer={<ModalFooter onCancel={onClose} cancelLabel="Close" />}
+		>
+			{error ? (
+				<Alert type="error">{error.message}</Alert>
+			) : isLoading ? (
+				<StatusIndicator type="loading">Loading the config</StatusIndicator>
+			) : (
+				<CodeEditor
+					language="json"
+					lineWrapping
+					lineNumbers={false}
+					readOnly
+					wrapperClassName="h-[60vh] font-mono"
+					value={JSON.stringify(data, null, 2)}
+				/>
+			)}
+		</Modal>
 	);
 };
 
 export const ShowImages = ({ serverId }: Props) => {
 	const utils = api.useUtils();
-	const [sorting, setSorting] = useState<SortingState>([
-		{ id: "Repository", desc: false },
-	]);
-	const [globalFilter, setGlobalFilter] = useState("");
-	const [pagination, setPagination] = useState<PaginationState>({
-		pageIndex: 0,
-		pageSize: 10,
-	});
+	const {
+		data: images,
+		isLoading,
+		isFetching,
+		refetch,
+	} = api.dockerImage.getImages.useQuery({ serverId });
+	const { mutateAsync: removeImage } =
+		api.dockerImage.removeImage.useMutation();
+	const [dialog, setDialog] = useState<Dialog>(null);
 	const [forcePrompt, setForcePrompt] = useState<{
 		image: ImageRow;
 		message: string;
 	} | null>(null);
-
-	const { data: images, isLoading } = api.dockerImage.getImages.useQuery({
-		serverId,
-	});
-	const { mutateAsync: removeImage } =
-		api.dockerImage.removeImage.useMutation();
 
 	const rows = useMemo<ImageRow[]>(
 		() =>
@@ -191,18 +117,33 @@ export const ShowImages = ({ serverId }: Props) => {
 		[images],
 	);
 
-	const filteredData = useMemo(() => {
-		if (!globalFilter.trim()) {
-			return rows;
-		}
-		const query = globalFilter.toLowerCase();
-		return rows.filter(
-			(image) =>
-				image.Repository.toLowerCase().includes(query) ||
-				image.Tag.toLowerCase().includes(query) ||
-				image.ID.toLowerCase().includes(query),
-		);
-	}, [rows, globalFilter]);
+	const {
+		items,
+		collectionProps,
+		filterProps,
+		filteredItemsCount,
+		paginationProps,
+	} = useCollection(rows, {
+		filtering: {
+			fields: ["Repository", "Tag", "ID"],
+			empty: (
+				<Box textAlign="center" color="inherit">
+					No images.
+				</Box>
+			),
+			noMatch: (
+				<Box textAlign="center" color="inherit">
+					No images match the filter.
+				</Box>
+			),
+		},
+		sorting: {
+			defaultState: { sortingColumn: { sortingField: "Repository" } },
+		},
+		pagination: { pageSize: 25 },
+		selection: { trackBy: "key" },
+	});
+	const selected = collectionProps.selectedItems?.[0];
 
 	const handleDelete = async (image: ImageRow, force = false) => {
 		try {
@@ -213,258 +154,133 @@ export const ShowImages = ({ serverId }: Props) => {
 				force,
 				serverId,
 			});
-			toast.success("Image deleted");
+			notify("success", { header: "Image deleted" });
 			setForcePrompt(null);
 			await utils.dockerImage.getImages.invalidate();
 		} catch (error) {
 			const message = error instanceof Error ? error.message : "Unknown error";
-			if (!force && FORCE_HINT_REGEX.test(message)) {
+			if (!force && FORCE_HINT_REGEX.test(message))
 				setForcePrompt({ image, message });
-			} else {
-				toast.error("Error deleting image", { description: message });
-			}
+			else
+				notify("error", {
+					header: "Couldn't delete the image",
+					content: message,
+				});
 		}
 	};
 
-	const columns = useMemo<ColumnDef<ImageRow>[]>(
-		() => [
-			{
-				accessorKey: "Repository",
-				header: ({ column }) => (
-					<SortableHeader column={column} title="Repository" />
-				),
-				cell: ({ row }) => (
-					<div
-						className="max-w-[280px] truncate font-medium"
-						title={row.original.Repository}
-					>
-						{row.original.Repository}
-					</div>
-				),
-			},
-			{
-				accessorKey: "Tag",
-				header: ({ column }) => <SortableHeader column={column} title="Tag" />,
-				cell: ({ row }) => <Badge variant="outline">{row.original.Tag}</Badge>,
-			},
-			{
-				accessorKey: "ID",
-				header: ({ column }) => (
-					<SortableHeader column={column} title="Image ID" />
-				),
-				cell: ({ row }) => (
-					<span className="font-mono text-xs text-muted-foreground">
-						{row.original.ID}
-					</span>
-				),
-			},
-			{
-				id: "Size",
-				accessorFn: (image) => parseSize(image.Size),
-				header: ({ column }) => <SortableHeader column={column} title="Size" />,
-				cell: ({ row }) => (
-					<span className="text-muted-foreground">{row.original.Size}</span>
-				),
-			},
-			{
-				id: "Created",
-				accessorFn: (image) => new Date(image.CreatedAt).getTime() || 0,
-				header: ({ column }) => (
-					<SortableHeader column={column} title="Created" />
-				),
-				cell: ({ row }) => (
-					<span className="text-muted-foreground whitespace-nowrap">
-						{row.original.CreatedSince}
-					</span>
-				),
-			},
-			{
-				id: "actions",
-				enableSorting: false,
-				header: () => <div className="text-right">Actions</div>,
-				cell: ({ row }) => (
-					<div className="flex items-center justify-end gap-3">
-						<ShowImageConfig
-							imageRef={getReference(row.original)}
-							serverId={serverId}
-						/>
-						<DialogAction
-							title="Delete image"
-							description={`The image "${getReference(row.original)}" will be removed from Docker. This action cannot be undone.`}
-							onClick={() => handleDelete(row.original)}
-						>
-							<Button variant="ghost" size="icon-sm" aria-label="Delete image">
-								<Trash2 className="size-4 text-destructive" />
-							</Button>
-						</DialogAction>
-					</div>
-				),
-			},
-		],
-		[serverId],
-	);
-
-	const table = useReactTable({
-		data: filteredData,
-		columns,
-		getRowId: (row) => row.key,
-		state: {
-			sorting,
-			pagination,
-		},
-		onSortingChange: setSorting,
-		onPaginationChange: setPagination,
-		getCoreRowModel: getCoreRowModel(),
-		getSortedRowModel: getSortedRowModel(),
-		getPaginationRowModel: getPaginationRowModel(),
-	});
-
 	return (
-		<div className="w-full">
-			<Card className="h-full bg-sidebar p-1.5 sm:p-2.5 rounded-xl">
-				<div className="rounded-xl bg-background shadow-md ">
-					<CardHeader className="">
-						<CardTitle className="text-xl flex flex-row gap-2">
-							<Layers className="size-6 text-muted-foreground self-center" />
-							Images
-						</CardTitle>
-						<CardDescription>
-							Manage the Docker images of the selected server.
-						</CardDescription>
-					</CardHeader>
-
-					<CardContent className="space-y-4 py-8 border-t px-3 sm:px-6">
-						{isLoading ? (
-							<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[45vh]">
-								<span>Loading...</span>
-								<Loader2 className="animate-spin size-4" />
-							</div>
-						) : !images?.length ? (
-							<div className="flex min-h-[45vh] w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-8">
-								<div className="rounded-full bg-muted p-4">
-									<Layers className="size-10 text-muted-foreground" />
-								</div>
-								<div className="space-y-1 text-center">
-									<p className="text-sm font-medium">No images found</p>
-									<p className="max-w-sm text-sm text-muted-foreground">
-										Docker images pulled or built on this server will appear
-										here.
-									</p>
-								</div>
-							</div>
-						) : (
-							<>
-								<div className="flex flex-wrap items-center gap-2">
-									<Input
-										placeholder="Search by repository, tag or id..."
-										value={globalFilter}
-										onChange={(e) => setGlobalFilter(e.target.value)}
-										className="max-w-xs"
-									/>
-								</div>
-								<div className="rounded-md border overflow-x-auto">
-									<Table>
-										<TableHeader>
-											{table.getHeaderGroups().map((headerGroup) => (
-												<TableRow key={headerGroup.id}>
-													{headerGroup.headers.map((header) => (
-														<TableHead key={header.id}>
-															{header.isPlaceholder
-																? null
-																: flexRender(
-																		header.column.columnDef.header,
-																		header.getContext(),
-																	)}
-														</TableHead>
-													))}
-												</TableRow>
-											))}
-										</TableHeader>
-										<TableBody>
-											{table.getRowModel().rows?.length ? (
-												table.getRowModel().rows.map((row) => (
-													<TableRow key={row.id}>
-														{row.getVisibleCells().map((cell) => (
-															<TableCell key={cell.id}>
-																{flexRender(
-																	cell.column.columnDef.cell,
-																	cell.getContext(),
-																)}
-															</TableCell>
-														))}
-													</TableRow>
-												))
-											) : (
-												<TableRow>
-													<TableCell
-														colSpan={columns.length}
-														className="h-24 text-center text-muted-foreground"
-													>
-														No images match your filters.
-													</TableCell>
-												</TableRow>
-											)}
-										</TableBody>
-									</Table>
-								</div>
-								{table.getPageCount() > 1 && (
-									<div className="flex items-center justify-end gap-4">
-										<span className="text-sm text-muted-foreground">
-											Page {table.getState().pagination.pageIndex + 1} of{" "}
-											{table.getPageCount()}
-										</span>
-										<div className="flex gap-2">
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.previousPage()}
-												disabled={!table.getCanPreviousPage()}
-											>
-												Previous
-											</Button>
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => table.nextPage()}
-												disabled={!table.getCanNextPage()}
-											>
-												Next
-											</Button>
-										</div>
-									</div>
-								)}
-							</>
-						)}
-					</CardContent>
-				</div>
-			</Card>
-			<AlertDialog
+		<>
+			<Table
+				{...collectionProps}
+				variant="container"
+				selectionType="single"
+				loading={isLoading}
+				loadingText="Loading images"
+				items={items}
+				trackBy="key"
+				header={
+					<Header
+						variant="h2"
+						counter={images ? `(${images.length})` : undefined}
+						description="Docker images on the selected server."
+						actions={
+							<SpaceBetween direction="horizontal" size="xs">
+								<Button
+									iconName="refresh"
+									ariaLabel="Refresh images"
+									loading={isFetching && !isLoading}
+									onClick={() => refetch()}
+								/>
+								<Button
+									disabled={!selected}
+									onClick={() => setDialog("config")}
+								>
+									View config
+								</Button>
+								<Button
+									disabled={!selected}
+									onClick={() => setDialog("delete")}
+								>
+									Delete
+								</Button>
+							</SpaceBetween>
+						}
+					>
+						Images
+					</Header>
+				}
+				filter={
+					<TextFilter
+						{...filterProps}
+						filteringPlaceholder="Find by repository, tag or ID"
+						countText={`${filteredItemsCount} ${filteredItemsCount === 1 ? "match" : "matches"}`}
+					/>
+				}
+				pagination={<Pagination {...paginationProps} />}
+				columnDefinitions={[
+					{
+						id: "repository",
+						header: "Repository",
+						isRowHeader: true,
+						sortingField: "Repository",
+						cell: (i) => (
+							<span className="block max-w-72 truncate" title={i.Repository}>
+								{i.Repository}
+							</span>
+						),
+					},
+					{ id: "tag", header: "Tag", sortingField: "Tag", cell: (i) => i.Tag },
+					{
+						id: "id",
+						header: "Image ID",
+						sortingField: "ID",
+						cell: (i) => <Box variant="code">{i.ID}</Box>,
+					},
+					{
+						id: "size",
+						header: "Size",
+						sortingComparator: (a, b) => parseSize(a.Size) - parseSize(b.Size),
+						cell: (i) => i.Size,
+					},
+					{
+						id: "created",
+						header: "Created",
+						sortingComparator: (a, b) =>
+							(new Date(a.CreatedAt).getTime() || 0) -
+							(new Date(b.CreatedAt).getTime() || 0),
+						cell: (i) => i.CreatedSince,
+					},
+				]}
+			/>
+			{selected && (
+				<>
+					<ShowImageConfig
+						imageRef={getReference(selected)}
+						serverId={serverId}
+						open={dialog === "config"}
+						onClose={() => setDialog(null)}
+					/>
+					<DialogAction
+						open={dialog === "delete"}
+						onOpenChange={(open) => !open && setDialog(null)}
+						title={`Delete ${getReference(selected)}?`}
+						confirmLabel="Delete"
+						description="The image is removed from Docker. You can't undo this."
+						onClick={() => handleDelete(selected)}
+					/>
+				</>
+			)}
+			<DialogAction
 				open={!!forcePrompt}
 				onOpenChange={(open) => !open && setForcePrompt(null)}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Image is in use</AlertDialogTitle>
-						<AlertDialogDescription>
-							{forcePrompt?.message} Do you want to force the deletion? This may
-							affect containers still using this image.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel onClick={() => setForcePrompt(null)}>
-							Cancel
-						</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							onClick={() =>
-								forcePrompt && handleDelete(forcePrompt.image, true)
-							}
-						>
-							Force delete
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-		</div>
+				title="Force delete the image?"
+				confirmLabel="Force delete"
+				description={`${forcePrompt?.message ?? ""} Forcing it can affect containers that still use the image.`}
+				onClick={async () => {
+					if (forcePrompt) await handleDelete(forcePrompt.image, true);
+				}}
+			/>
+		</>
 	);
 };

@@ -6,7 +6,6 @@ import {
 	IS_CLOUD,
 	initCancelDeployments,
 	initCronJobs,
-	initEnterpriseBackupCronJobs,
 	initializeNetwork,
 	initSchedules,
 	initVolumeBackupsCronJobs,
@@ -81,17 +80,9 @@ const started = app.prepare().then(async () => {
 			await initVolumeBackupsCronJobs();
 			await sendDokployRestartNotifications();
 		}
-		await initEnterpriseBackupCronJobs();
 		if (IS_CLOUD) {
 			initOnboardingEmailJobs();
 			initInactiveAccountsJob();
-		}
-
-		if (IS_CLOUD) {
-			const { initCloudServerCrons } = await import(
-				"@/server/utils/cloud-server-billing"
-			);
-			initCloudServerCrons();
 		}
 
 		if (!IS_CLOUD) {

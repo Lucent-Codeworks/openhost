@@ -1,15 +1,7 @@
 import { defineStepper } from "@stepperize/react";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "~/components/ui/dialog";
+import { DialogAction } from "~/components/shared/dialog-action";
 import { api } from "~/utils/api";
 import { getOnboardingState, setOnboardingState } from "./onboarding-lock";
 import { OnboardingShell } from "./onboarding-shell";
@@ -125,25 +117,14 @@ export const OnboardingWizard = ({ onClose }: Props) => {
 				})}
 			</OnboardingShell>
 
-			<Dialog open={skipAllOpen} onOpenChange={setSkipAllOpen}>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Skip onboarding?</DialogTitle>
-						<DialogDescription>
-							If this is your first time using Dokploy, we recommend going
-							through these steps – it only takes a couple of minutes and gives
-							you a feel for how projects, servers, and deployments fit
-							together.
-						</DialogDescription>
-					</DialogHeader>
-					<DialogFooter>
-						<Button variant="outline" onClick={() => setSkipAllOpen(false)}>
-							Continue setup
-						</Button>
-						<Button onClick={handleSkipAll}>Skip anyway</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
+			<DialogAction
+				open={skipAllOpen}
+				onOpenChange={setSkipAllOpen}
+				title="Skip setup?"
+				description="If this is your first time here, these steps take a couple of minutes and show how projects, servers and deployments fit together."
+				confirmLabel="Skip anyway"
+				onClick={handleSkipAll}
+			/>
 		</>
 	);
 };

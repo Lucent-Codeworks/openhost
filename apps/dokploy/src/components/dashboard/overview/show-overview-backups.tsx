@@ -1,68 +1,44 @@
+import { useCollection } from "@cloudscape-design/collection-hooks";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Link from "@cloudscape-design/components/link";
+import Pagination from "@cloudscape-design/components/pagination";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator, {
+	type StatusIndicatorProps,
+} from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
 import type { OverviewBackup } from "@dokploy/server/services/overview-shared";
-import { getBackupOverviewIcon } from "@dokploy/server/services/overview-shared";
-import { Link } from "@tanstack/react-router";
-import {
-	ArrowUpDown,
-	CircuitBoard,
-	GlobeIcon,
-	Loader2,
-	RefreshCw,
-	ServerIcon,
-} from "lucide-react";
 import { useMemo, useState } from "react";
-import { DB_ENGINE_ICONS } from "~/components/icons/data-tools-icons";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
+import { useFollow } from "~/components/console/use-follow";
 import { api } from "~/utils/api";
 
-const STATUS_VARIANT: Record<string, "default" | "destructive" | "secondary"> =
-	{
-		done: "default",
-		running: "secondary",
-		error: "destructive",
-		cancelled: "destructive",
-	};
-
-const renderRowIcon = (row: OverviewBackup) => {
-	const icon = getBackupOverviewIcon(row);
-	if (icon.kind === "db") {
-		const Icon = DB_ENGINE_ICONS[icon.engine as keyof typeof DB_ENGINE_ICONS];
-		return Icon ? <Icon className="h-5 w-5" /> : null;
-	}
-	if (icon.kind === "webServer") {
-		return <ServerIcon className="h-5 w-5 text-muted-foreground" />;
-	}
-	return icon.type === "compose" ? (
-		<CircuitBoard className="h-5 w-5" />
-	) : (
-		<GlobeIcon className="h-5 w-5" />
-	);
+const STATUS: Record<string, StatusIndicatorProps.Type> = {
+	done: "success",
+	running: "in-progress",
+	error: "error",
+	cancelled: "stopped",
 };
 
-const detailHref = (row: OverviewBackup) => {
-	if (!row.projectId || !row.environmentId || !row.serviceOwnerId) return null;
-	return `/dashboard/project/${row.projectId}/environment/${row.environmentId}/services/${row.serviceOwnerType}/${row.serviceOwnerId}`;
-};
+const ALL = { value: "all", label: "" };
+
+const detailHref = (row: OverviewBackup) =>
+	row.projectId && row.environmentId && row.serviceOwnerId
+		? `/dashboard/project/${row.projectId}/environment/${row.environmentId}/services/${row.serviceOwnerType}/${row.serviceOwnerId}`
+		: null;
+
+const optionsOf = (entries: Map<string, string>, all: string) => [
+	{ value: "all", label: all },
+	...Array.from(entries, ([value, label]) => ({ value, label })),
+];
 
 export const ShowOverviewBackups = () => {
+	const follow = useFollow();
 	const {
-		data: backups,
+		data: backups = [],
 		isFetching,
 		isFetched,
 		isError,
@@ -71,184 +47,165 @@ export const ShowOverviewBackups = () => {
 		staleTime: Number.POSITIVE_INFINITY,
 		refetchOnWindowFocus: false,
 	});
+	const [destination, setDestination] = useState(ALL);
+	const [service, setService] = useState(ALL);
 
-	const [destinationId, setDestinationId] = useState("all");
-	const [serviceOwnerId, setServiceOwnerId] = useState("all");
-	const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+	const destinationOptions = useMemo(
+		() =>
+			optionsOf(
+				new Map(backups.map((r) => [r.destinationId, r.destinationName])),
+				"All destinations",
+			),
+		[backups],
+	);
+	const serviceOptions = useMemo(
+		() =>
+			optionsOf(
+				new Map(
+					backups
+						.filter((r) => r.serviceOwnerId)
+						.map((r) => [r.serviceOwnerId as string, r.serviceName]),
+				),
+				"All services",
+			),
+		[backups],
+	);
 
-	const destinations = useMemo(() => {
-		if (!backups) return [];
-		const map = new Map<string, string>();
-		for (const row of backups) map.set(row.destinationId, row.destinationName);
-		return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-	}, [backups]);
+	const rows = useMemo(
+		() =>
+			backups.filter(
+				(r) =>
+					(destination.value === "all" ||
+						r.destinationId === destination.value) &&
+					(service.value === "all" || r.serviceOwnerId === service.value),
+			),
+		[backups, destination, service],
+	);
 
-	const services = useMemo(() => {
-		if (!backups) return [];
-		const map = new Map<string, string>();
-		for (const row of backups) {
-			if (row.serviceOwnerId) map.set(row.serviceOwnerId, row.serviceName);
-		}
-		return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-	}, [backups]);
-
-	const rows = useMemo(() => {
-		if (!backups) return [];
-		const filtered = backups.filter(
-			(row) =>
-				(destinationId === "all" || row.destinationId === destinationId) &&
-				(serviceOwnerId === "all" || row.serviceOwnerId === serviceOwnerId),
-		);
-		const sorted = [...filtered].sort(
-			(a, b) =>
-				new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-		);
-		return sortDirection === "asc" ? sorted : sorted.reverse();
-	}, [backups, destinationId, serviceOwnerId, sortDirection]);
+	const { items, collectionProps, paginationProps } = useCollection(rows, {
+		sorting: {
+			defaultState: {
+				sortingColumn: { sortingField: "createdAt" },
+				isDescending: true,
+			},
+		},
+		pagination: { pageSize: 50 },
+	});
 
 	return (
-		<Card className="bg-sidebar p-1.5 sm:p-2.5 rounded-xl w-full">
-			<div className="rounded-xl bg-background shadow-md p-6 flex flex-col gap-4">
-				<div className="flex flex-wrap items-center gap-3 justify-between">
-					<h3 className="text-lg font-medium">
-						Backups{" "}
-						{isFetched && (
-							<span className="text-sm font-normal text-muted-foreground">
-								({rows.length})
-							</span>
-						)}
-					</h3>
-					<div className="flex flex-wrap items-center gap-2">
-						{isFetched && (
-							<>
-								<Select value={destinationId} onValueChange={setDestinationId}>
-									<SelectTrigger className="w-[180px]">
-										<SelectValue placeholder="Destination" />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="all">All destinations</SelectItem>
-										{destinations.map((d) => (
-											<SelectItem key={d.id} value={d.id}>
-												{d.name}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-								<Select
-									value={serviceOwnerId}
-									onValueChange={setServiceOwnerId}
-								>
-									<SelectTrigger className="w-[180px]">
-										<SelectValue placeholder="Service" />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="all">All services</SelectItem>
-										{services.map((s) => (
-											<SelectItem key={s.id} value={s.id}>
-												{s.name}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={() =>
-										setSortDirection((d) => (d === "desc" ? "asc" : "desc"))
-									}
-								>
-									<ArrowUpDown className="size-4 mr-2" />
-									{sortDirection === "desc" ? "Newest first" : "Oldest first"}
-								</Button>
-							</>
-						)}
-						<Button onClick={() => refetch()} disabled={isFetching} size="sm">
-							{isFetching ? (
-								<Loader2 className="size-4 animate-spin mr-2" />
-							) : (
-								<RefreshCw className="size-4 mr-2" />
-							)}
+		<Table
+			{...collectionProps}
+			variant="container"
+			loading={isFetching && !isFetched}
+			loadingText="Loading backups"
+			items={items}
+			trackBy="deploymentId"
+			header={
+				<Header
+					counter={isFetched ? `(${rows.length})` : undefined}
+					description="Database and volume backup runs across all services."
+					actions={
+						<Button
+							iconName="refresh"
+							loading={isFetching}
+							onClick={() => refetch()}
+						>
 							Refresh
 						</Button>
-					</div>
-				</div>
-
-				{isFetching && !isFetched && (
-					<div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
-						<Loader2 className="size-4 animate-spin" />
-						Loading backups...
-					</div>
-				)}
-
-				{isFetched && isError && (
-					<div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
-						<span>Failed to load backups.</span>
-						<Button variant="outline" size="sm" onClick={() => refetch()}>
-							Retry
-						</Button>
-					</div>
-				)}
-
-				{isFetched && !isError && rows.length === 0 && (
-					<div className="flex items-center justify-center py-16 text-muted-foreground">
-						No backups match the current filters.
-					</div>
-				)}
-
-				{isFetched && !isError && rows.length > 0 && (
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Date</TableHead>
-								<TableHead>Service</TableHead>
-								<TableHead>Destination</TableHead>
-								<TableHead>Kind</TableHead>
-								<TableHead>Status</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{rows.map((row) => {
-								const href = detailHref(row);
-								const name = href ? (
-									<Link to={href} className="hover:underline">
-										{row.serviceName}
-									</Link>
-								) : (
-									row.serviceName
-								);
-								return (
-									<TableRow key={row.deploymentId}>
-										<TableCell className="whitespace-nowrap text-sm">
-											{new Date(row.createdAt).toLocaleString()}
-										</TableCell>
-										<TableCell>
-											<div className="flex items-center gap-2">
-												{renderRowIcon(row)}
-												{name}
-											</div>
-										</TableCell>
-										<TableCell>{row.destinationName}</TableCell>
-										<TableCell>
-											<Badge variant="outline">
-												{row.kind === "backup" ? "Database" : "Volume"}
-											</Badge>
-										</TableCell>
-										<TableCell>
-											{row.status && (
-												<Badge
-													variant={STATUS_VARIANT[row.status] ?? "secondary"}
-												>
-													{row.status}
-												</Badge>
-											)}
-										</TableCell>
-									</TableRow>
-								);
-							})}
-						</TableBody>
-					</Table>
-				)}
-			</div>
-		</Card>
+					}
+				>
+					Backups
+				</Header>
+			}
+			filter={
+				<SpaceBetween direction="horizontal" size="xs">
+					<Select
+						selectedOption={
+							destination.value === "all" ? destinationOptions[0]! : destination
+						}
+						onChange={({ detail }) =>
+							setDestination(detail.selectedOption as typeof ALL)
+						}
+						options={destinationOptions}
+						filteringType="auto"
+					/>
+					<Select
+						selectedOption={
+							service.value === "all" ? serviceOptions[0]! : service
+						}
+						onChange={({ detail }) =>
+							setService(detail.selectedOption as typeof ALL)
+						}
+						options={serviceOptions}
+						filteringType="auto"
+					/>
+				</SpaceBetween>
+			}
+			pagination={<Pagination {...paginationProps} />}
+			empty={
+				isError ? (
+					<Box textAlign="center" color="inherit" padding="l">
+						<b>Couldn't load backups</b>
+						<Box padding={{ top: "s" }}>
+							<Button onClick={() => refetch()}>Retry</Button>
+						</Box>
+					</Box>
+				) : (
+					<Box textAlign="center" color="inherit" padding="l">
+						No backups match the filters.
+					</Box>
+				)
+			}
+			columnDefinitions={[
+				{
+					id: "createdAt",
+					header: "Date",
+					sortingField: "createdAt",
+					cell: (r) => new Date(r.createdAt).toLocaleString(),
+				},
+				{
+					id: "service",
+					header: "Service",
+					isRowHeader: true,
+					sortingField: "serviceName",
+					cell: (r) => {
+						const href = detailHref(r);
+						return href ? (
+							<Link href={href} onFollow={follow}>
+								{r.serviceName}
+							</Link>
+						) : (
+							r.serviceName
+						);
+					},
+				},
+				{
+					id: "destination",
+					header: "Destination",
+					sortingField: "destinationName",
+					cell: (r) => r.destinationName,
+				},
+				{
+					id: "kind",
+					header: "Kind",
+					cell: (r) => (
+						<Badge>{r.kind === "backup" ? "Database" : "Volume"}</Badge>
+					),
+				},
+				{
+					id: "status",
+					header: "Status",
+					sortingField: "status",
+					cell: (r) =>
+						r.status ? (
+							<StatusIndicator type={STATUS[r.status] ?? "info"}>
+								{r.status}
+							</StatusIndicator>
+						) : (
+							"-"
+						),
+				},
+			]}
+		/>
 	);
 };

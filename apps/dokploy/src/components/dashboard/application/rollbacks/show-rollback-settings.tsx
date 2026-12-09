@@ -1,38 +1,18 @@
+import Alert from "@cloudscape-design/components/alert";
+import FormField from "@cloudscape-design/components/form-field";
+import Link from "@cloudscape-design/components/link";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { type ReactNode, useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Switch } from "~/components/ui/switch";
+import { notify } from "~/components/console/notify";
+import { useFollow } from "~/components/console/use-follow";
+import { RhfToggle } from "~/components/kit/rhf";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
 const formSchema = z
@@ -48,7 +28,7 @@ const formSchema = z
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
 				path: ["rollbackRegistryId"],
-				message: "Registry is required when rollbacks are enabled",
+				message: "Choose a registry to turn on rollbacks.",
 			});
 		}
 	});
@@ -57,11 +37,26 @@ type FormValues = z.infer<typeof formSchema>;
 
 interface Props {
 	applicationId: string;
-	children?: React.ReactNode;
+	/** The element that opens the settings. */
+	children?: ReactNode;
+	/** Controlled mode, for opening from a ButtonDropdown item. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const ShowRollbackSettings = ({ applicationId, children }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+export const ShowRollbackSettings = ({
+	applicationId,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setIsOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	const follow = useFollow();
 	const { data: application, refetch } = api.application.one.useQuery(
 		{
 			applicationId,
@@ -103,121 +98,103 @@ export const ShowRollbackSettings = ({ applicationId, children }: Props) => {
 					: data.rollbackRegistryId,
 		})
 			.then(() => {
-				toast.success("Rollback settings updated");
+				notify("success", { header: "Rollback settings updated" });
 				setIsOpen(false);
 				refetch();
 			})
 			.catch(() => {
-				toast.error("Failed to update rollback settings");
+				notify("error", { header: "Couldn't update the rollback settings" });
 			});
 	};
 
-	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>{children}</DialogTrigger>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Rollback Settings</DialogTitle>
-					<DialogDescription>
-						Configure how rollbacks work for this application
-					</DialogDescription>
-					<AlertBlock>
-						Having rollbacks enabled increases storage usage. Be careful with
-						this option. Note that manually cleaning the cache may delete
-						rollback images, making them unavailable for future rollbacks.
-					</AlertBlock>
-				</DialogHeader>
+	const submit = form.handleSubmit(onSubmit);
+	const registryOptions = [
+		{ value: "none", label: "None" },
+		...(registries ?? []).map((registry) => ({
+			value: registry.registryId,
+			label: registry.registryName,
+		})),
+	];
 
-				<Form {...form}>
-					<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-						<FormField
+	return (
+		<>
+			{children && <Trigger onOpen={() => setIsOpen(true)}>{children}</Trigger>}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setIsOpen(false)}
+				header="Rollback settings"
+				footer={
+					<ModalFooter
+						onCancel={() => setIsOpen(false)}
+						primaryLabel="Save"
+						onPrimary={() => void submit()}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void submit();
+					}}
+				>
+					<SpaceBetween size="l">
+						<Alert type="warning">
+							Rollbacks keep an image of each deployment, which uses more
+							storage. Cleaning the build cache by hand can delete those images,
+							and you can't roll back to them afterwards.
+						</Alert>
+						<RhfToggle
 							control={form.control}
 							name="rollbackActive"
-							render={({ field }) => (
-								<FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-									<div className="space-y-0.5">
-										<FormLabel className="text-base">
-											Enable Rollbacks
-										</FormLabel>
-										<FormDescription>
-											Allow rolling back to previous deployments
-										</FormDescription>
-									</div>
-									<FormControl>
-										<Switch
-											checked={field.value}
-											onCheckedChange={field.onChange}
-										/>
-									</FormControl>
-								</FormItem>
-							)}
+							label="Turn on rollbacks"
+							description="Lets you roll back to a previous deployment."
 						/>
-
 						{form.watch("rollbackActive") && (
-							<FormField
+							<Controller
 								control={form.control}
 								name="rollbackRegistryId"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Rollback Registry</FormLabel>
+								render={({ field, fieldState }) => (
+									<FormField
+										label="Rollback registry"
+										description="The registry where rollback images are stored."
+										errorText={fieldState.error?.message}
+										warningText={
+											!registries || registries.length === 0 ? (
+												<>
+													No registries are available.{" "}
+													<Link
+														href="/dashboard/settings/registry"
+														onFollow={follow}
+														fontSize="inherit"
+													>
+														Add a registry
+													</Link>{" "}
+													before turning on rollbacks.
+												</>
+											) : undefined
+										}
+									>
 										<Select
-											onValueChange={field.onChange}
-											value={field.value || "none"}
-										>
-											<FormControl>
-												<SelectTrigger>
-													<SelectValue placeholder="Select a registry" />
-												</SelectTrigger>
-											</FormControl>
-											<SelectContent>
-												<SelectGroup>
-													<SelectItem value="none">
-														<span className="flex items-center gap-2">
-															<span>None</span>
-														</span>
-													</SelectItem>
-													{registries?.map((registry) => (
-														<SelectItem
-															key={registry.registryId}
-															value={registry.registryId}
-														>
-															{registry.registryName}
-														</SelectItem>
-													))}
-													<SelectLabel>
-														Registries ({registries?.length || 0})
-													</SelectLabel>
-												</SelectGroup>
-											</SelectContent>
-										</Select>
-										{!registries || registries.length === 0 ? (
-											<FormDescription className="text-amber-600 dark:text-amber-500">
-												No registries available. Please{" "}
-												<Link
-													to="/dashboard/settings/registry"
-													className="underline font-medium hover:text-amber-700 dark:hover:text-amber-400"
-												>
-													configure a registry
-												</Link>{" "}
-												first to enable rollbacks.
-											</FormDescription>
-										) : (
-											<FormDescription>
-												Select a registry where rollback images will be stored.
-											</FormDescription>
-										)}
-										<FormMessage />
-									</FormItem>
+											selectedOption={
+												registryOptions.find(
+													(o) => o.value === (field.value || "none"),
+												) ?? null
+											}
+											onChange={({ detail }) =>
+												field.onChange(detail.selectedOption.value)
+											}
+											options={registryOptions}
+											placeholder="Choose a registry"
+											invalid={!!fieldState.error}
+										/>
+									</FormField>
 								)}
 							/>
 						)}
-
-						<Button type="submit" className="w-full" isLoading={isPending}>
-							Save Settings
-						</Button>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

@@ -1,35 +1,16 @@
+import Button from "@cloudscape-design/components/button";
+import Form from "@cloudscape-design/components/form";
+import Modal from "@cloudscape-design/components/modal";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
 import { api } from "~/utils/api";
 
 const schema = z.object({
@@ -39,120 +20,94 @@ const schema = z.object({
 type Schema = z.infer<typeof schema>;
 
 interface Props {
-	children?: React.ReactNode;
+	children?: ReactNode;
 	serverId?: string;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const UpdateServerIp = ({ children }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
+export const UpdateServerIp = ({ children, open, onOpenChange }: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 
 	const { data, refetch } = api.settings.getWebServerSettings.useQuery();
 	const { data: ip } = api.server.publicIp.useQuery();
-
 	const { mutateAsync, isPending, error, isError } =
 		api.settings.updateServerIp.useMutation();
 
 	const form = useForm<Schema>({
-		defaultValues: {
-			serverIp: data?.serverIp || "",
-		},
+		defaultValues: { serverIp: data?.serverIp || "" },
 		resolver: zodResolver(schema),
 	});
 
 	useEffect(() => {
-		if (data) {
-			form.reset({
-				serverIp: data.serverIp || "",
-			});
+		if (data) form.reset({ serverIp: data.serverIp || "" });
+	}, [form, data]);
+
+	const onSubmit = form.handleSubmit(async (values) => {
+		try {
+			await mutateAsync({ serverIp: values.serverIp });
+			notify("success", { header: "Server IP updated" });
+			await refetch();
+			setVisible(false);
+		} catch {
+			notify("error", { header: "Couldn't update the server IP" });
 		}
-	}, [form, form.reset, data]);
-
-	const setCurrentIp = () => {
-		if (!ip) return;
-		form.setValue("serverIp", ip);
-	};
-
-	const onSubmit = async (data: Schema) => {
-		await mutateAsync({
-			serverIp: data.serverIp,
-		})
-			.then(async () => {
-				toast.success("Server IP Updated");
-				await refetch();
-				setIsOpen(false);
-			})
-			.catch(() => {
-				toast.error("Error updating the IP of the server");
-			});
-	};
+	});
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogTrigger asChild>{children}</DialogTrigger>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Update Server IP</DialogTitle>
-					<DialogDescription>Update the IP of the server</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-
-				<Form {...form}>
-					<form
-						id="hook-form-update-server-ip"
-						onSubmit={form.handleSubmit(onSubmit)}
-					>
-						<FormField
-							control={form.control}
-							name="serverIp"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Server IP</FormLabel>
-									<FormControl className="flex gap-2">
-										<div>
-											<Input {...field} />
-
-											<TooltipProvider delayDuration={0}>
-												<Tooltip>
-													<TooltipTrigger asChild>
-														<Button
-															variant="secondary"
-															type="button"
-															onClick={setCurrentIp}
-														>
-															<RefreshCw className="size-4 text-muted-foreground" />
-														</Button>
-													</TooltipTrigger>
-													<TooltipContent
-														side="left"
-														sideOffset={5}
-														className="max-w-44"
-													>
-														<p>Set current public IP</p>
-													</TooltipContent>
-												</Tooltip>
-											</TooltipProvider>
-										</div>
-									</FormControl>
-									<pre>
-										<FormMessage />
-									</pre>
-								</FormItem>
+		<>
+			{children && (
+				<Trigger onOpen={() => setVisible(true)}>{children}</Trigger>
+			)}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				header="Update server IP"
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						primaryLabel="Update"
+						onPrimary={onSubmit}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						onSubmit();
+					}}
+				>
+					<Form>
+						<SpaceBetween size="m">
+							{isError && (
+								<AlertBlock type="error">{error?.message}</AlertBlock>
 							)}
-						/>
-					</form>
-
-					<DialogFooter>
-						<Button
-							isLoading={isPending}
-							disabled={isPending}
-							form="hook-form-update-server-ip"
-							type="submit"
-						>
-							Update
-						</Button>
-					</DialogFooter>
-				</Form>
-			</DialogContent>
-		</Dialog>
+							<RhfInput
+								control={form.control}
+								name="serverIp"
+								label="Server IP"
+								description="The public IP other services use to reach this server."
+								secondaryControl={
+									<Button
+										iconName="refresh"
+										disabled={!ip}
+										ariaLabel="Use current public IP"
+										onClick={() => ip && form.setValue("serverIp", ip)}
+									>
+										Use current IP
+									</Button>
+								}
+							/>
+						</SpaceBetween>
+					</Form>
+				</form>
+			</Modal>
+		</>
 	);
 };

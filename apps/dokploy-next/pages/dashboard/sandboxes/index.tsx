@@ -18,12 +18,10 @@ import {
 } from "@/components/ui/card";
 import { appRouter } from "@/server/api/root";
 import { api } from "@/utils/api";
-import { useWhitelabeling } from "@/utils/hooks/use-whitelabeling";
 
 const SandboxesPage = () => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
-	const { config: whitelabeling } = useWhitelabeling();
-	const appName = whitelabeling?.appName || "Dokploy";
+	const appName = "Dokploy";
 
 	return (
 		<div className="pb-10">

@@ -1,45 +1,17 @@
+import Button from "@cloudscape-design/components/button";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { HelpCircle, PlusIcon, SquarePen } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
+import { notify } from "~/components/console/notify";
 import { showCertificateConflictsHint } from "~/components/dashboard/settings/servers/actions/fix-certificate-conflicts";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfCustom, RhfInput, RhfTextarea } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Textarea } from "~/components/ui/textarea";
-import {
-	Tooltip,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
 import { api } from "~/utils/api";
 
 const certificateDataHolder =
@@ -59,10 +31,23 @@ type HandleCertificateForm = z.infer<typeof handleCertificateSchema>;
 
 interface Props {
 	certificateId?: string;
+	children?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
-export const HandleCertificate = ({ certificateId }: Props) => {
-	const [open, setOpen] = useState(false);
+export const HandleCertificate = ({
+	certificateId,
+	children,
+	open,
+	onOpenChange,
+}: Props) => {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const isOpen = open ?? ownOpen;
+	const setOpen = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
 	const utils = api.useUtils();
 
 	const { data: isCloud } = api.settings.isCloud.useQuery();
@@ -103,7 +88,7 @@ export const HandleCertificate = ({ certificateId }: Props) => {
 				privateKey: "",
 			});
 		}
-	}, [existingCert, form, open]);
+	}, [existingCert, form, isOpen]);
 
 	const onSubmit = async (data: HandleCertificateForm) => {
 		const basePayload = {
@@ -125,9 +110,9 @@ export const HandleCertificate = ({ certificateId }: Props) => {
 
 		await promise
 			.then(async (result) => {
-				toast.success(
-					certificateId ? "Certificate Updated" : "Certificate Created",
-				);
+				notify("success", {
+					header: certificateId ? "Certificate updated" : "Certificate added",
+				});
 				showCertificateConflictsHint(result.certificateConflicts);
 				await utils.certificates.all.invalidate();
 				if (certificateId) {
@@ -136,175 +121,109 @@ export const HandleCertificate = ({ certificateId }: Props) => {
 				setOpen(false);
 			})
 			.catch(() => {
-				toast.error(
-					certificateId
-						? "Error updating the Certificate"
-						: "Error creating the Certificate",
-				);
+				notify("error", {
+					header: certificateId
+						? "Couldn't update the certificate"
+						: "Couldn't add the certificate",
+				});
 			});
 	};
 
-	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger asChild>
-				{certificateId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10"
-					>
-						<SquarePen className="size-3.5 text-primary group-hover:text-blue-500" />
-					</Button>
-				) : (
-					<Button>
-						<PlusIcon className="h-4 w-4" />
-						Add Certificate
-					</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle>
-						{certificateId ? "Update" : "Add New"} Certificate
-					</DialogTitle>
-					<DialogDescription>
-						{certificateId
-							? "Modify the certificate details"
-							: "Upload or generate a certificate to secure your application"}
-					</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
+	const serverOptions = [
+		...(!isCloud
+			? [{ value: "dokploy", label: "openhost", description: "Default" }]
+			: []),
+		...(servers ?? []).map((s) => ({
+			value: s.serverId,
+			label: s.name,
+			description: s.ipAddress,
+		})),
+	];
 
-				<Form {...form}>
-					<form
-						id="hook-form-handle-certificate"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
-					>
-						<FormField
-							control={form.control}
+	const c = form.control;
+
+	return (
+		<>
+			{children ? (
+				<Trigger onOpen={() => setOpen(true)}>{children}</Trigger>
+			) : (
+				!certificateId &&
+				open === undefined && (
+					<Button variant="primary" onClick={() => setOpen(true)}>
+						Add certificate
+					</Button>
+				)
+			)}
+			<Modal
+				visible={isOpen}
+				onDismiss={() => setOpen(false)}
+				size="large"
+				header={certificateId ? "Edit certificate" : "Add certificate"}
+				footer={
+					<ModalFooter
+						onCancel={() => setOpen(false)}
+						primaryLabel={certificateId ? "Save" : "Add"}
+						onPrimary={form.handleSubmit(onSubmit)}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						form.handleSubmit(onSubmit)();
+					}}
+				>
+					<SpaceBetween size="l">
+						{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
+						<RhfInput
+							control={c}
 							name="name"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Certificate Name</FormLabel>
-									<FormControl>
-										<Input placeholder="My Certificate" {...field} />
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Name"
+							placeholder="My certificate"
 						/>
-						<FormField
-							control={form.control}
+						<RhfTextarea
+							control={c}
 							name="certificateData"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Certificate Data</FormLabel>
-									<FormControl>
-										<Textarea
-											className="h-32 max-h-32 resize-none overflow-y-auto field-sizing-fixed"
-											placeholder={certificateDataHolder}
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Certificate"
+							description="PEM-encoded certificate, including any intermediates."
+							placeholder={certificateDataHolder}
+							rows={6}
 						/>
-						<FormField
-							control={form.control}
+						<RhfTextarea
+							control={c}
 							name="privateKey"
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Private Key</FormLabel>
-									<FormControl>
-										<Textarea
-											className="h-32 max-h-32 resize-none overflow-y-auto field-sizing-fixed"
-											placeholder={privateKeyDataHolder}
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
+							label="Private key"
+							placeholder={privateKeyDataHolder}
+							rows={6}
 						/>
 						{shouldShowServerDropdown && (
-							<FormField
-								control={form.control}
+							<RhfCustom
+								control={c}
 								name="serverId"
-								render={({ field }) => (
-									<FormItem>
-										<TooltipProvider delayDuration={0}>
-											<Tooltip>
-												<TooltipTrigger asChild>
-													<FormLabel className="break-all w-fit flex flex-row gap-1 items-center">
-														Select a Server {!isCloud && "(Optional)"}
-														<HelpCircle className="size-4 text-muted-foreground" />
-													</FormLabel>
-												</TooltipTrigger>
-											</Tooltip>
-										</TooltipProvider>
-
-										<Select
-											onValueChange={field.onChange}
-											defaultValue={
-												field.value || (!isCloud ? "dokploy" : undefined)
-											}
-										>
-											<SelectTrigger>
-												<SelectValue
-													placeholder={!isCloud ? "Dokploy" : "Select a Server"}
-												/>
-											</SelectTrigger>
-											<SelectContent>
-												<SelectGroup>
-													{!isCloud && (
-														<SelectItem value="dokploy">
-															<span className="flex items-center gap-2 justify-between w-full">
-																<span>Dokploy</span>
-																<span className="text-muted-foreground text-xs self-center">
-																	Default
-																</span>
-															</span>
-														</SelectItem>
-													)}
-													{servers?.map((server) => (
-														<SelectItem
-															key={server.serverId}
-															value={server.serverId}
-														>
-															<span className="flex items-center gap-2 justify-between w-full">
-																<span>{server.name}</span>
-																<span className="text-muted-foreground text-xs self-center">
-																	{server.ipAddress}
-																</span>
-															</span>
-														</SelectItem>
-													))}
-													<SelectLabel>
-														Servers ({servers?.length + (!isCloud ? 1 : 0)})
-													</SelectLabel>
-												</SelectGroup>
-											</SelectContent>
-										</Select>
-										<FormMessage />
-									</FormItem>
+								label="Server"
+								optional={!isCloud}
+								description="Where Traefik should serve this certificate."
+								render={({ value, onChange }) => (
+									<Select
+										placeholder="Choose a server"
+										selectedOption={
+											serverOptions.find(
+												(o) =>
+													o.value === (value || (!isCloud ? "dokploy" : "")),
+											) ?? null
+										}
+										onChange={({ detail }) =>
+											onChange(detail.selectedOption.value)
+										}
+										options={serverOptions}
+									/>
 								)}
 							/>
 						)}
-					</form>
-
-					<DialogFooter className="flex w-full flex-row justify-end!">
-						<Button
-							isLoading={isPending}
-							form="hook-form-handle-certificate"
-							type="submit"
-						>
-							{certificateId ? "Update" : "Create"}
-						</Button>
-					</DialogFooter>
-				</Form>
-			</DialogContent>
-		</Dialog>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };

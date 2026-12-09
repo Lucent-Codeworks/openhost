@@ -1,57 +1,30 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react";
-import { cn } from "~/lib/utils";
+import Alert from "@cloudscape-design/components/alert";
+import type { ReactNode } from "react";
 
-interface Props extends React.ComponentPropsWithoutRef<"div"> {
-	icon?: React.ReactNode;
+interface Props {
 	type?: "info" | "success" | "warning" | "error";
+	header?: ReactNode;
+	/** Ignored: Cloudscape picks the icon from the type. Kept for old callers. */
+	icon?: ReactNode;
+	/** Applied to a wrapper, for callers that position the alert. */
+	className?: string;
+	action?: ReactNode;
+	children?: ReactNode;
+	title?: string;
 }
-
-const iconMap = {
-	info: {
-		className: "bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400",
-		icon: Info,
-	},
-	success: {
-		className:
-			"bg-green-50 dark:bg-green-950 text-green-600 dark:text-green-400",
-		icon: CheckCircle2,
-	},
-	warning: {
-		className:
-			"bg-orange-50 dark:bg-orange-950 text-orange-600 dark:text-orange-400",
-		icon: AlertCircle,
-	},
-	error: {
-		className: "bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400",
-		icon: AlertTriangle,
-	},
-};
 
 export function AlertBlock({
 	type = "info",
-	icon,
+	header,
 	children,
 	className,
-	...props
+	action,
+	title,
 }: Props) {
-	const { className: iconClassName, icon: Icon } = iconMap[type];
-	return (
-		<div
-			{...props}
-			className={cn(
-				"flex items-start flex-row gap-4 rounded-lg p-2",
-				iconClassName,
-				className,
-			)}
-		>
-			<div className="shrink-0 mt-0.5">
-				{icon || <Icon className="text-current" />}
-			</div>
-			<div className="flex-1 min-w-0">
-				<span className="text-sm text-current wrap-break-word overflow-wrap-anywhere whitespace-pre-wrap">
-					{children}
-				</span>
-			</div>
-		</div>
+	const alert = (
+		<Alert type={type} header={header ?? title} action={action}>
+			<span className="whitespace-pre-wrap wrap-break-word">{children}</span>
+		</Alert>
 	);
+	return className ? <div className={className}>{alert}</div> : alert;
 }

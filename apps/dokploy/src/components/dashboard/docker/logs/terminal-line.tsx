@@ -1,14 +1,7 @@
 import { FancyAnsi } from "fancy-ansi";
 import escapeRegExp from "lodash/escapeRegExp";
-import { Badge } from "~/components/ui/badge";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
-import { getLogType, type LogLine } from "./utils";
+import { getLogType, type LogLine, type LogType } from "./utils";
 
 interface LogLineProps {
 	log: LogLine;
@@ -18,9 +11,25 @@ interface LogLineProps {
 
 const fancyAnsi = new FancyAnsi();
 
+const LEVEL_TEXT: Record<LogType, string> = {
+	error: "text-destructive",
+	warning: "text-warning",
+	debug: "text-muted-foreground",
+	success: "text-success",
+	info: "text-info",
+};
+
+const LEVEL_ROW: Record<LogType, string> = {
+	error: "border-l-destructive bg-destructive/10",
+	warning: "border-l-warning bg-warning/10",
+	debug: "border-l-transparent",
+	success: "border-l-transparent",
+	info: "border-l-transparent",
+};
+
 export function TerminalLine({ log, noTimestamp, searchTerm }: LogLineProps) {
 	const { timestamp, message, rawTimestamp } = log;
-	const { type, variant, color } = getLogType(message);
+	const { type } = getLogType(message);
 
 	const formattedTime = timestamp
 		? timestamp.toLocaleString([], {
@@ -62,63 +71,30 @@ export function TerminalLine({ log, noTimestamp, searchTerm }: LogLineProps) {
 		);
 	};
 
-	const tooltip = (color: string, timestamp: string | null) => {
-		const square = (
-			<div
-				className={cn("w-2 min-h-4 h-full flex-shrink-0 rounded-[3px]", color)}
-			/>
-		);
-		return timestamp ? (
-			<TooltipProvider delayDuration={0} disableHoverableContent>
-				<Tooltip>
-					<TooltipTrigger asChild>{square}</TooltipTrigger>
-					<TooltipContent
-						sideOffset={5}
-						className="bg-popover border-border z-99999"
-					>
-						<p className="text text-xs text-muted-foreground break-all max-w-md">
-							<pre>{timestamp}</pre>
-						</p>
-					</TooltipContent>
-				</Tooltip>
-			</TooltipProvider>
-		) : (
-			square
-		);
-	};
-
 	return (
 		<div
 			className={cn(
-				"font-mono text-xs flex flex-col sm:flex-row gap-1 sm:gap-3 py-2 sm:py-0.5 group",
-				type === "error"
-					? "bg-red-500/10 hover:bg-red-500/15"
-					: type === "warning"
-						? "bg-yellow-500/10 hover:bg-yellow-500/15"
-						: type === "debug"
-							? "bg-orange-500/10 hover:bg-orange-500/15"
-							: "hover:bg-gray-200/50 dark:hover:bg-gray-800/50",
+				"flex items-baseline gap-3 border-l-2 px-3 font-mono text-xs leading-5 hover:bg-muted/60",
+				LEVEL_ROW[type],
 			)}
 		>
-			{" "}
-			<div className="flex items-start gap-x-2">
-				{/* Icon to expand the log item maybe implement a collapsible later */}
-				{/* <Square className="size-4 text-muted-foreground opacity-0 group-hover/logitem:opacity-100 transition-opacity" /> */}
-				{tooltip(color, rawTimestamp)}
-				{!noTimestamp && (
-					<span className="select-none pl-2 text-muted-foreground w-auto sm:w-40 flex-shrink-0">
-						{formattedTime}
-					</span>
-				)}
-
-				<Badge
-					variant={variant}
-					className="w-14 justify-center text-[10px] px-1 py-0"
+			{!noTimestamp && (
+				<span
+					className="shrink-0 select-none whitespace-nowrap tabular-nums text-muted-foreground"
+					title={rawTimestamp ?? undefined}
 				>
-					{type}
-				</Badge>
-			</div>
-			<span className="dark:text-gray-200 font-mono text-foreground whitespace-pre-wrap break-all">
+					{formattedTime}
+				</span>
+			)}
+			<span
+				className={cn(
+					"w-14 shrink-0 select-none text-[10px] font-semibold uppercase",
+					LEVEL_TEXT[type],
+				)}
+			>
+				{type}
+			</span>
+			<span className="min-w-0 whitespace-pre-wrap break-words text-foreground">
 				{highlightMessage(message, searchTerm || "")}
 			</span>
 		</div>

@@ -17,7 +17,6 @@ export const Route = createFileRoute("/dashboard")({
 			trpc.user.haveRootAccess.ensureData(),
 			trpc.settings.isCloud.ensureData(),
 			trpc.settings.getDokployVersion.ensureData(),
-			trpc.whitelabeling.get.ensureData(),
 			trpc.organization.active.ensureData(),
 			trpc.organization.all.ensureData(),
 			trpc.server.getServerTime.ensureData(),

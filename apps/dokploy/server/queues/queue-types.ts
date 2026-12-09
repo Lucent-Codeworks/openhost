@@ -7,6 +7,8 @@ type DeployJob =
 			type: "deploy" | "redeploy";
 			applicationType: "application";
 			serverId?: string;
+			/** Build this Git tag instead of the configured branch's head. */
+			tag?: string;
 	  }
 	| {
 			composeId: string;
@@ -17,6 +19,8 @@ type DeployJob =
 			applicationType: "compose";
 			serverId?: string;
 			freshVolumes?: boolean;
+			/** Build this Git tag instead of the configured branch's head. */
+			tag?: string;
 	  }
 	| {
 			applicationId: string;

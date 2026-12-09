@@ -1,9 +1,10 @@
-import { Eraser, Loader2, Play, Terminal } from "lucide-react";
+import Button from "@cloudscape-design/components/button";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Input } from "~/components/ui/input";
-import { cn } from "~/lib/utils";
 
 type Line = {
 	kind: "cmd" | "stdout" | "stderr" | "exit" | "error" | "info";
@@ -24,12 +25,12 @@ interface Props {
 }
 
 const lineClass: Record<Line["kind"], string> = {
-	cmd: "text-primary font-semibold",
-	stdout: "text-foreground",
+	cmd: "font-semibold",
+	stdout: "",
 	stderr: "text-orange-500",
-	exit: "text-muted-foreground italic",
-	error: "text-destructive",
-	info: "text-muted-foreground",
+	exit: "italic opacity-70",
+	error: "text-red-500",
+	info: "opacity-70",
 };
 
 export const SandboxConsole = ({ sandboxId, enabled, workdir }: Props) => {
@@ -114,72 +115,80 @@ export const SandboxConsole = ({ sandboxId, enabled, workdir }: Props) => {
 		ws.send(JSON.stringify({ type: "exec", cmd }));
 	};
 
+	const live = enabled && connected;
+
 	return (
-		<Card className="bg-background">
-			<CardHeader className="flex flex-row items-center justify-between">
-				<CardTitle className="text-xl flex items-center gap-2">
-					<Terminal className="size-5 text-muted-foreground" />
-					Console
-					<span className="text-xs font-normal text-muted-foreground">
-						{enabled
-							? connected
-								? "connected"
-								: "connecting..."
-							: "sandbox is not running"}
-					</span>
-				</CardTitle>
-				<Button
-					variant="ghost"
-					size="sm"
-					onClick={() => setLines([])}
-					disabled={lines.length === 0}
+		<Container
+			header={
+				<Header
+					variant="h2"
+					info={
+						<StatusIndicator
+							type={!enabled ? "stopped" : connected ? "success" : "loading"}
+						>
+							{!enabled
+								? "Sandbox isn't running"
+								: connected
+									? "Connected"
+									: "Connecting"}
+						</StatusIndicator>
+					}
+					actions={
+						<Button onClick={() => setLines([])} disabled={lines.length === 0}>
+							Clear
+						</Button>
+					}
 				>
-					<Eraser className="size-4" />
-					Clear
-				</Button>
-			</CardHeader>
-			<CardContent className="flex flex-col gap-3">
+					Console
+				</Header>
+			}
+		>
+			<SpaceBetween size="s">
 				<div
 					ref={outputRef}
-					className="h-[360px] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs whitespace-pre-wrap break-words"
+					className="h-[360px] overflow-auto rounded-lg border p-3 font-mono text-xs whitespace-pre-wrap break-words"
 				>
 					{lines.length === 0 ? (
-						<span className="text-muted-foreground">
+						<span className="opacity-70">
 							Commands run with `sh -c` inside {workdir}. Output streams here.
 						</span>
 					) : (
 						lines.map((line, index) => (
-							<div key={index} className={cn(lineClass[line.kind])}>
+							<div key={index} className={lineClass[line.kind]}>
 								{line.text}
 							</div>
 						))
 					)}
 				</div>
 				<form
-					className="flex gap-2"
 					onSubmit={(event) => {
 						event.preventDefault();
 						run();
 					}}
 				>
-					<Input
-						value={command}
-						onChange={(event) => setCommand(event.target.value)}
-						placeholder="echo hello"
-						className="font-mono"
-						disabled={!enabled || !connected}
-						autoComplete="off"
-					/>
-					<Button type="submit" disabled={!enabled || !connected || running}>
-						{running ? (
-							<Loader2 className="size-4 animate-spin" />
-						) : (
-							<Play className="size-4" />
-						)}
-						Run
-					</Button>
+					<SpaceBetween direction="horizontal" size="xs">
+						<div className="w-[min(40rem,70vw)]">
+							<Input
+								value={command}
+								onChange={({ detail }) => setCommand(detail.value)}
+								placeholder="echo hello"
+								disabled={!live}
+								autoComplete={false}
+								ariaLabel="Command"
+							/>
+						</div>
+						<Button
+							variant="primary"
+							iconName="caret-right-filled"
+							loading={running}
+							disabled={!live}
+							onClick={run}
+						>
+							Run
+						</Button>
+					</SpaceBetween>
 				</form>
-			</CardContent>
-		</Card>
+			</SpaceBetween>
+		</Container>
 	);
 };

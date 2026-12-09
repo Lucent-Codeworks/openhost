@@ -1,164 +1,117 @@
-import {
-	DatabaseBackup,
-	Download,
-	FolderOpen,
-	Loader2,
-	Lock,
-} from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { ScrollArea } from "~/components/ui/scroll-area";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "~/components/ui/table";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "~/components/ui/tooltip";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import Modal from "@cloudscape-design/components/modal";
+import Popover from "@cloudscape-design/components/popover";
+import Table from "@cloudscape-design/components/table";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { api } from "~/utils/api";
-import { formatBytes } from "./restore-backup";
+import { formatBytes } from "./backup-file-field";
 
 interface Props {
 	backupId: string;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
-export const ShowBackupFiles = ({ backupId }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
-
+export const ShowBackupFiles = ({ backupId, open, onOpenChange }: Props) => {
 	const {
-		data: files,
+		data: files = [],
 		isLoading,
 		isError,
 		error,
 	} = api.backup.listBackupFilesByBackupId.useQuery(
 		{ backupId },
-		{ enabled: isOpen },
+		{ enabled: open },
 	);
 
 	const download = api.backup.getDownloadUrl.useMutation({
 		onSuccess: ({ url }) => window.location.assign(url),
-		onError: (error) => toast.error(error.message),
+		onError: (error) =>
+			notify("error", {
+				header: "Couldn't download the file",
+				content: error.message,
+			}),
 	});
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<TooltipProvider delayDuration={0}>
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<DialogTrigger asChild>
-							<Button variant="ghost" size="icon" className="size-8">
-								<FolderOpen className="size-4" />
-							</Button>
-						</DialogTrigger>
-					</TooltipTrigger>
-					<TooltipContent>Backup Files</TooltipContent>
-				</Tooltip>
-			</TooltipProvider>
-
-			<DialogContent className="sm:max-w-3xl">
-				<DialogHeader>
-					<DialogTitle>Backup Files</DialogTitle>
-					<DialogDescription>
-						Files stored in the destination for this backup.
-					</DialogDescription>
-				</DialogHeader>
-
-				{isError && <AlertBlock type="error">{error.message}</AlertBlock>}
-
-				{isLoading && (
-					<div className="flex items-center justify-center py-16">
-						<Loader2 className="size-5 animate-spin text-muted-foreground" />
-					</div>
-				)}
-
-				{!isLoading && !isError && files?.length === 0 && (
-					<div className="flex flex-col items-center justify-center gap-3 py-16">
-						<DatabaseBackup className="size-8 text-muted-foreground" />
-						<span className="text-base text-muted-foreground">
-							No backup files found yet
-						</span>
-					</div>
-				)}
-
-				{!isError && !!files?.length && (
-					<ScrollArea className="h-[60vh]">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>File</TableHead>
-									<TableHead>Date</TableHead>
-									<TableHead>Size</TableHead>
-									<TableHead className="w-16" />
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{files.map((file) => (
-									<TableRow key={file.Name}>
-										<TableCell className="font-medium break-all whitespace-normal">
-											{file.Name.endsWith(".bin") && (
-												<TooltipProvider delayDuration={0}>
-													<Tooltip>
-														<TooltipTrigger asChild>
-															<Lock className="mr-1.5 inline size-3.5 align-[-2px] text-muted-foreground" />
-														</TooltipTrigger>
-														<TooltipContent>
-															Encrypted. Restoring it from Dokploy decrypts it.
-														</TooltipContent>
-													</Tooltip>
-												</TooltipProvider>
-											)}
-											{file.Name}
-										</TableCell>
-										<TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-											{file.ModTime
-												? new Date(file.ModTime).toLocaleString()
-												: "—"}
-										</TableCell>
-										<TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-											{formatBytes(file.Size)}
-										</TableCell>
-										<TableCell>
-											<Button
-												variant="ghost"
-												size="icon"
-												className="size-8"
-												disabled={download.isPending}
-												onClick={() =>
-													download.mutate({ backupId, fileName: file.Name })
-												}
-											>
-												{download.isPending &&
-												download.variables?.fileName === file.Name ? (
-													<Loader2 className="size-4 animate-spin" />
-												) : (
-													<Download className="size-4" />
-												)}
-											</Button>
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					</ScrollArea>
-				)}
-			</DialogContent>
-		</Dialog>
+		<Modal
+			visible={open}
+			onDismiss={() => onOpenChange(false)}
+			size="large"
+			header={
+				<Header description="Files stored in the destination for this backup.">
+					Backup files
+				</Header>
+			}
+			footer={
+				<ModalFooter onCancel={() => onOpenChange(false)} cancelLabel="Close" />
+			}
+		>
+			{isError ? (
+				<Alert type="error">{error.message}</Alert>
+			) : (
+				<Table
+					variant="embedded"
+					loading={isLoading}
+					loadingText="Loading backup files"
+					items={files}
+					trackBy="Name"
+					wrapLines
+					empty={
+						<Box textAlign="center" color="inherit">
+							No backup files yet.
+						</Box>
+					}
+					columnDefinitions={[
+						{
+							id: "name",
+							header: "File",
+							isRowHeader: true,
+							cell: (f) =>
+								f.Name.endsWith(".bin") ? (
+									<Popover
+										triggerType="text"
+										size="small"
+										content="Encrypted. Restoring it here decrypts it."
+									>
+										{f.Name}
+									</Popover>
+								) : (
+									f.Name
+								),
+						},
+						{
+							id: "date",
+							header: "Date",
+							cell: (f) =>
+								f.ModTime ? new Date(f.ModTime).toLocaleString() : "-",
+						},
+						{ id: "size", header: "Size", cell: (f) => formatBytes(f.Size) },
+						{
+							id: "download",
+							header: "",
+							cell: (f) => (
+								<Button
+									variant="icon"
+									iconName="download"
+									ariaLabel={`Download ${f.Name}`}
+									loading={
+										download.isPending &&
+										download.variables?.fileName === f.Name
+									}
+									disabled={download.isPending}
+									onClick={() =>
+										download.mutate({ backupId, fileName: f.Name })
+									}
+								/>
+							),
+						},
+					]}
+				/>
+			)}
+		</Modal>
 	);
 };

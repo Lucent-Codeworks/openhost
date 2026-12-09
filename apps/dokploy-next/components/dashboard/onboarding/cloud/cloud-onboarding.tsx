@@ -4,7 +4,6 @@ import { isOnboardingScreen, type OnboardingScreen } from "@/lib/onboarding";
 import { api } from "@/utils/api";
 import { clearOnboardingActive } from "../onboarding-lock";
 import { OnboardingShell } from "../onboarding-shell";
-import { CloudServerScreen } from "./cloud-server-screen";
 import { ConnectScreen } from "./connect-screen";
 import { DeployScreen, type OnboardingProject } from "./deploy-screen";
 import { PathScreen } from "./path-screen";
@@ -18,7 +17,6 @@ const STEP_INDEX: Record<OnboardingScreen, number> = {
 	path: 1,
 	provider: 1,
 	connect: 2,
-	cloud: 2,
 	deploy: 3,
 };
 
@@ -59,8 +57,7 @@ export const CloudOnboarding = ({ initialStep, onClose }: Props) => {
 
 	useEffect(() => {
 		if (!status) return;
-		// The cloud screen waits for the server's payment to land, which is what lifts requiresPlan.
-		if (status.requiresPlan && screen !== "plan" && screen !== "cloud") {
+		if (status.requiresPlan && screen !== "plan") {
 			setScreen("plan");
 		} else if (!status.requiresPlan && screen === "plan") {
 			setScreen("path");
@@ -100,7 +97,7 @@ export const CloudOnboarding = ({ initialStep, onClose }: Props) => {
 		<OnboardingShell
 			steps={STEPS.map((title) => ({ id: title, title }))}
 			currentIndex={STEP_INDEX[screen]}
-			onSkip={screen === "plan" || screen === "cloud" ? undefined : skip}
+			onSkip={screen === "plan" ? undefined : skip}
 			skipLabel={screen === "deploy" ? "Skip for now" : "Look around first"}
 		>
 			{screen === "path" && (
@@ -132,17 +129,6 @@ export const CloudOnboarding = ({ initialStep, onClose }: Props) => {
 						await Promise.all([
 							utils.server.withSSHKey.invalidate(),
 							utils.stripe.getBillingStatus.invalidate(),
-							utils.project.onboardingStatus.invalidate(),
-						]);
-						setScreen("deploy");
-					}}
-				/>
-			)}
-			{screen === "cloud" && (
-				<CloudServerScreen
-					onReady={async () => {
-						await Promise.all([
-							utils.server.withSSHKey.invalidate(),
 							utils.project.onboardingStatus.invalidate(),
 						]);
 						setScreen("deploy");

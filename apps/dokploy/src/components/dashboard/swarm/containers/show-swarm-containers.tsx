@@ -1,17 +1,13 @@
-import { Link } from "@tanstack/react-router";
-import {
-	AlertTriangle,
-	Container,
-	Info,
-	Loader2,
-	RefreshCw,
-} from "lucide-react";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
 import { useEffect, useState } from "react";
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Button } from "~/components/ui/button";
-import { CardTitle } from "~/components/ui/card";
 import { api } from "~/utils/api";
 import {
+	ClusterLink,
 	NoRunningContainers,
 	NoServices,
 	ServicesError,
@@ -75,7 +71,6 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 		appsLoading ||
 		(applicationList.length > 0 && detailsLoading);
 
-	// Build container list
 	const containers: ContainerInfo[] = [];
 	if (nodeApps && appDetails) {
 		for (const app of nodeApps) {
@@ -178,7 +173,6 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 		refetchDetails();
 	};
 
-	// Build node groups
 	const nodeMap = new Map<string, ContainerInfo[]>();
 	for (const c of runningContainers) {
 		const nodeName = c.Node || "Unknown";
@@ -200,10 +194,9 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 
 	if (isLoading) {
 		return (
-			<div className="flex flex-row gap-2 items-center justify-center text-sm text-muted-foreground min-h-[40vh]">
-				<span>Loading containers...</span>
-				<Loader2 className="animate-spin size-4" />
-			</div>
+			<Box textAlign="center" padding="xxl">
+				<StatusIndicator type="loading">Loading containers</StatusIndicator>
+			</Box>
 		);
 	}
 
@@ -256,23 +249,18 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 	}
 
 	return (
-		<div className="flex flex-col gap-4">
-			<header className="flex items-center flex-wrap gap-4 justify-between">
-				<div className="space-y-1">
-					<CardTitle className="text-xl flex flex-row gap-2">
-						<Container className="size-6 text-muted-foreground self-center" />
-						Container Breakdown by Node
-					</CardTitle>
-					<p className="text-sm text-muted-foreground">
-						Showing containers across {nodes?.length ?? 0} swarm node(s)
-						{statsLoading ? "" : " (metrics refresh every 5s)"}
-					</p>
-				</div>
-				<Button variant="outline" size="sm" onClick={handleRefresh}>
-					<RefreshCw className="h-4 w-4 mr-2" />
-					Refresh
-				</Button>
-			</header>
+		<SpaceBetween size="l">
+			<Header
+				variant="h2"
+				description={`Containers across ${nodes?.length ?? 0} swarm node(s)${statsLoading ? "" : ". Metrics refresh every 5 seconds."}`}
+				actions={
+					<Button iconName="refresh" onClick={handleRefresh}>
+						Refresh
+					</Button>
+				}
+			>
+				Containers by node
+			</Header>
 
 			<SummaryCards
 				nodeCount={nodes?.length ?? 0}
@@ -283,90 +271,57 @@ export const ShowSwarmContainers = ({ serverId }: Props) => {
 			/>
 
 			{downNodes.length > 0 && (
-				<Alert variant="destructive">
-					<AlertTriangle className="h-4 w-4" />
-					<AlertTitle>{downNodes.length} Node(s) Unavailable</AlertTitle>
-					<AlertDescription>
-						<p className="mb-2">
-							The following nodes are not ready or have been drained. Containers
-							scheduled on these nodes may not be running.
-						</p>
-						<ul className="list-disc list-inside space-y-1 text-xs">
-							{downNodes.map((node: SwarmNode) => (
-								<li key={node.ID}>
-									<strong>{node.Hostname}</strong> &mdash; Status: {node.Status}
-									, Availability: {node.Availability}
-									{node.ManagerStatus && ` (${node.ManagerStatus})`}
-								</li>
-							))}
-						</ul>
-						<p className="mt-2 text-xs">
-							Manage nodes in{" "}
-							<Link
-								to="/dashboard/docker"
-								search={{ tab: "swarm", subtab: "nodes" }}
-								className="underline underline-offset-4"
-							>
-								Cluster Settings
-							</Link>
-						</p>
-					</AlertDescription>
+				<Alert type="error" header={`${downNodes.length} node(s) unavailable`}>
+					These nodes aren't ready or have been drained, so containers scheduled
+					on them may not be running. Manage them in{" "}
+					<ClusterLink>cluster settings</ClusterLink>.
+					<ul>
+						{downNodes.map((node: SwarmNode) => (
+							<li key={node.ID}>
+								<strong>{node.Hostname}</strong>: {node.Status},{" "}
+								{node.Availability}
+								{node.ManagerStatus && ` (${node.ManagerStatus})`}
+							</li>
+						))}
+					</ul>
 				</Alert>
 			)}
 
 			{isMultiNode && (
-				<Alert>
-					<Info className="h-4 w-4" />
-					<AlertTitle>Multi-Node Metrics Note</AlertTitle>
-					<AlertDescription>
-						CPU, memory, and I/O metrics are collected from the manager node via{" "}
-						<code className="bg-muted px-1 py-0.5 rounded text-xs">
-							docker stats
-						</code>
-						. Containers running on worker nodes will show &ldquo;--&rdquo; for
-						metrics.
-					</AlertDescription>
+				<Alert type="info" header="Metrics come from the manager node">
+					CPU, memory and I/O are collected with{" "}
+					<Box variant="code">docker stats</Box> on the manager node, so
+					containers on worker nodes show "-".
 				</Alert>
 			)}
 
-			<div className="flex flex-col gap-4">
-				{nodeGroups.map((group) => (
-					<NodeSection
-						key={group.nodeName}
-						group={group}
-						isExpanded={expandedNodes.has(group.nodeName)}
-						onToggleNode={toggleNode}
-						findStatsForContainer={findStatsForContainer}
-					/>
-				))}
-			</div>
+			{nodeGroups.map((group) => (
+				<NodeSection
+					key={group.nodeName}
+					group={group}
+					isExpanded={expandedNodes.has(group.nodeName)}
+					onToggleNode={toggleNode}
+					findStatsForContainer={findStatsForContainer}
+				/>
+			))}
 
 			{unscheduledServices.length > 0 && (
-				<Alert>
-					<Info className="h-4 w-4" />
-					<AlertTitle>
-						{unscheduledServices.length} Service(s) With No Running Tasks
-					</AlertTitle>
-					<AlertDescription>
-						<p className="mb-2">
-							These services exist in the swarm but have no running containers.
-							They may be scaled to 0 replicas or failing to start.
-						</p>
-						<ul className="list-disc list-inside space-y-1 text-xs">
-							{unscheduledServices.map((svc) => (
-								<li key={svc.ID}>
-									<strong>{svc.Name}</strong>
-									{svc.Error && svc.Error.trim() !== "" && (
-										<span className="text-destructive ml-1">
-											&mdash; {svc.Error}
-										</span>
-									)}
-								</li>
-							))}
-						</ul>
-					</AlertDescription>
+				<Alert
+					type="info"
+					header={`${unscheduledServices.length} service(s) with no running tasks`}
+				>
+					These services exist in the swarm but have no running containers. They
+					may be scaled to 0 replicas or failing to start.
+					<ul>
+						{unscheduledServices.map((svc) => (
+							<li key={svc.ID}>
+								<strong>{svc.Name}</strong>
+								{svc.Error?.trim() && ` - ${svc.Error}`}
+							</li>
+						))}
+					</ul>
 				</Alert>
 			)}
-		</div>
+		</SpaceBetween>
 	);
 };

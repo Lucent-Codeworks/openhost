@@ -1,31 +1,20 @@
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { Copy, Loader2 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
+import Alert from "@cloudscape-design/components/alert";
+import Box from "@cloudscape-design/components/box";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import Tiles from "@cloudscape-design/components/tiles";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
 import { api } from "~/utils/api";
 
-export type Services = {
-	serverId?: string | null;
+export type DuplicableService = {
+	id: string;
 	name: string;
 	type:
 		| "application"
@@ -36,324 +25,195 @@ export type Services = {
 		| "mysql"
 		| "postgres"
 		| "redis";
-	description?: string | null;
-	id: string;
-	createdAt: string;
-	status?: "idle" | "running" | "done" | "error";
 };
 
-interface DuplicateProjectProps {
-	environmentId: string;
-	services: Services[];
-	selectedServiceIds: string[];
+type Target = "new-project" | "existing-environment";
+
+interface Props {
+	services: DuplicableService[];
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 }
 
-export const DuplicateProject = ({
-	environmentId,
-	services,
-	selectedServiceIds,
-}: DuplicateProjectProps) => {
-	const [open, setOpen] = useState(false);
-	const [name, setName] = useState("");
-	const [description, setDescription] = useState("");
-	const [duplicateType, setDuplicateType] = useState("new-project"); // "new-project" or "existing-environment"
-	const [selectedTargetProject, setSelectedTargetProject] =
-		useState<string>("");
-	const [selectedTargetEnvironment, setSelectedTargetEnvironment] =
-		useState<string>("");
+export const DuplicateProject = ({ services, open, onOpenChange }: Props) => {
 	const utils = api.useUtils();
 	const navigate = useNavigate();
-	const params = useParams({ strict: false });
+	const [target, setTarget] = useState<Target>("new-project");
+	const [name, setName] = useState("");
+	const [description, setDescription] = useState("");
+	const [projectId, setProjectId] = useState("");
+	const [targetEnvironmentId, setTargetEnvironmentId] = useState("");
 
-	// Queries for project and environment selection
-	const { data: allProjects } = api.project.all.useQuery();
-	const { data: selectedProjectEnvironments } =
-		api.environment.byProjectId.useQuery(
-			{ projectId: selectedTargetProject },
-			{ enabled: !!selectedTargetProject },
-		);
-
-	const selectedServices = services.filter((service) =>
-		selectedServiceIds.includes(service.id),
+	const { data: projects } = api.project.all.useQuery(undefined, {
+		enabled: open,
+	});
+	const { data: environments } = api.environment.byProjectId.useQuery(
+		{ projectId },
+		{ enabled: !!projectId },
 	);
+	const duplicate = api.project.duplicate.useMutation();
 
-	const { mutateAsync: duplicateProject, isPending } =
-		api.project.duplicate.useMutation({
-			onSuccess: async (newProject) => {
-				await utils.project.all.invalidate();
+	useEffect(() => {
+		if (!open) return;
+		setTarget("new-project");
+		setName("");
+		setDescription("");
+		setProjectId("");
+		setTargetEnvironmentId("");
+		duplicate.reset();
+	}, [open, duplicate.reset]);
 
-				// If duplicating to same project+environment, invalidate the environment query
-				// to refresh the services list
-				if (duplicateType === "existing-environment") {
-					await utils.environment.one.invalidate({
-						environmentId: selectedTargetEnvironment,
-					});
-					await utils.environment.byProjectId.invalidate({
-						projectId: selectedTargetProject,
-					});
+	const toNewProject = target === "new-project";
+	const ready = toNewProject ? !!name.trim() : !!targetEnvironmentId;
 
-					// If duplicating to the same environment we're currently viewing,
-					// also invalidate the current environment to refresh the services list
-					if (selectedTargetEnvironment === environmentId) {
-						await utils.environment.one.invalidate({ environmentId });
-						// Also invalidate the project query to refresh the project data
-						const projectId = params.projectId;
-						if (projectId) {
-							await utils.project.one.invalidate({ projectId });
-						}
-					}
-				}
+	const projectOptions = (projects ?? []).map((p) => ({
+		value: p.projectId,
+		label: p.name,
+	}));
+	const environmentOptions = (environments ?? []).map((e) => ({
+		value: e.environmentId,
+		label: e.name,
+	}));
 
-				toast.success(
-					duplicateType === "new-project"
-						? "Project duplicated successfully"
-						: "Services duplicated successfully",
-				);
-				setOpen(false);
-				if (duplicateType === "new-project" && newProject) {
-					navigate({
-						to: "/dashboard/project/$projectId/environment/$environmentId",
-						params: {
-							projectId: newProject.projectId,
-							environmentId: newProject.environmentId,
-						},
-					});
-				}
-			},
-			onError: (error) => {
-				toast.error(error.message);
-			},
-		});
+	const onDuplicate = async () => {
+		if (!ready) return;
+		const created = await duplicate
+			.mutateAsync({
+				// For an existing environment the server reads this as the target.
+				sourceEnvironmentId: targetEnvironmentId,
+				name,
+				description,
+				includeServices: true,
+				selectedServices: services.map(({ id, type }) => ({ id, type })),
+				duplicateInSameProject: !toNewProject,
+			})
+			.catch(() => null);
+		if (!created) return;
 
-	const handleDuplicate = async () => {
-		if (duplicateType === "new-project" && !name) {
-			toast.error("Project name is required");
-			return;
+		await utils.project.all.invalidate();
+		if (!toNewProject) {
+			await utils.environment.one.invalidate({
+				environmentId: targetEnvironmentId,
+			});
+			await utils.environment.byProjectId.invalidate({ projectId });
 		}
-
-		if (duplicateType === "existing-environment") {
-			if (!selectedTargetProject) {
-				toast.error("Please select a target project");
-				return;
-			}
-			if (!selectedTargetEnvironment) {
-				toast.error("Please select a target environment");
-				return;
-			}
-		}
-
-		// TODO: Update duplicate API to support targetProjectId and targetEnvironmentId
-		await duplicateProject({
-			sourceEnvironmentId: selectedTargetEnvironment,
-			name,
-			description,
-			includeServices: true,
-			selectedServices: selectedServices.map((service) => ({
-				id: service.id,
-				type: service.type,
-			})),
-			duplicateInSameProject: duplicateType === "existing-environment",
+		notify("success", {
+			header: toNewProject
+				? `Project ${name} created`
+				: `${services.length} ${services.length === 1 ? "service" : "services"} duplicated`,
 		});
+		onOpenChange(false);
+		if (toNewProject) {
+			navigate({
+				to: "/dashboard/project/$projectId/environment/$environmentId",
+				params: {
+					projectId: created.projectId,
+					environmentId: created.environmentId,
+				},
+			});
+		}
 	};
 
 	return (
-		<Dialog
-			open={open}
-			onOpenChange={(isOpen) => {
-				setOpen(isOpen);
-				if (!isOpen) {
-					// Reset form when closing
-					setName("");
-					setDescription("");
-					setDuplicateType("new-project");
-					setSelectedTargetProject("");
-					setSelectedTargetEnvironment("");
-				}
-			}}
+		<Modal
+			visible={open}
+			onDismiss={() => onOpenChange(false)}
+			header={
+				<Header description="Copy the selected services and their settings.">
+					Duplicate services
+				</Header>
+			}
+			footer={
+				<ModalFooter
+					onCancel={() => onOpenChange(false)}
+					primaryLabel="Duplicate"
+					onPrimary={onDuplicate}
+					disabled={!ready}
+					loading={duplicate.isPending}
+				/>
+			}
 		>
-			<DialogTrigger asChild>
-				<Button variant="ghost" className="w-full justify-start">
-					<Copy className="mr-2 h-4 w-4" />
-					Duplicate
-				</Button>
-			</DialogTrigger>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Duplicate Services</DialogTitle>
-					<DialogDescription>
-						Choose where to duplicate the selected services
-					</DialogDescription>
-				</DialogHeader>
-
-				<div className="grid gap-4 py-4">
-					<div className="grid gap-2">
-						<Label>Duplicate to</Label>
-						<RadioGroup
-							value={duplicateType}
-							onValueChange={(value) => {
-								setDuplicateType(value);
-								// Reset selections when changing type
-								if (value !== "existing-environment") {
-									setSelectedTargetProject("");
-									setSelectedTargetEnvironment("");
+			<SpaceBetween size="l">
+				{duplicate.isError && (
+					<Alert type="error" header="Couldn't duplicate">
+						{duplicate.error.message}
+					</Alert>
+				)}
+				<FormField label="Duplicate to">
+					<Tiles
+						value={target}
+						onChange={({ detail }) => setTarget(detail.value as Target)}
+						columns={2}
+						items={[
+							{
+								value: "new-project",
+								label: "New project",
+								description: "Create a project with copies of these services.",
+							},
+							{
+								value: "existing-environment",
+								label: "Existing environment",
+								description: "Add copies to an environment you already have.",
+							},
+						]}
+					/>
+				</FormField>
+				{toNewProject ? (
+					<>
+						<FormField label="Project name">
+							<Input
+								value={name}
+								onChange={({ detail }) => setName(detail.value)}
+								placeholder="My project copy"
+							/>
+						</FormField>
+						<FormField label="Description" constraintText="Optional">
+							<Input
+								value={description}
+								onChange={({ detail }) => setDescription(detail.value)}
+							/>
+						</FormField>
+					</>
+				) : (
+					<>
+						<FormField label="Project">
+							<Select
+								selectedOption={
+									projectOptions.find((o) => o.value === projectId) ?? null
 								}
-							}}
-							className="grid gap-2"
-						>
-							<div className="flex items-center space-x-2">
-								<RadioGroupItem value="new-project" id="new-project" />
-								<Label htmlFor="new-project">New project</Label>
-							</div>
-							<div className="flex items-center space-x-2">
-								<RadioGroupItem
-									value="existing-environment"
-									id="existing-environment"
+								onChange={({ detail }) => {
+									setProjectId(detail.selectedOption.value ?? "");
+									setTargetEnvironmentId("");
+								}}
+								options={projectOptions}
+								placeholder="Choose a project"
+								filteringType="auto"
+							/>
+						</FormField>
+						{projectId && (
+							<FormField label="Environment">
+								<Select
+									selectedOption={
+										environmentOptions.find(
+											(o) => o.value === targetEnvironmentId,
+										) ?? null
+									}
+									onChange={({ detail }) =>
+										setTargetEnvironmentId(detail.selectedOption.value ?? "")
+									}
+									options={environmentOptions}
+									placeholder="Choose an environment"
 								/>
-								<Label htmlFor="existing-environment">
-									Existing environment
-								</Label>
-							</div>
-						</RadioGroup>
-					</div>
-
-					{duplicateType === "new-project" && (
-						<>
-							<div className="grid gap-2">
-								<Label htmlFor="name">Name</Label>
-								<Input
-									id="name"
-									value={name}
-									onChange={(e) => setName(e.target.value)}
-									placeholder="New project name"
-								/>
-							</div>
-
-							<div className="grid gap-2">
-								<Label htmlFor="description">Description</Label>
-								<Input
-									id="description"
-									value={description}
-									onChange={(e) => setDescription(e.target.value)}
-									placeholder="Project description (optional)"
-								/>
-							</div>
-						</>
-					)}
-
-					{duplicateType === "existing-environment" && (
-						<>
-							{allProjects?.filter((p) => p.projectId !== environmentId)
-								.length === 0 ? (
-								<div className="flex flex-col items-center justify-center gap-2 py-4 text-center">
-									<p className="text-sm text-muted-foreground">
-										No other projects available. Create a new project first.
-									</p>
-								</div>
-							) : (
-								<>
-									{/* Step 1: Select Project */}
-									<div className="grid gap-2">
-										<Label>Target Project</Label>
-										<Select
-											value={selectedTargetProject}
-											onValueChange={(value) => {
-												setSelectedTargetProject(value);
-												setSelectedTargetEnvironment(""); // Reset environment when project changes
-											}}
-										>
-											<SelectTrigger>
-												<SelectValue placeholder="Select target project" />
-											</SelectTrigger>
-											<SelectContent>
-												{allProjects
-													?.filter((p) => p.projectId !== environmentId)
-													.map((project) => (
-														<SelectItem
-															key={project.projectId}
-															value={project.projectId}
-														>
-															{project.name}
-														</SelectItem>
-													))}
-											</SelectContent>
-										</Select>
-									</div>
-
-									{/* Step 2: Select Environment (only show if project is selected) */}
-									{selectedTargetProject && (
-										<div className="grid gap-2">
-											<Label>Target Environment</Label>
-											<Select
-												value={selectedTargetEnvironment}
-												onValueChange={setSelectedTargetEnvironment}
-											>
-												<SelectTrigger>
-													<SelectValue placeholder="Select target environment" />
-												</SelectTrigger>
-												<SelectContent>
-													{selectedProjectEnvironments?.map((env) => (
-														<SelectItem
-															key={env.environmentId}
-															value={env.environmentId}
-														>
-															{env.name}
-														</SelectItem>
-													))}
-												</SelectContent>
-											</Select>
-										</div>
-									)}
-								</>
-							)}
-						</>
-					)}
-
-					<div className="grid gap-2">
-						<Label>Selected services to duplicate</Label>
-						<div className="space-y-2 max-h-[200px] overflow-y-auto border rounded-md p-4">
-							{selectedServices.map((service) => (
-								<div key={service.id} className="flex items-center space-x-2">
-									<span className="text-sm">
-										{service.name} ({service.type})
-									</span>
-								</div>
-							))}
-						</div>
-					</div>
-				</div>
-
-				<DialogFooter>
-					<Button
-						variant="outline"
-						onClick={() => setOpen(false)}
-						disabled={isPending}
-					>
-						Cancel
-					</Button>
-					<Button
-						onClick={handleDuplicate}
-						disabled={
-							isPending ||
-							(duplicateType === "new-project" && !name) ||
-							(duplicateType === "existing-environment" &&
-								(!selectedTargetProject || !selectedTargetEnvironment))
-						}
-					>
-						{isPending ? (
-							<>
-								<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-								{duplicateType === "new-project"
-									? "Duplicating to new project..."
-									: "Duplicating to environment..."}
-							</>
-						) : duplicateType === "new-project" ? (
-							"Duplicate to new project"
-						) : (
-							"Duplicate to environment"
+							</FormField>
 						)}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					</>
+				)}
+				<FormField label={`Services (${services.length})`}>
+					<Box variant="p">
+						{services.map((s) => `${s.name} (${s.type})`).join(", ")}
+					</Box>
+				</FormField>
+			</SpaceBetween>
+		</Modal>
 	);
 };

@@ -1,60 +1,28 @@
+import Alert from "@cloudscape-design/components/alert";
+import Button from "@cloudscape-design/components/button";
+import FormField from "@cloudscape-design/components/form-field";
+import Modal from "@cloudscape-design/components/modal";
+import Select from "@cloudscape-design/components/select";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { standardSchemaResolver as zodResolver } from "@hookform/resolvers/standard-schema";
-import { PenBoxIcon, PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
-import { AlertBlock } from "~/components/shared/alert-block";
-import { Button } from "~/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "~/components/ui/dialog";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "~/components/ui/form";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "~/components/ui/select";
-import { Separator } from "~/components/ui/separator";
-import { Switch } from "~/components/ui/switch";
+import { notify } from "~/components/console/notify";
+import { ModalFooter } from "~/components/kit/modal-footer";
+import { RhfInput, RhfToggle } from "~/components/kit/rhf";
+import { Trigger } from "~/components/kit/trigger";
 import { api } from "~/utils/api";
 
-const AddRedirectSchema = z.object({
+const schema = z.object({
 	regex: z.string().min(1, "Regex required"),
-	permanent: z.boolean().default(false),
+	permanent: z.boolean(),
 	replacement: z.string().min(1, "Replacement required"),
 });
 
-type AddRedirect = z.infer<typeof AddRedirectSchema>;
+type FormValues = z.infer<typeof schema>;
 
-// Default presets
-const redirectPresets = [
-	// {
-	// 	label: "Allow www & non-www.",
-	// 	redirect: {
-	// 		regex: "",
-	// 		permanent: false,
-	// 		replacement: "",
-	// 	},
-	// },
+const PRESETS = [
 	{
 		id: "to-www",
 		label: "Redirect to www",
@@ -78,205 +46,151 @@ const redirectPresets = [
 interface Props {
 	applicationId: string;
 	redirectId?: string;
-	children?: React.ReactNode;
+	/** Label of the default button. */
+	children?: ReactNode;
+	/** Replaces the default button, e.g. with a menu item. */
+	trigger?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 export const HandleRedirect = ({
 	applicationId,
 	redirectId,
-	children = <PlusIcon className="w-4 h-4" />,
+	children,
+	trigger,
+	open,
+	onOpenChange,
 }: Props) => {
-	const [isOpen, setIsOpen] = useState(false);
-	const [presetSelected, setPresetSelected] = useState("");
+	const [ownOpen, setOwnOpen] = useState(false);
+	const visible = open ?? ownOpen;
+	const setVisible = (next: boolean) => {
+		setOwnOpen(next);
+		onOpenChange?.(next);
+	};
+	const [preset, setPreset] = useState<string | null>(null);
 
 	const { data, refetch } = api.redirects.one.useQuery(
-		{
-			redirectId: redirectId || "",
-		},
-		{
-			enabled: !!redirectId,
-		},
+		{ redirectId: redirectId || "" },
+		{ enabled: !!redirectId && visible },
 	);
-
 	const utils = api.useUtils();
-
 	const { mutateAsync, isPending, error, isError } = redirectId
 		? api.redirects.update.useMutation()
 		: api.redirects.create.useMutation();
 
-	const form = useForm({
-		defaultValues: {
-			permanent: false,
-			regex: "",
-			replacement: "",
-		},
-		resolver: zodResolver(AddRedirectSchema),
+	const form = useForm<FormValues>({
+		defaultValues: { permanent: false, regex: "", replacement: "" },
+		resolver: zodResolver(schema),
 	});
 
 	useEffect(() => {
+		if (!visible) return;
+		setPreset(null);
 		form.reset({
 			permanent: data?.permanent || false,
 			regex: data?.regex || "",
 			replacement: data?.replacement || "",
 		});
-	}, [form, form.reset, form.formState.isSubmitSuccessful, data]);
+	}, [visible, data]);
 
-	const onSubmit = async (data: AddRedirect) => {
+	const onSubmit = form.handleSubmit(async (values) => {
 		await mutateAsync({
 			applicationId,
-			...data,
+			...values,
 			redirectId: redirectId || "",
 		})
 			.then(async () => {
-				toast.success(redirectId ? "Redirect Updated" : "Redirect Created");
-				await utils.application.one.invalidate({
-					applicationId,
+				notify("success", {
+					header: redirectId ? "Redirect updated" : "Redirect added",
 				});
-				refetch();
-				await utils.application.readTraefikConfig.invalidate({
-					applicationId,
-				});
-				onDialogToggle(false);
+				await utils.application.one.invalidate({ applicationId });
+				if (redirectId) refetch();
+				await utils.application.readTraefikConfig.invalidate({ applicationId });
+				setVisible(false);
 			})
 			.catch(() => {
-				toast.error(
-					redirectId
+				notify("error", {
+					header: redirectId
 						? "Error updating the redirect"
-						: "Error creating the redirect",
-				);
+						: "Error adding the redirect",
+				});
 			});
-	};
+	});
 
-	const onDialogToggle = (open: boolean) => {
-		setIsOpen(open);
-		// commented for the moment because not resetting the form if accidentally closed the dialog can be considered as a feature instead of a bug
-		// setPresetSelected("");
-		// form.reset();
-	};
-
-	const onPresetSelect = (presetId: string) => {
-		const redirectPreset = redirectPresets.find(
-			(preset) => preset.id === presetId,
-		)?.redirect;
-		if (!redirectPreset) return;
-		const { regex, permanent, replacement } = redirectPreset;
-		form.reset({ regex, permanent, replacement }, { keepDefaultValues: true });
-		setPresetSelected(presetId);
-	};
+	const options = PRESETS.map((p) => ({ label: p.label, value: p.id }));
 
 	return (
-		<Dialog open={isOpen} onOpenChange={onDialogToggle}>
-			<DialogTrigger asChild>
-				{redirectId ? (
-					<Button
-						variant="ghost"
-						size="icon"
-						className="group hover:bg-blue-500/10 "
-					>
-						<PenBoxIcon className="size-3.5  text-primary group-hover:text-blue-500" />
+		<>
+			{trigger ? (
+				<Trigger onOpen={() => setVisible(true)}>{trigger}</Trigger>
+			) : (
+				open === undefined && (
+					<Button onClick={() => setVisible(true)}>
+						{children ?? (redirectId ? "Edit" : "Add redirect")}
 					</Button>
-				) : (
-					<Button>{children}</Button>
-				)}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle>Redirects</DialogTitle>
-					<DialogDescription>
-						Redirects are used to redirect requests to another url.
-					</DialogDescription>
-				</DialogHeader>
-				{isError && <AlertBlock type="error">{error?.message}</AlertBlock>}
-
-				<div className="md:col-span-2">
-					<Label>Presets</Label>
-					<Select onValueChange={onPresetSelect} value={presetSelected}>
-						<SelectTrigger>
-							<SelectValue placeholder="No preset selected" />
-						</SelectTrigger>
-						<SelectContent>
-							{redirectPresets.map((preset) => (
-								<SelectItem key={preset.label} value={preset.id}>
-									{preset.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
-
-				<Separator />
-
-				<Form {...form}>
-					<form
-						id="hook-form-add-redirect"
-						onSubmit={form.handleSubmit(onSubmit)}
-						className="grid w-full gap-4"
-					>
-						<div className="flex flex-col gap-4">
-							<FormField
-								control={form.control}
-								name="regex"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Regex</FormLabel>
-										<FormControl>
-											<Input placeholder="^http://localhost/(.*)" {...field} />
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-							<FormField
-								control={form.control}
-								name="replacement"
-								render={({ field }) => (
-									<FormItem>
-										<FormLabel>Replacement</FormLabel>
-										<FormControl>
-											<Input placeholder="http://mydomain/$1" {...field} />
-										</FormControl>
-
-										<FormMessage />
-									</FormItem>
-								)}
-							/>
-
-							<FormField
-								control={form.control}
-								name="permanent"
-								render={({ field }) => (
-									<FormItem className="flex flex-row items-center justify-between p-3 mt-4 border rounded-lg shadow-xs">
-										<div className="space-y-0.5">
-											<FormLabel>Permanent</FormLabel>
-											<FormDescription>
-												Set the permanent option to true to apply a permanent
-												redirection.
-											</FormDescription>
-										</div>
-										<FormControl>
-											<Switch
-												checked={field.value}
-												onCheckedChange={field.onChange}
-											/>
-										</FormControl>
-									</FormItem>
-								)}
-							/>
-						</div>
-					</form>
-
-					<DialogFooter>
-						<Button
-							isLoading={isPending}
-							form="hook-form-add-redirect"
-							type="submit"
+				)
+			)}
+			<Modal
+				visible={visible}
+				onDismiss={() => setVisible(false)}
+				header={redirectId ? "Edit redirect" : "Add redirect"}
+				footer={
+					<ModalFooter
+						onCancel={() => setVisible(false)}
+						primaryLabel={redirectId ? "Save" : "Add"}
+						onPrimary={onSubmit}
+						loading={isPending}
+					/>
+				}
+			>
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						onSubmit();
+					}}
+				>
+					<SpaceBetween size="m">
+						{isError && <Alert type="error">{error?.message}</Alert>}
+						<FormField
+							label="Preset"
+							description="Fill the form from a common redirect."
 						>
-							{redirectId ? "Update" : "Create"}
-						</Button>
-					</DialogFooter>
-				</Form>
-			</DialogContent>
-		</Dialog>
+							<Select
+								selectedOption={options.find((o) => o.value === preset) ?? null}
+								placeholder="No preset"
+								options={options}
+								onChange={({ detail }) => {
+									const match = PRESETS.find(
+										(p) => p.id === detail.selectedOption.value,
+									);
+									if (!match) return;
+									setPreset(match.id);
+									form.reset(match.redirect, { keepDefaultValues: true });
+								}}
+							/>
+						</FormField>
+						<RhfInput
+							control={form.control}
+							name="regex"
+							label="Regex"
+							placeholder="^http://localhost/(.*)"
+						/>
+						<RhfInput
+							control={form.control}
+							name="replacement"
+							label="Replacement"
+							placeholder="http://mydomain/$1"
+						/>
+						<RhfToggle
+							control={form.control}
+							name="permanent"
+							label="Permanent redirect"
+							description="Tells browsers the redirect is permanent, so they can cache it."
+						/>
+					</SpaceBetween>
+				</form>
+			</Modal>
+		</>
 	);
 };
