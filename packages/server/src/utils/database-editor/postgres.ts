@@ -3,8 +3,17 @@ import { getServiceContainer } from "../docker/utils";
 import { execInContainer } from "./container-exec";
 import { parseCsv } from "./csv";
 import { leadingKeyword, SqlSplitError, splitPostgresSql } from "./sql-split";
+import {
+	COUNT_CAP,
+	DatabaseEditorError,
+	type EditorCatalog,
+	type EditorRowsQuery,
+	type EditorRowsResult,
+	type EditorScriptResult,
+	type EditorStatementResult,
+} from "./types";
 
-export class PostgresEditorError extends Error {}
+export class PostgresEditorError extends DatabaseEditorError {}
 
 export type PostgresTarget = {
 	appName: string;
@@ -98,60 +107,6 @@ export const queryPostgresJson = async <T>(
 
 const USER_SCHEMAS = `n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
 	AND n.nspname NOT LIKE 'pg_temp_%' AND n.nspname NOT LIKE 'pg_toast_temp_%'`;
-
-export type PgRelationKind = "r" | "p" | "v" | "m" | "f";
-
-export type PgCatalog = {
-	version: string;
-	database: string;
-	user: string;
-	schemas: { name: string; owner: string }[];
-	tables: {
-		schema: string;
-		name: string;
-		kind: PgRelationKind;
-		estimate: number;
-		size: number;
-		comment: string | null;
-		definition: string | null;
-	}[];
-	columns: {
-		schema: string;
-		table: string;
-		name: string;
-		position: number;
-		type: string;
-		typeName: string;
-		category: string;
-		nullable: boolean;
-		default: string | null;
-		identity: "" | "a" | "d";
-		generated: "" | "s" | "v";
-		comment: string | null;
-	}[];
-	constraints: {
-		schema: string;
-		table: string;
-		name: string;
-		type: "p" | "f" | "u" | "c" | "x" | "t" | "n";
-		definition: string;
-		columns: string[] | null;
-		refSchema: string | null;
-		refTable: string | null;
-		refColumns: string[] | null;
-	}[];
-	indexes: {
-		schema: string;
-		table: string;
-		name: string;
-		definition: string;
-		unique: boolean;
-		primary: boolean;
-		size: number;
-	}[];
-	enums: { schema: string; name: string; values: string[] }[];
-	extensions: { name: string; version: string; schema: string }[];
-};
 
 const CATALOG_SQL = `SELECT json_build_object(
 	'version', current_setting('server_version'),
@@ -248,7 +203,7 @@ const CATALOG_SQL = `SELECT json_build_object(
 )`;
 
 export const getPostgresCatalog = (target: PostgresTarget) =>
-	queryPostgresJson<PgCatalog>(target, CATALOG_SQL);
+	queryPostgresJson<EditorCatalog>(target, CATALOG_SQL);
 
 export type PgDatabase = {
 	name: string;
@@ -269,47 +224,13 @@ export const listPostgresDatabases = (target: PostgresTarget) =>
 		FROM pg_database d WHERE NOT d.datistemplate`,
 	);
 
-export const PG_FILTER_OPERATORS = [
-	"=",
-	"<>",
-	"<",
-	"<=",
-	">",
-	">=",
-	"contains",
-	"notContains",
-	"startsWith",
-	"endsWith",
-	"like",
-	"ilike",
-	"in",
-	"isNull",
-	"isNotNull",
-] as const;
-
-export type PgFilterOperator = (typeof PG_FILTER_OPERATORS)[number];
-
-export type PgRowsQuery = {
-	schema: string;
-	table: string;
-	columns: string[];
-	/** Adds the physical row id, for editing tables without a primary key. */
-	withCtid: boolean;
-	filters: { column: string; operator: PgFilterOperator; value?: string }[];
-	/** Whether rows must match every filter or any of them. */
-	match?: "all" | "any";
-	sort: { column: string; direction: "asc" | "desc" }[];
-	limit: number;
-	offset: number;
-};
-
 const likeEscape = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
 const filterSql = ({
 	column,
 	operator,
 	value = "",
-}: PgRowsQuery["filters"][number]) => {
+}: EditorRowsQuery["filters"][number]) => {
 	const col = pgIdent(column);
 	const text = `${col}::text`;
 	switch (operator) {
@@ -343,21 +264,12 @@ const filterSql = ({
 };
 
 export const buildRowsWhere = (
-	filters: PgRowsQuery["filters"],
-	match: PgRowsQuery["match"] = "all",
+	filters: EditorRowsQuery["filters"],
+	match: EditorRowsQuery["match"] = "all",
 ) =>
 	filters.length > 0
 		? `WHERE ${filters.map((f) => `(${filterSql(f)})`).join(match === "any" ? " OR " : " AND ")}`
 		: "";
-
-const COUNT_CAP = 100_000;
-
-export type PgRowsResult = {
-	rows: (string | null)[][];
-	/** Matching rows, capped at `countCap`. */
-	total: number;
-	countCap: number;
-};
 
 /**
  * Pages through a table with every value as text, so bigints and numerics
@@ -366,8 +278,8 @@ export type PgRowsResult = {
  */
 export const getPostgresRows = async (
 	target: PostgresTarget,
-	query: PgRowsQuery,
-): Promise<PgRowsResult> => {
+	query: EditorRowsQuery,
+): Promise<EditorRowsResult> => {
 	const from = pgTable(query.schema, query.table);
 	const where = buildRowsWhere(query.filters, query.match);
 	const values = [
@@ -398,28 +310,6 @@ export const getPostgresRows = async (
 		)`,
 	);
 	return { ...result, countCap: COUNT_CAP };
-};
-
-export type PgStatementResult = {
-	sql: string;
-	line: number;
-	status: "success" | "error" | "skipped";
-	command: string | null;
-	columns: string[];
-	rows: (string | null)[][];
-	rowCount: number;
-	truncated: boolean;
-	durationMs: number | null;
-	error: string | null;
-};
-
-export type PgScriptResult = {
-	statements: PgStatementResult[];
-	/** NOTICE / WARNING output and errors that belong to no statement. */
-	messages: string;
-	/** True when a transactional run failed and its earlier changes were undone. */
-	rolledBack: boolean;
-	outputTruncated: boolean;
 };
 
 const TAG =
@@ -471,7 +361,7 @@ export const runPostgresScript = async (
 		maxRows = 1000,
 		timeoutMs = 60_000,
 	}: { transaction?: boolean; maxRows?: number; timeoutMs?: number } = {},
-): Promise<PgScriptResult> => {
+): Promise<EditorScriptResult> => {
 	let statements: ReturnType<typeof splitPostgresSql>;
 	try {
 		statements = splitPostgresSql(sql);
@@ -555,44 +445,46 @@ export const runPostgresScript = async (
 	const errorText = errorAt === -1 ? stderr : stderr.slice(errorAt);
 	let errorAttached = false;
 
-	const results: PgStatementResult[] = statements.map((statement, index) => {
-		const block = blocks.get(index);
-		const base = {
-			sql: statement.sql,
-			line: statement.line,
-			command: null,
-			columns: [],
-			rows: [],
-			rowCount: 0,
-			truncated: false,
-			durationMs: null,
-			error: null,
-		};
-		if (!block) return { ...base, status: "skipped" as const };
-		if (!block.ended && failed) {
-			errorAttached = true;
+	const results: EditorStatementResult[] = statements.map(
+		(statement, index) => {
+			const block = blocks.get(index);
+			const base = {
+				sql: statement.sql,
+				line: statement.line,
+				command: null,
+				columns: [],
+				rows: [],
+				rowCount: 0,
+				truncated: false,
+				durationMs: null,
+				error: null,
+			};
+			if (!block) return { ...base, status: "skipped" as const };
+			if (!block.ended && failed) {
+				errorAttached = true;
+				return {
+					...base,
+					status: "error" as const,
+					error: errorText || "The statement failed.",
+				};
+			}
+			const parsed = parseBlock(block.text, statement.sql);
+			const rows = parsed.rows.map((row) =>
+				row.map((value) => (value === nullToken ? null : value)),
+			);
+			const tagCount = /(\d+)$/.exec(parsed.command ?? "")?.[1];
 			return {
 				...base,
-				status: "error" as const,
-				error: errorText || "The statement failed.",
+				status: "success" as const,
+				command: parsed.command,
+				columns: parsed.columns,
+				rows: rows.slice(0, maxRows),
+				rowCount: tagCount !== undefined ? Number(tagCount) : rows.length,
+				truncated: rows.length > maxRows,
+				durationMs: parsed.durationMs,
 			};
-		}
-		const parsed = parseBlock(block.text, statement.sql);
-		const rows = parsed.rows.map((row) =>
-			row.map((value) => (value === nullToken ? null : value)),
-		);
-		const tagCount = /(\d+)$/.exec(parsed.command ?? "")?.[1];
-		return {
-			...base,
-			status: "success" as const,
-			command: parsed.command,
-			columns: parsed.columns,
-			rows: rows.slice(0, maxRows),
-			rowCount: tagCount !== undefined ? Number(tagCount) : rows.length,
-			truncated: rows.length > maxRows,
-			durationMs: parsed.durationMs,
-		};
-	});
+		},
+	);
 
 	return {
 		statements: results,
