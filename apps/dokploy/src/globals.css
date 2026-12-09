@@ -751,6 +751,6 @@ body[data-scroll-locked] [data-slot="sidebar-inset"] {
    variant. Keep them blue but only underline on hover, like the rest of the
    console. The repeated :not(#\9) outranks Cloudscape's own :not(#\9) scoping. */
 [class*="awsui_body-cell_"]
-	a[class*="awsui_link_"]:not(:hover):not(:focus-visible):not(#\9):not(#\9) {
+a[class*="awsui_link_"]:not(:hover):not(:focus-visible):not(#\9):not(#\9) {
 	text-decoration-line: none;
 }

@@ -135,7 +135,10 @@ export const ShowTraefikActions = ({ serverId }: Props) => {
 			/>
 			<EditTraefikEnv serverId={serverId} {...controlled("env")} />
 			<ManageTraefikPorts serverId={serverId} {...controlled("ports")} />
-			<FixCertificateConflicts serverId={serverId} {...controlled("conflicts")} />
+			<FixCertificateConflicts
+				serverId={serverId}
+				{...controlled("conflicts")}
+			/>
 			<UpdateTraefikVersion serverId={serverId} {...controlled("version")} />
 			<Modal
 				visible={dialog === "dashboard"}

@@ -141,8 +141,8 @@ export const ShowRollbackSettings = ({
 					<SpaceBetween size="l">
 						<Alert type="warning">
 							Rollbacks keep an image of each deployment, which uses more
-							storage. Cleaning the build cache by hand can delete those
-							images, and you can't roll back to them afterwards.
+							storage. Cleaning the build cache by hand can delete those images,
+							and you can't roll back to them afterwards.
 						</Alert>
 						<RhfToggle
 							control={form.control}

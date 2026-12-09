@@ -190,10 +190,10 @@ export const ShowCustomCommand = ({ id, type }: Props) => {
 								<Box variant="code">{mountPathWarning.expectedPath}</Box>, but
 								this database's volume is mounted at{" "}
 								<Box variant="code">{mountPathWarning.currentPath}</Box>.
-								Changing the image doesn't migrate existing data, so Postgres may
-								crash-loop or start with an empty database. Adjust the volume
-								mount path under Volumes, or keep a compatible image, before
-								saving.
+								Changing the image doesn't migrate existing data, so Postgres
+								may crash-loop or start with an empty database. Adjust the
+								volume mount path under Volumes, or keep a compatible image,
+								before saving.
 							</Alert>
 						)}
 						<RhfInput

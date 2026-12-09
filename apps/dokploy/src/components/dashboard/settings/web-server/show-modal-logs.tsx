@@ -109,10 +109,7 @@ export const ShowModalLogs = ({
 				size="max"
 				header={`Logs for ${appName}`}
 				footer={
-					<ModalFooter
-						onCancel={() => setVisible(false)}
-						cancelLabel="Close"
-					/>
+					<ModalFooter onCancel={() => setVisible(false)} cancelLabel="Close" />
 				}
 			>
 				{visible && (

@@ -220,8 +220,7 @@ export const ResourceActions = ({
 					<FormField label="User">
 						<Select
 							selectedOption={
-								userOptions.find((option) => option.value === assignee) ??
-								null
+								userOptions.find((option) => option.value === assignee) ?? null
 							}
 							onChange={({ detail }) =>
 								setAssignee(detail.selectedOption.value ?? "")

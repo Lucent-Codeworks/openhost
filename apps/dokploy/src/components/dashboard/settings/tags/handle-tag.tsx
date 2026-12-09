@@ -116,7 +116,9 @@ export const HandleTag = ({
 					onCreated?.(result.tagId);
 				}
 				notify("success", {
-					header: tagId ? `Updated tag ${data.name}` : `Created tag ${data.name}`,
+					header: tagId
+						? `Updated tag ${data.name}`
+						: `Created tag ${data.name}`,
 				});
 				setIsOpen(false);
 				form.reset();

@@ -181,7 +181,10 @@ export const ShowIconSettings = ({
 						cancelLabel="Close"
 						extra={
 							icon && (
-								<Button iconName="remove" onClick={() => void handleRemoveIcon()}>
+								<Button
+									iconName="remove"
+									onClick={() => void handleRemoveIcon()}
+								>
 									Remove icon
 								</Button>
 							)

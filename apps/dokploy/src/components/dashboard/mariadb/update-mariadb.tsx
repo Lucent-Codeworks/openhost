@@ -11,7 +11,10 @@ interface Props extends EditServiceModalProps {
 export const UpdateMariadb = ({ mariadbId, ...props }: Props) => {
 	const utils = api.useUtils();
 	const { mutateAsync } = api.mariadb.update.useMutation();
-	const { data } = api.mariadb.one.useQuery({ mariadbId }, { enabled: !!mariadbId });
+	const { data } = api.mariadb.one.useQuery(
+		{ mariadbId },
+		{ enabled: !!mariadbId },
+	);
 
 	return (
 		<EditServiceModal

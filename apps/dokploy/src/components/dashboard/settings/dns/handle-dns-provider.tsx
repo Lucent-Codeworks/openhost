@@ -350,18 +350,15 @@ export const HandleDnsProvider = ({
 									value={value}
 									onChange={({ detail }) => onChange(detail.value)}
 									columns={3}
-									items={Object.entries(providerLabels).map(
-										([type, label]) => {
-											const ProviderIcon =
-												dnsProviderIcons[type as ProviderType];
-											return {
-												value: type,
-												label,
-												disabled: !!dnsProviderId,
-												image: <ProviderIcon className="size-8" />,
-											};
-										},
-									)}
+									items={Object.entries(providerLabels).map(([type, label]) => {
+										const ProviderIcon = dnsProviderIcons[type as ProviderType];
+										return {
+											value: type,
+											label,
+											disabled: !!dnsProviderId,
+											image: <ProviderIcon className="size-8" />,
+										};
+									})}
 								/>
 							)}
 						/>
@@ -403,7 +400,11 @@ export const HandleDnsProvider = ({
 
 						{providerType === "porkbun" && (
 							<>
-								<RhfInput control={form.control} name="apiKey" label="API key" />
+								<RhfInput
+									control={form.control}
+									name="apiKey"
+									label="API key"
+								/>
 								<RhfInput
 									control={form.control}
 									name="secretApiKey"

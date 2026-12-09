@@ -16,7 +16,6 @@ import { RhfToggle } from "~/components/kit/rhf";
 import { Trigger } from "~/components/kit/trigger";
 import { api, type RouterOutputs } from "~/utils/api";
 
-
 /** Shape returned by project.allForPermissions (admin only). Used for the permissions UI. */
 type ProjectForPermissions =
 	RouterOutputs["project"]["allForPermissions"][number];

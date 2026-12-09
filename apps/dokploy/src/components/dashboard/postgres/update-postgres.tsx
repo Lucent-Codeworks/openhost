@@ -11,7 +11,10 @@ interface Props extends EditServiceModalProps {
 export const UpdatePostgres = ({ postgresId, ...props }: Props) => {
 	const utils = api.useUtils();
 	const { mutateAsync } = api.postgres.update.useMutation();
-	const { data } = api.postgres.one.useQuery({ postgresId }, { enabled: !!postgresId });
+	const { data } = api.postgres.one.useQuery(
+		{ postgresId },
+		{ enabled: !!postgresId },
+	);
 
 	return (
 		<EditServiceModal

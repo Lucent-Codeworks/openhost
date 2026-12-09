@@ -11,7 +11,10 @@ interface Props extends EditServiceModalProps {
 export const UpdateLibsql = ({ libsqlId, ...props }: Props) => {
 	const utils = api.useUtils();
 	const { mutateAsync } = api.libsql.update.useMutation();
-	const { data } = api.libsql.one.useQuery({ libsqlId }, { enabled: !!libsqlId });
+	const { data } = api.libsql.one.useQuery(
+		{ libsqlId },
+		{ enabled: !!libsqlId },
+	);
 
 	return (
 		<EditServiceModal

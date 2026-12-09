@@ -11,7 +11,10 @@ interface Props extends EditServiceModalProps {
 export const UpdateCompose = ({ composeId, ...props }: Props) => {
 	const utils = api.useUtils();
 	const { mutateAsync } = api.compose.update.useMutation();
-	const { data } = api.compose.one.useQuery({ composeId }, { enabled: !!composeId });
+	const { data } = api.compose.one.useQuery(
+		{ composeId },
+		{ enabled: !!composeId },
+	);
 
 	return (
 		<EditServiceModal

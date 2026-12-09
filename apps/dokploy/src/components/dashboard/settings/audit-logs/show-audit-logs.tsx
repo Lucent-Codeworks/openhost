@@ -110,7 +110,8 @@ const EntryDetails = ({
 					<Header
 						description={`${format(new Date(entry.createdAt), "PPpp")} by ${entry.userEmail}`}
 					>
-						{humanize(entry.action)} {humanize(entry.resourceType).toLowerCase()}
+						{humanize(entry.action)}{" "}
+						{humanize(entry.resourceType).toLowerCase()}
 					</Header>
 				)
 			}
@@ -331,8 +332,7 @@ export const ShowAuditLogs = () => {
 						<div className="w-52">
 							<Select
 								selectedOption={
-									resourceOptions.find((o) => o.value === resourceType) ??
-									null
+									resourceOptions.find((o) => o.value === resourceType) ?? null
 								}
 								onChange={({ detail }) =>
 									setResourceType(detail.selectedOption.value ?? ALL)
@@ -378,9 +378,7 @@ export const ShowAuditLogs = () => {
 						currentPageIndex={pageIndex + 1}
 						pagesCount={pageCount}
 						disabled={isFetching}
-						onChange={({ detail }) =>
-							setPageIndex(detail.currentPageIndex - 1)
-						}
+						onChange={({ detail }) => setPageIndex(detail.currentPageIndex - 1)}
 					/>
 				}
 				empty={

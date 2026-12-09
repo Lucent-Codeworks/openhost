@@ -315,7 +315,10 @@ export const ShowServers = () => {
 										>
 											<div
 												className="max-h-48 overflow-auto"
-												style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}
+												style={{
+													whiteSpace: "pre-wrap",
+													wordBreak: "break-all",
+												}}
 											>
 												<Box variant="code">{error.message}</Box>
 											</div>

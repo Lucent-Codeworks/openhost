@@ -54,7 +54,9 @@ export const ComposeActions = ({ composeId, compact }: Props) => {
 								});
 							})
 							.catch(() => {
-								notify("error", { header: "Couldn't deploy the compose service" });
+								notify("error", {
+									header: "Couldn't deploy the compose service",
+								});
 							});
 					}}
 				>

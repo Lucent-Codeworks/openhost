@@ -45,25 +45,20 @@ export const ShowDestinations = () => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
 	const [dialog, setDialog] = useState<Dialog>(null);
 
-	const {
-		items,
-		collectionProps,
-		filterProps,
-		filteredItemsCount,
-		actions,
-	} = useCollection(data ?? [], {
-		filtering: {
-			filteringFunction: (key, text) => {
-				const needle = text.toLowerCase();
-				return (
-					key.name.toLowerCase().includes(needle) ||
-					(key.description ?? "").toLowerCase().includes(needle)
-				);
+	const { items, collectionProps, filterProps, filteredItemsCount, actions } =
+		useCollection(data ?? [], {
+			filtering: {
+				filteringFunction: (key, text) => {
+					const needle = text.toLowerCase();
+					return (
+						key.name.toLowerCase().includes(needle) ||
+						(key.description ?? "").toLowerCase().includes(needle)
+					);
+				},
 			},
-		},
-		sorting: { defaultState: { sortingColumn: COLUMNS[0]! } },
-		selection: { trackBy: "sshKeyId", keepSelection: false },
-	});
+			sorting: { defaultState: { sortingColumn: COLUMNS[0]! } },
+			selection: { trackBy: "sshKeyId", keepSelection: false },
+		});
 	const selected = collectionProps.selectedItems?.[0] ?? null;
 	const total = data?.length ?? 0;
 

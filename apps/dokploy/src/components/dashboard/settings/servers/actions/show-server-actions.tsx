@@ -43,10 +43,7 @@ export const ShowServerActions = ({
 					</Header>
 				}
 				footer={
-					<ModalFooter
-						onCancel={() => setVisible(false)}
-						cancelLabel="Close"
-					/>
+					<ModalFooter onCancel={() => setVisible(false)} cancelLabel="Close" />
 				}
 			>
 				<SpaceBetween size="l">

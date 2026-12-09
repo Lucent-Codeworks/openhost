@@ -86,7 +86,9 @@ export const DeleteAccount = () => {
 				<Header
 					variant="h2"
 					description="Permanently remove your account and all the data associated with it."
-					actions={<Button onClick={() => setOpen(true)}>Delete account</Button>}
+					actions={
+						<Button onClick={() => setOpen(true)}>Delete account</Button>
+					}
 				>
 					Delete account
 				</Header>
@@ -110,9 +112,8 @@ export const DeleteAccount = () => {
 					</li>
 					<li>Containers already running on your servers aren't touched.</li>
 					<li>
-						We email a confirmation code to{" "}
-<b>{email}</b>{" "}
-						before anything is deleted.
+						We email a confirmation code to <b>{email}</b> before anything is
+						deleted.
 					</li>
 					<li>You can't undo this.</li>
 				</ul>

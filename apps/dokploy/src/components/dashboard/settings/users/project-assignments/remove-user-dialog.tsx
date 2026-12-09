@@ -169,7 +169,9 @@ export const RemoveUserDialog = ({
 								<Header
 									variant="h3"
 									counter={
-										selectedCount > 0 ? `(${selectedCount} selected)` : undefined
+										selectedCount > 0
+											? `(${selectedCount} selected)`
+											: undefined
 									}
 									description="Everything assigned to this user. Reassign, stop, start or delete what you need first. Anything you leave stays as it is and keeps running."
 									actions={

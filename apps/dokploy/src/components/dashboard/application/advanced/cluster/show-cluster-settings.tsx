@@ -159,8 +159,8 @@ export const ShowClusterSettings = ({ id, type }: Props) => {
 									No registries
 								</Box>
 								<Box variant="p" color="inherit">
-									To use cluster features, configure at least one registry
-									first in{" "}
+									To use cluster features, configure at least one registry first
+									in{" "}
 									<Link
 										href="/dashboard/docker?tab=swarm&subtab=nodes"
 										onFollow={onFollow}

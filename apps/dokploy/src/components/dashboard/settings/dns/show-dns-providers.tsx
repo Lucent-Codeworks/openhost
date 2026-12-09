@@ -74,27 +74,22 @@ export const ShowDnsProviders = () => {
 		api.dnsProvider.all.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 
-	const {
-		items,
-		collectionProps,
-		filterProps,
-		filteredItemsCount,
-		actions,
-	} = useCollection(data ?? [], {
-		filtering: {
-			filteringFunction: (provider, text) => {
-				const needle = text.toLowerCase();
-				return (
-					provider.name.toLowerCase().includes(needle) ||
-					(providerLabels[provider.providerType] ?? provider.providerType)
-						.toLowerCase()
-						.includes(needle)
-				);
+	const { items, collectionProps, filterProps, filteredItemsCount, actions } =
+		useCollection(data ?? [], {
+			filtering: {
+				filteringFunction: (provider, text) => {
+					const needle = text.toLowerCase();
+					return (
+						provider.name.toLowerCase().includes(needle) ||
+						(providerLabels[provider.providerType] ?? provider.providerType)
+							.toLowerCase()
+							.includes(needle)
+					);
+				},
 			},
-		},
-		sorting: { defaultState: { sortingColumn: COLUMNS[0]! } },
-		selection: { trackBy: "dnsProviderId", keepSelection: false },
-	});
+			sorting: { defaultState: { sortingColumn: COLUMNS[0]! } },
+			selection: { trackBy: "dnsProviderId", keepSelection: false },
+		});
 	const selected = collectionProps.selectedItems?.[0] ?? null;
 	const total = data?.length ?? 0;
 

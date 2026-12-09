@@ -279,9 +279,9 @@ export const ResourceTree = ({
 	variant = "embedded",
 }: Props) => {
 	const [expanded, setExpanded] = useState<string[]>([]);
-	const [collapsedEnvironments, setCollapsedEnvironments] = useState<
-		string[]
-	>([]);
+	const [collapsedEnvironments, setCollapsedEnvironments] = useState<string[]>(
+		[],
+	);
 	const rows = useMemo(() => toRows(projects), [projects]);
 
 	// Environments start open, so opening a project shows its services at once.
@@ -307,9 +307,7 @@ export const ResourceTree = ({
 			);
 		} else {
 			setCollapsedEnvironments((current) =>
-				open
-					? current.filter((key) => key !== row.key)
-					: [...current, row.key],
+				open ? current.filter((key) => key !== row.key) : [...current, row.key],
 			);
 		}
 	};
@@ -379,9 +377,12 @@ export const ResourceTree = ({
 			header: "Assigned to",
 			cell: (row) => {
 				const assignedTo = rowAssignee(row);
-				if (!assignedTo) return <Box color="text-status-inactive">Unassigned</Box>;
-				return assigneeNames.get(assignedTo) ?? (
-					<Box color="text-status-inactive">Removed user</Box>
+				if (!assignedTo)
+					return <Box color="text-status-inactive">Unassigned</Box>;
+				return (
+					assigneeNames.get(assignedTo) ?? (
+						<Box color="text-status-inactive">Removed user</Box>
+					)
 				);
 			},
 		},

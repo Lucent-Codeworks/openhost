@@ -39,7 +39,11 @@ const STATUS: Record<
 	uncollectible: { label: "Uncollectible", type: "error" },
 };
 
-const InvoiceStatus = ({ status }: { status: Stripe.Invoice.Status | null }) => {
+const InvoiceStatus = ({
+	status,
+}: {
+	status: Stripe.Invoice.Status | null;
+}) => {
 	const config = status
 		? (STATUS[status] ?? { label: status, type: "info" as const })
 		: { label: "Unknown", type: "info" as const };
@@ -79,8 +83,12 @@ const COLUMNS: TableProps.ColumnDefinition<Invoice>[] = [
 ];
 
 export const ShowInvoices = () => {
-	const { data: invoices, isPending, isFetching, refetch } =
-		api.stripe.getInvoices.useQuery();
+	const {
+		data: invoices,
+		isPending,
+		isFetching,
+		refetch,
+	} = api.stripe.getInvoices.useQuery();
 
 	const { items, collectionProps } = useCollection(invoices ?? [], {
 		selection: { trackBy: "id", keepSelection: false },

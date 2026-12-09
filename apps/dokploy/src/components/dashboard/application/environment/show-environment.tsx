@@ -177,7 +177,9 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 							description="Environment variables available to this service."
 							actions={
 								hasChanges && (
-									<StatusIndicator type="warning">Unsaved changes</StatusIndicator>
+									<StatusIndicator type="warning">
+										Unsaved changes
+									</StatusIndicator>
 								)
 							}
 						>

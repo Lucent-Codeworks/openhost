@@ -104,7 +104,9 @@ export const ShowProjectAssignments = () => {
 			header={
 				<Header
 					variant="h2"
-					counter={selectedCount > 0 ? `(${selectedCount} selected)` : undefined}
+					counter={
+						selectedCount > 0 ? `(${selectedCount} selected)` : undefined
+					}
 					description="Every project, environment and service in this organization, and the user it's assigned to. New items are assigned to whoever creates them. Select items to reassign, start, stop or delete them."
 					actions={
 						<ResourceActions
@@ -146,8 +148,7 @@ export const ShowProjectAssignments = () => {
 					<div className="w-36">
 						<Select
 							selectedOption={
-								STATUS_OPTIONS.find((option) => option.value === status) ??
-								null
+								STATUS_OPTIONS.find((option) => option.value === status) ?? null
 							}
 							onChange={({ detail }) =>
 								setStatus(detail.selectedOption.value ?? "all")

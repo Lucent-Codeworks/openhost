@@ -81,10 +81,7 @@ export const TerminalModal = ({
 					</Header>
 				}
 				footer={
-					<ModalFooter
-						onCancel={() => setVisible(false)}
-						cancelLabel="Close"
-					/>
+					<ModalFooter onCancel={() => setVisible(false)} cancelLabel="Close" />
 				}
 			>
 				{visible && (
