@@ -118,6 +118,7 @@ export * from "./utils/builders/static";
 export * from "./utils/builders/utils";
 export * from "./utils/cluster/upload";
 export * from "./utils/crons/audit-log-retention";
+export * from "./utils/database-editor/mongo";
 export * from "./utils/database-editor/mysql";
 export * from "./utils/database-editor/postgres";
 export * from "./utils/database-editor/sql-split";

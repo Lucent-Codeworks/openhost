@@ -43,6 +43,7 @@
     "@aws-sdk/client-route-53": "^3.1108.0",
     "@aws-sdk/client-secrets-manager": "^3.1108.0",
     "@aws-sdk/client-ssm": "3.1108.0",
+    "@babel/parser": "^7.29.9",
     "@better-auth/api-key": "1.6.23",
     "@better-auth/passkey": "1.6.23",
     "@better-auth/scim": "1.6.23",
@@ -98,6 +99,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@babel/types": "^7.29.8",
     "@types/bcrypt": "6.0.0",
     "@types/dockerode": "3.3.23",
     "@types/lodash": "4.17.4",
