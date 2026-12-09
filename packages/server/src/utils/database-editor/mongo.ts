@@ -113,8 +113,7 @@ export type MongoChange =
 			unset: string[];
 			/** Values the fields had when loaded; `null` means the field was missing. */
 			expect: Record<string, MongoCell | null>;
-	  }
-	| { kind: "replace"; id: string; label: string; document: string };
+	  };
 
 export type MongoScriptValue =
 	| { kind: "none" }
@@ -373,7 +372,6 @@ const SYSTEM = ["admin", "config", "local"];
 const dbs = db.adminCommand({ listDatabases: 1 }).databases
 	.filter((d) => !SYSTEM.includes(d.name))
 	.map((d) => ({ name: d.name, size: Number(d.sizeOnDisk || 0), empty: !!d.empty }));
-if (!dbs.some((d) => d.name === __in.database)) dbs.push({ name: __in.database, size: 0, empty: true });
 dbs.sort((a, b) => a.name.localeCompare(b.name));
 const json = (v) => (v === undefined || v === null ? null : EJSON.stringify(v, { relaxed: true }));
 const collections = [];
@@ -521,11 +519,6 @@ export const applyMongoChanges = async (
 						]),
 					),
 				};
-			case "replace":
-				return {
-					...change,
-					document: toEjson(change.document, "document"),
-				};
 			default:
 				return change;
 		}
@@ -553,10 +546,6 @@ const run = (coll) => {
 			if (Object.keys(op.set).length > 0) update.$set = __oh.doc(op.set);
 			if (op.unset.length > 0) update.$unset = Object.fromEntries(op.unset.map((k) => [k, ""]));
 			if (coll.updateOne(filter, update).matchedCount !== 1) throw stale("update");
-		} else if (op.kind === "replace") {
-			const next = EJSON.parse(op.document, { relaxed: false });
-			if (next._id === undefined) next._id = id;
-			if (coll.replaceOne({ _id: id }, next).matchedCount !== 1) throw stale("replace");
 		}
 		progress.done++;
 	}
