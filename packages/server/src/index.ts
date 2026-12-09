@@ -58,6 +58,7 @@ export * from "./services/project-export-import";
 export * from "./services/redirect";
 export * from "./services/redis";
 export * from "./services/registry";
+export * from "./services/self-hosted-registry";
 export * from "./services/rollbacks";
 export * from "./services/sandbox";
 export * from "./services/schedule";
