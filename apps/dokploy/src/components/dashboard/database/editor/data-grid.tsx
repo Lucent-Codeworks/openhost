@@ -64,6 +64,8 @@ type Props = {
 	height?: number | string;
 	loading?: boolean;
 	empty?: ReactNode;
+	/** What an `undefined` cell shows; documents use it for a missing field. */
+	missingLabel?: string;
 };
 
 const ROW_HEIGHT = 30;
@@ -88,8 +90,8 @@ const normalize = ({ anchor, focus }: Selection) => ({
 	right: Math.max(anchor.col, focus.col),
 });
 
-const display = (value: CellValue) => {
-	if (value === undefined) return "DEFAULT";
+const display = (value: CellValue, missingLabel: string) => {
+	if (value === undefined) return missingLabel;
 	if (value === null) return "NULL";
 	return value.length > 300
 		? `${value.slice(0, 300).replaceAll("\n", "⏎")}…`
@@ -173,6 +175,7 @@ export const DataGrid = ({
 	height = 520,
 	loading = false,
 	empty,
+	missingLabel = "DEFAULT",
 }: Props) => {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const editorRef = useRef<HTMLTextAreaElement>(null);
@@ -739,7 +742,7 @@ export const DataGrid = ({
 													: undefined,
 										}}
 									>
-										{display(value)}
+										{display(value, missingLabel)}
 									</div>
 								);
 							})}

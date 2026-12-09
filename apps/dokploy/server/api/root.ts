@@ -27,6 +27,7 @@ import { gitlabRouter } from "./routers/gitlab";
 import { libsqlRouter } from "./routers/libsql";
 import { mariadbRouter } from "./routers/mariadb";
 import { mongoRouter } from "./routers/mongo";
+import { mongoEditorRouter } from "./routers/mongo-editor";
 import { mountRouter } from "./routers/mount";
 import { mysqlRouter } from "./routers/mysql";
 import { networkRouter } from "./routers/network";
@@ -123,6 +124,7 @@ export const appRouter = createTRPCRouter({
 	forwardAuth: forwardAuthRouter,
 	customRole: customRoleRouter,
 	databaseEditor: databaseEditorRouter,
+	mongoEditor: mongoEditorRouter,
 	auditLog: auditLogRouter,
 	schedule: scheduleRouter,
 	rollback: rollbackRouter,

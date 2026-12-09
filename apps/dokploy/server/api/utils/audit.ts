@@ -111,6 +111,7 @@ export const SENSITIVE_QUERY_PATHS = new Set([
 	"dockerImage.getImageConfig",
 	"dockerVolume.getVolumeConfig",
 	"databaseEditor.rows",
+	"mongoEditor.documents",
 ]);
 
 export const shouldAuditProcedure = (

@@ -19,6 +19,7 @@ import {
 	indentService,
 	StreamLanguage,
 } from "@codemirror/language";
+import { javascript } from "@codemirror/legacy-modes/mode/javascript";
 import { properties } from "@codemirror/legacy-modes/mode/properties";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { search, searchKeymap } from "@codemirror/search";
@@ -173,7 +174,14 @@ function dockerComposeComplete(
 interface Props extends ReactCodeMirrorProps {
 	wrapperClassName?: string;
 	disabled?: boolean;
-	language?: "yaml" | "json" | "properties" | "shell" | "css" | "sql";
+	language?:
+		| "yaml"
+		| "json"
+		| "properties"
+		| "shell"
+		| "css"
+		| "sql"
+		| "javascript";
 	/** Tables and columns offered as completions when `language` is "sql". */
 	sqlSchema?: SQLNamespace;
 	sqlDialect?: SQLDialect;
@@ -227,13 +235,15 @@ export const CodeEditor = ({
 										})
 									: language === "shell"
 										? StreamLanguage.define(shell)
-										: StreamLanguage.define({
-												...properties,
-												// The legacy properties mode lacks comment metadata, so
-												// CodeMirror's toggle-comment shortcut (Mod-/) has no comment
-												// token to use. Declare `#` as the line comment for env editors.
-												languageData: { commentTokens: { line: "#" } },
-											}),
+										: language === "javascript"
+											? StreamLanguage.define(javascript)
+											: StreamLanguage.define({
+													...properties,
+													// The legacy properties mode lacks comment metadata, so
+													// CodeMirror's toggle-comment shortcut (Mod-/) has no comment
+													// token to use. Declare `#` as the line comment for env editors.
+													languageData: { commentTokens: { line: "#" } },
+												}),
 					props.lineWrapping ? EditorView.lineWrapping : [],
 					completionSource
 						? autocompletion({
