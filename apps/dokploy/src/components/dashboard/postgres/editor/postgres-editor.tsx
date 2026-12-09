@@ -21,6 +21,7 @@ import {
 } from "./editor-context";
 import { type ObjectAction, ObjectActionModal } from "./object-actions";
 import { ObjectTree } from "./object-tree";
+import { QueryBuilder } from "./query-builder";
 import { formatBytes, type TableRef } from "./sql";
 import { SqlEditor } from "./sql-editor";
 import { TableData } from "./table-data";
@@ -280,7 +281,7 @@ export const PostgresEditor = ({ postgresId }: { postgresId: string }) => {
 									<div
 										style={{ display: view === "builder" ? undefined : "none" }}
 									>
-										<EmptyState title="Query builder" />
+										<QueryBuilder />
 									</div>
 								</div>
 							}
