@@ -151,7 +151,7 @@ export const CollectionDocuments = ({
 		},
 		{ placeholderData: keepPreviousData, refetchOnWindowFocus: false },
 	);
-	const apply = api.mongoEditor.apply.useMutation();
+	const apply = api.mongoEditor.applyChanges.useMutation();
 
 	const serverRows = documents.data?.rows ?? [];
 	const existingCount = serverRows.length;

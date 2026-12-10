@@ -36,7 +36,7 @@ export const ValueStream = ({
 }) => {
 	const { redisId, db, canWrite, refreshKeys } = useRedisEditor();
 	const utils = api.useUtils();
-	const apply = api.redisEditor.apply.useMutation();
+	const apply = api.redisEditor.applyChanges.useMutation();
 	const first = detail.value.kind === "stream" ? detail.value : null;
 
 	const [entries, setEntries] = useState<Entry[]>(first?.entries ?? []);

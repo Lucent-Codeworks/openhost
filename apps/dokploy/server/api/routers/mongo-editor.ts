@@ -143,7 +143,7 @@ export const mongoEditorRouter = createTRPCRouter({
 				input.size,
 			).catch(toTrpcError);
 		}),
-	apply: protectedProcedure
+	applyChanges: protectedProcedure
 		.input(
 			target.extend({
 				collectionDatabase: name,

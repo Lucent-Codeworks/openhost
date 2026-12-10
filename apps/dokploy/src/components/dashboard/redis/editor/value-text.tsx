@@ -30,7 +30,7 @@ export const ValueText = ({
 	reload: () => Promise<unknown>;
 }) => {
 	const { redisId, db, canWrite, setDirty, refreshKeys } = useRedisEditor();
-	const apply = api.redisEditor.apply.useMutation();
+	const apply = api.redisEditor.applyChanges.useMutation();
 	const value = detail.value;
 	const isJson = value.kind === "json";
 	const original =

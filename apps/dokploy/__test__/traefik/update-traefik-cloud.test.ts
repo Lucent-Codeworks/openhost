@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@dokploy/server", async () => {
 	const { TRPCError } = await import("@trpc/server");
 	return {
+		EDITOR_FILTER_OPERATORS: ["eq"],
 		IS_CLOUD: true,
 		...mocks,
 		assertServerAccess: async (

@@ -165,7 +165,7 @@ export const redisEditorRouter = createTRPCRouter({
 			const t = await resolve(input.redisId, input.db);
 			return getRedisKey(t, input.key, input).catch(toTrpcError);
 		}),
-	apply: protectedProcedure
+	applyChanges: protectedProcedure
 		.input(
 			target.extend({
 				key,

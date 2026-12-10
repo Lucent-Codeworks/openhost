@@ -120,7 +120,7 @@ export const ValueGrid = ({
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const [preview, setPreview] = useState<string | null>(null);
-	const apply = api.redisEditor.apply.useMutation();
+	const apply = api.redisEditor.applyChanges.useMutation();
 
 	const changeCount =
 		[...edits.values()].filter((cells) => cells.some(Boolean)).length +
