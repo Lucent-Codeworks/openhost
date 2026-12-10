@@ -56,6 +56,8 @@ type Props = {
 	onTabChange: (tab: string) => void;
 	/** The General tab: settings and credentials. */
 	general: ReactNode;
+	/** The engine's data editor, shown as its own tab when the engine has one. */
+	editor?: ReactNode;
 	edit: (props: Required<Omit<EditServiceModalProps, "children">>) => ReactNode;
 };
 
@@ -66,6 +68,7 @@ export const DatabasePage = ({
 	tab,
 	onTabChange,
 	general,
+	editor,
 	edit,
 }: Props) => {
 	const { data: permissions } = api.user.getPermissions.useQuery();
@@ -119,6 +122,12 @@ export const DatabasePage = ({
 			onTabChange={onTabChange}
 			tabs={[
 				{ id: "general", label: "General", content: general },
+				{
+					id: "editor",
+					label: "Editor",
+					show: !!editor,
+					content: editor,
+				},
 				{
 					id: "environment",
 					label: "Environment",

@@ -7,7 +7,7 @@ import {
 	execFileAsync,
 } from "@dokploy/server/utils/process/execAsync";
 import { TRPCError } from "@trpc/server";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import { IS_CLOUD } from "../constants";
 
@@ -268,7 +268,7 @@ export const findAllRegistryByOrganizationId = async (
 };
 
 /**
- * Re-runs `docker login` on the Dokploy host for every stored cloud registry.
+ * Re-runs `docker login` on the Dokploy host for every stored registry.
  * Docker's credential store (~/.docker/config.json) lives outside the database
  * and the Dokploy data directory, so it is not recovered by a restore.
  */
@@ -281,7 +281,7 @@ export const reloginAllRegistries = async (
 		return { succeeded, failed };
 	}
 	const registries = await db.query.registry.findMany({
-		where: eq(registry.registryType, "cloud"),
+		where: inArray(registry.registryType, ["cloud", "selfHosted"]),
 		orderBy: [asc(registry.createdAt), asc(registry.registryId)],
 	});
 	const activeRegistryNames = new Map<string, string>();

@@ -9,6 +9,7 @@ import { certificateRouter } from "./routers/certificate";
 import { clusterRouter } from "./routers/cluster";
 import { composeRouter } from "./routers/compose";
 import { customRoleRouter } from "./routers/custom-role";
+import { databaseEditorRouter } from "./routers/database-editor";
 import { deploymentRouter } from "./routers/deployment";
 import { destinationRouter } from "./routers/destination";
 import { dnsProviderRouter } from "./routers/dns-provider";
@@ -26,6 +27,8 @@ import { gitlabRouter } from "./routers/gitlab";
 import { libsqlRouter } from "./routers/libsql";
 import { mariadbRouter } from "./routers/mariadb";
 import { mongoRouter } from "./routers/mongo";
+import { mongoEditorRouter } from "./routers/mongo-editor";
+import { redisEditorRouter } from "./routers/redis-editor";
 import { mountRouter } from "./routers/mount";
 import { mysqlRouter } from "./routers/mysql";
 import { networkRouter } from "./routers/network";
@@ -36,6 +39,7 @@ import { ownershipTransferRouter } from "./routers/ownership-transfer";
 import { patchRouter } from "./routers/patch";
 import { portRouter } from "./routers/port";
 import { postgresRouter } from "./routers/postgres";
+
 import { previewDeploymentRouter } from "./routers/preview-deployment";
 import { projectRouter } from "./routers/project";
 import { projectExportImportRouter } from "./routers/project-export-import";
@@ -97,6 +101,7 @@ export const appRouter = createTRPCRouter({
 	notification: notificationRouter,
 	port: portRouter,
 	postgres: postgresRouter,
+
 	previewDeployment: previewDeploymentRouter,
 	project: projectRouter,
 	redirects: redirectsRouter,
@@ -119,6 +124,9 @@ export const appRouter = createTRPCRouter({
 	scim: scimRouter,
 	forwardAuth: forwardAuthRouter,
 	customRole: customRoleRouter,
+	databaseEditor: databaseEditorRouter,
+	mongoEditor: mongoEditorRouter,
+	redisEditor: redisEditorRouter,
 	auditLog: auditLogRouter,
 	schedule: scheduleRouter,
 	rollback: rollbackRouter,

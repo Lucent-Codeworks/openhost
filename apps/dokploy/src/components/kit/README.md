@@ -1,9 +1,9 @@
 # Cloudscape conventions
 
-openhost's UI is moving from shadcn/Radix (`~/components/ui/*`) to
-[Cloudscape](https://cloudscape.design) (`@cloudscape-design/components`).
-Files are converted **in place**: when a file is done it imports nothing from
-`~/components/ui/*`, `sonner`, `radix-ui`, `cmdk` or `vaul`.
+openhost's UI is built on [Cloudscape](https://cloudscape.design)
+(`@cloudscape-design/components`). The old shadcn/Radix UI has been removed;
+don't add `sonner`, `radix-ui`, `cmdk`, `vaul` or a `~/components/ui/` folder
+back.
 
 The finished product should read as one console. When in doubt, copy what
 `components/console/projects/` does.
@@ -103,7 +103,7 @@ from `onItemClick` through their controlled `open`/`onOpenChange` props.
 
 ## Checking your work
 
-- `npx tsc --noEmit -p .` from `apps/dokploy` (filter the output to your
-  files; other areas are being converted at the same time).
-- `npx biome check --write <your files>`; never on whole directories.
-- Don't start a dev server, don't commit, don't touch files you don't own.
+- `npx tsc --noEmit -p .` from `apps/dokploy` should report no errors.
+- `npx biome check --write <your files>` on the files you changed, not whole
+  directories (`--unsafe` rewrites can break unrelated files). CI's `format`
+  job runs `biome format` on the whole repo, so formatting must be clean.

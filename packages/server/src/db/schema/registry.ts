@@ -5,12 +5,8 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { organization } from "./account";
 import { applications } from "./application";
-/**
- * This is an example of how to use the multi-project schema feature of Drizzle ORM. Use the same
- * database instance for multiple projects.
- *
- * @see https://orm.drizzle.team/docs/goodies#multi-project-schema
- */
+import { server } from "./server";
+
 export const registryType = pgEnum("RegistryType", ["selfHosted", "cloud"]);
 
 export const registry = pgTable("registry", {
@@ -30,9 +26,21 @@ export const registry = pgTable("registry", {
 	organizationId: text("organizationId")
 		.notNull()
 		.references(() => organization.id, { onDelete: "cascade" }),
+	// Self-hosted registries only. A null swarmServerId means the openhost
+	// host's own swarm. These are fixed at creation: moving a registry to
+	// another node would leave its image data behind.
+	swarmServerId: text("swarmServerId").references(() => server.serverId, {
+		onDelete: "cascade",
+	}),
+	swarmNodeId: text("swarmNodeId"),
+	appName: text("appName"),
 });
 
-export const registryRelations = relations(registry, ({ many }) => ({
+export const registryRelations = relations(registry, ({ one, many }) => ({
+	swarmServer: one(server, {
+		fields: [registry.swarmServerId],
+		references: [server.serverId],
+	}),
 	applications: many(applications, {
 		relationName: "applicationRegistry",
 	}),
@@ -117,16 +125,52 @@ export const apiFindOneRegistry = z.object({
 
 export const apiUpdateRegistry = createSchema
 	.partial()
-	.omit({ organizationId: true, createdAt: true })
+	.omit({
+		organizationId: true,
+		createdAt: true,
+		swarmServerId: true,
+		swarmNodeId: true,
+		appName: true,
+	})
 	.extend({
 		registryId: z.string().min(1),
 		serverId: z.string().optional(),
 	});
 
-export const apiEnableSelfHostedRegistry = createSchema
-	.pick({
-		registryUrl: true,
-		username: true,
-		password: true,
-	})
-	.required();
+const registryDomainSchema = z
+	.string()
+	.trim()
+	.min(1, "Domain is required")
+	.regex(
+		/^(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/,
+		"Enter a domain name such as registry.example.com",
+	);
+
+// htpasswd entries are user:hash, so a colon in the username breaks parsing.
+const selfHostedUsernameSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.regex(
+		/^[a-zA-Z0-9._-]+$/,
+		"Use letters, numbers, dots, dashes or underscores",
+	);
+
+export const apiCreateSelfHostedRegistry = z.object({
+	registryName: z.string().min(1),
+	registryUrl: registryDomainSchema,
+	username: selfHostedUsernameSchema,
+	password: z.string().min(8, "Use at least 8 characters"),
+	imagePrefix: z.string().nullable().optional(),
+	swarmServerId: z.string().nullable(),
+	swarmNodeId: z.string().min(1),
+});
+
+export const apiUpdateSelfHostedRegistry = z.object({
+	registryId: z.string().min(1),
+	registryName: z.string().min(1).optional(),
+	registryUrl: registryDomainSchema.optional(),
+	username: selfHostedUsernameSchema.optional(),
+	password: z.string().min(8, "Use at least 8 characters").optional(),
+	imagePrefix: z.string().nullable().optional(),
+});

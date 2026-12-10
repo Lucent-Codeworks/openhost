@@ -75,7 +75,7 @@ export function ShowQueueTable() {
 
 	return (
 		<Table
-			variant="embedded"
+			variant="container"
 			loading={isLoading}
 			loadingText="Loading the queue"
 			items={queue}

@@ -1,11 +1,16 @@
 import {
 	assertServerAccess,
 	createRegistry,
+	createSelfHostedRegistry,
 	dockerLogin,
 	findRegistryById,
+	findServerById,
+	getSelfHostedRegistryStatus,
 	IS_CLOUD,
 	removeRegistry,
+	removeSelfHostedRegistryService,
 	updateRegistry,
+	updateSelfHostedRegistry,
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { TRPCError } from "@trpc/server";
@@ -13,11 +18,13 @@ import { eq } from "drizzle-orm";
 import { audit } from "@/server/api/utils/audit";
 import {
 	apiCreateRegistry,
+	apiCreateSelfHostedRegistry,
 	apiFindOneRegistry,
 	apiRemoveRegistry,
 	apiTestRegistry,
 	apiTestRegistryById,
 	apiUpdateRegistry,
+	apiUpdateSelfHostedRegistry,
 	registry,
 } from "@/server/db/schema";
 import {
@@ -56,6 +63,9 @@ export const registryRouter = createTRPCRouter({
 				resourceId: registry.registryId,
 				resourceName: registry.registryName,
 			});
+			if (registry.registryType === "selfHosted") {
+				await removeSelfHostedRegistryService(registry);
+			}
 			const { password: _password, ...removed } = await removeRegistry(
 				input.registryId,
 			);
@@ -71,6 +81,12 @@ export const registryRouter = createTRPCRouter({
 				throw new TRPCError({
 					code: "UNAUTHORIZED",
 					message: "You are not allowed to update this registry",
+				});
+			}
+			if (registry.registryType === "selfHosted") {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: "Use updateSelfHosted for registries hosted by openhost",
 				});
 			}
 			const application = await updateRegistry(registryId, {
@@ -91,6 +107,68 @@ export const registryRouter = createTRPCRouter({
 				resourceName: registry.registryName,
 			});
 			return true;
+		}),
+	createSelfHosted: withPermission("registry", "create")
+		.use(requireSensitiveVerification)
+		.input(apiCreateSelfHostedRegistry)
+		.mutation(async ({ ctx, input }) => {
+			if (input.swarmServerId) {
+				await assertServerAccess(ctx.session, input.swarmServerId);
+				const target = await findServerById(input.swarmServerId);
+				if (target.organizationId !== ctx.session.activeOrganizationId) {
+					throw new TRPCError({
+						code: "UNAUTHORIZED",
+						message: "You don't have access to this server.",
+					});
+				}
+			}
+			const { registry: reg, loginWarning } = await createSelfHostedRegistry(
+				input,
+				ctx.session.activeOrganizationId,
+			);
+			await audit(ctx, {
+				action: "create",
+				resourceType: "registry",
+				resourceId: reg.registryId,
+				resourceName: reg.registryName,
+			});
+			return { registryId: reg.registryId, loginWarning };
+		}),
+	updateSelfHosted: withPermission("registry", "create")
+		.use(requireSensitiveVerification)
+		.input(apiUpdateSelfHostedRegistry)
+		.mutation(async ({ ctx, input }) => {
+			const existing = await findRegistryById(input.registryId);
+			if (existing.organizationId !== ctx.session.activeOrganizationId) {
+				throw new TRPCError({
+					code: "UNAUTHORIZED",
+					message: "You are not allowed to update this registry",
+				});
+			}
+			const { loginWarning } = await updateSelfHostedRegistry({
+				...input,
+				password: input.password || undefined,
+			});
+			await audit(ctx, {
+				action: "update",
+				resourceType: "registry",
+				resourceId: existing.registryId,
+				resourceName: existing.registryName,
+			});
+			return { loginWarning };
+		}),
+	selfHostedStatus: withPermission("registry", "read")
+		.input(apiFindOneRegistry)
+		.query(async ({ ctx, input }) => {
+			const existing = await findRegistryById(input.registryId);
+			if (existing.organizationId !== ctx.session.activeOrganizationId) {
+				throw new TRPCError({
+					code: "UNAUTHORIZED",
+					message: "You are not allowed to access this registry",
+				});
+			}
+			if (existing.registryType !== "selfHosted") return null;
+			return await getSelfHostedRegistryStatus(existing);
 		}),
 	all: withPermission("registry", "read").query(async ({ ctx }) => {
 		const registryResponse = await db.query.registry.findMany({

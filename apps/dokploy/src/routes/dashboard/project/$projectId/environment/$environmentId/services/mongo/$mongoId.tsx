@@ -1,6 +1,7 @@
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { DatabasePage } from "~/components/dashboard/database/database-page";
+import { MongoEditor } from "~/components/dashboard/mongo/editor/mongo-editor";
 import { ShowExternalMongoCredentials } from "~/components/dashboard/mongo/general/show-external-mongo-credentials";
 import { ShowGeneralMongo } from "~/components/dashboard/mongo/general/show-general-mongo";
 import { ShowInternalMongoCredentials } from "~/components/dashboard/mongo/general/show-internal-mongo-credentials";
@@ -52,6 +53,7 @@ function Mongo() {
 				tab={tab}
 				onTabChange={(next) => navigate({ search: { tab: next } })}
 				edit={(props) => <UpdateMongo mongoId={mongoId} {...props} />}
+				editor={<MongoEditor mongoId={mongoId} />}
 				general={
 					<SpaceBetween size="l">
 						<ShowGeneralMongo mongoId={mongoId} />

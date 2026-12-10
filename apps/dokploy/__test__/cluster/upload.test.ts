@@ -15,6 +15,9 @@ describe("getRegistryTag", () => {
 			imagePrefix: null,
 			createdAt: new Date().toISOString(),
 			organizationId: "test-org-id",
+			swarmServerId: null,
+			swarmNodeId: null,
+			appName: null,
 			...overrides,
 		};
 	};

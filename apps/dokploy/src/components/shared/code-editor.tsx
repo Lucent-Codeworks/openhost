@@ -7,18 +7,28 @@ import {
 } from "@codemirror/autocomplete";
 import { css } from "@codemirror/lang-css";
 import { json } from "@codemirror/lang-json";
+import {
+	PostgreSQL,
+	type SQLDialect,
+	type SQLNamespace,
+	sql,
+} from "@codemirror/lang-sql";
 import { yaml } from "@codemirror/lang-yaml";
 import {
 	getIndentUnit,
 	indentService,
 	StreamLanguage,
 } from "@codemirror/language";
+import { javascript } from "@codemirror/legacy-modes/mode/javascript";
 import { properties } from "@codemirror/legacy-modes/mode/properties";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { search, searchKeymap } from "@codemirror/search";
 import { EditorView, keymap } from "@codemirror/view";
 import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
-import CodeMirror, { type ReactCodeMirrorProps } from "@uiw/react-codemirror";
+import CodeMirror, {
+	type Extension,
+	type ReactCodeMirrorProps,
+} from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 import { cn } from "~/lib/utils";
 
@@ -164,7 +174,21 @@ function dockerComposeComplete(
 interface Props extends ReactCodeMirrorProps {
 	wrapperClassName?: string;
 	disabled?: boolean;
-	language?: "yaml" | "json" | "properties" | "shell" | "css";
+	language?:
+		| "yaml"
+		| "json"
+		| "properties"
+		| "shell"
+		| "css"
+		| "sql"
+		| "javascript"
+		| "text";
+	/** Tables and columns offered as completions when `language` is "sql". */
+	sqlSchema?: SQLNamespace;
+	sqlDialect?: SQLDialect;
+	/** The schema whose tables complete without a qualifier. */
+	sqlDefaultSchema?: string;
+	extraExtensions?: Extension[];
 	lineWrapping?: boolean;
 	lineNumbers?: boolean;
 	completionSource?: CompletionSource;
@@ -176,6 +200,10 @@ export const CodeEditor = ({
 	language = "yaml",
 	lineNumbers = true,
 	completionSource,
+	sqlSchema,
+	sqlDialect = PostgreSQL,
+	sqlDefaultSchema = "public",
+	extraExtensions = [],
 	...props
 }: Props) => {
 	const { resolvedTheme } = useTheme();
@@ -193,21 +221,32 @@ export const CodeEditor = ({
 				extensions={[
 					search(),
 					keymap.of(searchKeymap),
-					language === "yaml"
-						? [yamlIndent, yaml()]
-						: language === "json"
-							? json()
-							: language === "css"
-								? css()
-								: language === "shell"
-									? StreamLanguage.define(shell)
-									: StreamLanguage.define({
-											...properties,
-											// The legacy properties mode lacks comment metadata, so
-											// CodeMirror's toggle-comment shortcut (Mod-/) has no comment
-											// token to use. Declare `#` as the line comment for env editors.
-											languageData: { commentTokens: { line: "#" } },
-										}),
+					language === "text"
+						? []
+						: language === "yaml"
+							? [yamlIndent, yaml()]
+							: language === "json"
+								? json()
+								: language === "css"
+									? css()
+									: language === "sql"
+										? sql({
+												dialect: sqlDialect,
+												schema: sqlSchema,
+												defaultSchema: sqlDefaultSchema,
+												upperCaseKeywords: true,
+											})
+										: language === "shell"
+											? StreamLanguage.define(shell)
+											: language === "javascript"
+												? StreamLanguage.define(javascript)
+												: StreamLanguage.define({
+														...properties,
+														// The legacy properties mode lacks comment metadata, so
+														// CodeMirror's toggle-comment shortcut (Mod-/) has no comment
+														// token to use. Declare `#` as the line comment for env editors.
+														languageData: { commentTokens: { line: "#" } },
+													}),
 					props.lineWrapping ? EditorView.lineWrapping : [],
 					completionSource
 						? autocompletion({
@@ -218,6 +257,7 @@ export const CodeEditor = ({
 									override: [dockerComposeComplete],
 								})
 							: [],
+					...extraExtensions,
 				]}
 				{...props}
 				editable={!props.disabled}

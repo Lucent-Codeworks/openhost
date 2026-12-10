@@ -19,6 +19,7 @@ vi.mock("@dokploy/server/services/permission", () => ({
 vi.mock("@dokploy/server", async () => {
 	const { TRPCError } = await import("@trpc/server");
 	return {
+		EDITOR_FILTER_OPERATORS: ["eq"],
 		IS_CLOUD: false,
 		paths: () => ({ MAIN_TRAEFIK_PATH: traefikPath }),
 		...mocks,

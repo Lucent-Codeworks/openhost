@@ -1,6 +1,7 @@
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { DatabasePage } from "~/components/dashboard/database/database-page";
+import { DatabaseEditor } from "~/components/dashboard/database/editor/database-editor";
 import { ShowExternalPostgresCredentials } from "~/components/dashboard/postgres/general/show-external-postgres-credentials";
 import { ShowGeneralPostgres } from "~/components/dashboard/postgres/general/show-general-postgres";
 import { ShowInternalPostgresCredentials } from "~/components/dashboard/postgres/general/show-internal-postgres-credentials";
@@ -52,6 +53,7 @@ function Postgresql() {
 				tab={tab}
 				onTabChange={(next) => navigate({ search: { tab: next } })}
 				edit={(props) => <UpdatePostgres postgresId={postgresId} {...props} />}
+				editor={<DatabaseEditor engine="postgres" serviceId={postgresId} />}
 				general={
 					<SpaceBetween size="l">
 						<ShowGeneralPostgres postgresId={postgresId} />

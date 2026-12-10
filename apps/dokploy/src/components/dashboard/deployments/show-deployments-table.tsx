@@ -156,7 +156,7 @@ export function ShowDeploymentsTable() {
 	return (
 		<Table
 			{...collectionProps}
-			variant="embedded"
+			variant="container"
 			loading={isLoading}
 			loadingText="Loading deployments"
 			items={items}
