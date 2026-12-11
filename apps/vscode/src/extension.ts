@@ -1,6 +1,11 @@
 import * as vscode from "vscode";
 import { registerCommands } from "./commands";
-import { ENV_SCHEME, EnvFileSystem } from "./env-fs";
+import {
+	ENV_SCHEME,
+	EnvFileSystem,
+	ServerSnapshots,
+	SNAPSHOT_SCHEME,
+} from "./env-fs";
 import { InstanceStore } from "./instances";
 import { Logs } from "./logs";
 import { OpenhostTree } from "./tree";
@@ -9,6 +14,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const store = new InstanceStore(context);
 	const tree = new OpenhostTree(store);
 	const logs = new Logs(store);
+	const snapshots = new ServerSnapshots();
 
 	const view = vscode.window.createTreeView("openhost.explorer", {
 		treeDataProvider: tree,
@@ -20,8 +26,12 @@ export function activate(context: vscode.ExtensionContext) {
 		logs,
 		vscode.workspace.registerFileSystemProvider(
 			ENV_SCHEME,
-			new EnvFileSystem(store),
+			new EnvFileSystem(store, snapshots),
 			{ isCaseSensitive: true },
+		),
+		vscode.workspace.registerTextDocumentContentProvider(
+			SNAPSHOT_SCHEME,
+			snapshots,
 		),
 		autoRefresh(view, tree),
 	);

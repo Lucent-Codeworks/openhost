@@ -3,6 +3,7 @@ import type { InstanceStore } from "./instances";
 import { idInput, KINDS, type ServiceKind, type ServiceRef } from "./services";
 
 export const ENV_SCHEME = "openhost-env";
+export const SNAPSHOT_SCHEME = "openhost-env-server";
 
 export const envUri = (s: ServiceRef) =>
 	vscode.Uri.from({
@@ -18,6 +19,32 @@ const parse = (uri: vscode.Uri) => {
 	}
 	return { instanceId: uri.authority, kind: kind as ServiceKind, id };
 };
+
+const fileName = (uri: vscode.Uri) => uri.path.split("/").pop() ?? uri.path;
+
+/** Read-only copies of the server's variables, shown on the left of a conflict diff. */
+export class ServerSnapshots implements vscode.TextDocumentContentProvider {
+	private readonly contents = new Map<string, string>();
+
+	provideTextDocumentContent(uri: vscode.Uri): string {
+		return this.contents.get(uri.toString()) ?? "";
+	}
+
+	async compare(uri: vscode.Uri, onServer: string): Promise<void> {
+		// A fresh query per comparison, because VS Code caches documents by URI.
+		const snapshot = uri.with({
+			scheme: SNAPSHOT_SCHEME,
+			query: String(Date.now()),
+		});
+		this.contents.set(snapshot.toString(), onServer);
+		await vscode.commands.executeCommand(
+			"vscode.diff",
+			snapshot,
+			uri,
+			`${fileName(uri)}: server ↔ yours`,
+		);
+	}
+}
 
 type ServiceRecord = {
 	env: string | null;
@@ -38,8 +65,13 @@ export class EnvFileSystem implements vscode.FileSystemProvider {
 	readonly onDidChangeFile = this.emitter.event;
 	// VS Code compares mtimes to detect conflicting saves, so they must stay stable between reads.
 	private readonly mtimes = new Map<string, number>();
+	// What each open file was last read as or saved as, to spot changes made elsewhere since.
+	private readonly bases = new Map<string, string>();
 
-	constructor(private readonly store: InstanceStore) {}
+	constructor(
+		private readonly store: InstanceStore,
+		private readonly snapshots: ServerSnapshots,
+	) {}
 
 	watch(): vscode.Disposable {
 		return new vscode.Disposable(() => {});
@@ -58,18 +90,47 @@ export class EnvFileSystem implements vscode.FileSystemProvider {
 	}
 
 	async readFile(uri: vscode.Uri): Promise<Uint8Array> {
-		const record = await this.load(uri);
-		return new TextEncoder().encode(record.env ?? "");
+		const env = (await this.load(uri)).env ?? "";
+		this.bases.set(uri.toString(), env);
+		return new TextEncoder().encode(env);
 	}
 
 	async writeFile(uri: vscode.Uri, content: Uint8Array): Promise<void> {
 		const { instanceId, kind, id } = parse(uri);
 		const client = await this.store.client(instanceId);
 		const env = new TextDecoder().decode(content);
+		const key = uri.toString();
+
+		const current = await this.load(uri);
+		const onServer = current.env ?? "";
+		const base = this.bases.get(key);
+		if (base !== undefined && onServer !== base && onServer !== env) {
+			const choice = await vscode.window.showWarningMessage(
+				`${fileName(uri)} was changed on the server after you opened it.`,
+				{
+					modal: true,
+					detail: "Saving now would replace those changes with yours.",
+				},
+				"Compare",
+				"Overwrite",
+			);
+			if (choice === "Compare") {
+				// Once you've seen their changes, saving again is a deliberate overwrite.
+				this.bases.set(key, onServer);
+				await this.snapshots.compare(uri, onServer);
+				throw vscode.FileSystemError.Unavailable(
+					"Not saved. Bring over anything you want to keep from the server's version, then save again to replace it.",
+				);
+			}
+			if (choice !== "Overwrite") {
+				throw vscode.FileSystemError.Unavailable(
+					"Not saved. The variables were changed on the server.",
+				);
+			}
+		}
 
 		if (kind === "application") {
 			// saveEnvironment replaces build args and secrets too, so carry the current ones over.
-			const current = await this.load(uri);
 			await client.mutate("application.saveEnvironment", {
 				applicationId: id,
 				env,
@@ -84,7 +145,8 @@ export class EnvFileSystem implements vscode.FileSystemProvider {
 			});
 		}
 
-		this.mtimes.set(uri.toString(), Date.now());
+		this.bases.set(key, env);
+		this.mtimes.set(key, Date.now());
 		this.emitter.fire([{ type: vscode.FileChangeType.Changed, uri }]);
 		vscode.window.setStatusBarMessage(
 			"$(check) openhost: environment saved. Redeploy to apply it.",
