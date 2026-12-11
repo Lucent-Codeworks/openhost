@@ -3,6 +3,7 @@ packages:
   - "apps/dokploy"
   - "apps/dokploy-next"
   - "apps/schedules"
+  - "apps/vscode"
   - "packages/server"
 
 # Supply-chain hardening: refuse package versions younger than N days,

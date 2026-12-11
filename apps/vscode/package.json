@@ -1,0 +1,331 @@
+{
+	"name": "openhost-vscode",
+	"displayName": "openhost",
+	"description": "Manage openhost projects, services and deployments from VS Code.",
+	"version": "0.1.0",
+	"private": true,
+	"publisher": "openhost",
+	"license": "Apache-2.0",
+	"engines": {
+		"vscode": "^1.95.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"main": "./dist/extension.js",
+	"activationEvents": [
+		"onFileSystem:openhost-env"
+	],
+	"scripts": {
+		"build": "node esbuild.mjs --production",
+		"watch": "node esbuild.mjs --watch",
+		"typecheck": "tsc --noEmit",
+		"package": "pnpm run build && vsce package --no-dependencies"
+	},
+	"devDependencies": {
+		"@types/node": "^24.4.0",
+		"@types/vscode": "~1.95.0",
+		"@types/ws": "^8.5.10",
+		"@vscode/vsce": "^3.6.0",
+		"esbuild": "0.25.0",
+		"typescript": "^7.0.2",
+		"ws": "8.23.1"
+	},
+	"contributes": {
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "openhost",
+					"title": "openhost",
+					"icon": "resources/openhost.svg"
+				}
+			]
+		},
+		"views": {
+			"openhost": [
+				{
+					"id": "openhost.explorer",
+					"name": "Instances"
+				}
+			]
+		},
+		"viewsWelcome": [
+			{
+				"view": "openhost.explorer",
+				"contents": "Connect an openhost instance to browse its projects and services.\n[Add instance](command:openhost.addInstance)\nCreate an API key in the openhost console under Settings > Profile > API Keys."
+			}
+		],
+		"commands": [
+			{
+				"command": "openhost.addInstance",
+				"title": "Add Instance",
+				"category": "openhost",
+				"icon": "$(add)"
+			},
+			{
+				"command": "openhost.refresh",
+				"title": "Refresh",
+				"category": "openhost",
+				"icon": "$(refresh)"
+			},
+			{
+				"command": "openhost.removeInstance",
+				"title": "Remove Instance",
+				"category": "openhost"
+			},
+			{
+				"command": "openhost.setApiKey",
+				"title": "Replace API Key",
+				"category": "openhost"
+			},
+			{
+				"command": "openhost.openInBrowser",
+				"title": "Open in Console",
+				"category": "openhost",
+				"icon": "$(link-external)"
+			},
+			{
+				"command": "openhost.deploy",
+				"title": "Deploy",
+				"category": "openhost",
+				"icon": "$(rocket)"
+			},
+			{
+				"command": "openhost.redeploy",
+				"title": "Redeploy",
+				"category": "openhost"
+			},
+			{
+				"command": "openhost.start",
+				"title": "Start",
+				"category": "openhost",
+				"icon": "$(debug-start)"
+			},
+			{
+				"command": "openhost.stop",
+				"title": "Stop",
+				"category": "openhost",
+				"icon": "$(debug-stop)"
+			},
+			{
+				"command": "openhost.reload",
+				"title": "Reload",
+				"category": "openhost",
+				"icon": "$(debug-restart)"
+			},
+			{
+				"command": "openhost.openTerminal",
+				"title": "Open Container Terminal",
+				"category": "openhost",
+				"icon": "$(terminal)"
+			},
+			{
+				"command": "openhost.showLogs",
+				"title": "Show Container Logs",
+				"category": "openhost",
+				"icon": "$(output)"
+			},
+			{
+				"command": "openhost.showDeployments",
+				"title": "Show Deployment Logs",
+				"category": "openhost",
+				"icon": "$(history)"
+			},
+			{
+				"command": "openhost.editEnvironment",
+				"title": "Edit Environment Variables",
+				"category": "openhost",
+				"icon": "$(symbol-key)"
+			},
+			{
+				"command": "openhost.copyId",
+				"title": "Copy ID",
+				"category": "openhost"
+			}
+		],
+		"menus": {
+			"commandPalette": [
+				{
+					"command": "openhost.removeInstance",
+					"when": "false"
+				},
+				{
+					"command": "openhost.setApiKey",
+					"when": "false"
+				},
+				{
+					"command": "openhost.openInBrowser",
+					"when": "false"
+				},
+				{
+					"command": "openhost.deploy",
+					"when": "false"
+				},
+				{
+					"command": "openhost.redeploy",
+					"when": "false"
+				},
+				{
+					"command": "openhost.start",
+					"when": "false"
+				},
+				{
+					"command": "openhost.stop",
+					"when": "false"
+				},
+				{
+					"command": "openhost.reload",
+					"when": "false"
+				},
+				{
+					"command": "openhost.showLogs",
+					"when": "false"
+				},
+				{
+					"command": "openhost.showDeployments",
+					"when": "false"
+				},
+				{
+					"command": "openhost.editEnvironment",
+					"when": "false"
+				},
+				{
+					"command": "openhost.copyId",
+					"when": "false"
+				},
+				{
+					"command": "openhost.openTerminal",
+					"when": "false"
+				}
+			],
+			"view/title": [
+				{
+					"command": "openhost.addInstance",
+					"when": "view == openhost.explorer",
+					"group": "navigation@1"
+				},
+				{
+					"command": "openhost.refresh",
+					"when": "view == openhost.explorer",
+					"group": "navigation@2"
+				}
+			],
+			"view/item/context": [
+				{
+					"command": "openhost.openInBrowser",
+					"when": "view == openhost.explorer && viewItem =~ /^(instance|project|environment|service\\.)/",
+					"group": "inline@9"
+				},
+				{
+					"command": "openhost.openTerminal",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\./",
+					"group": "inline@2"
+				},
+				{
+					"command": "openhost.deploy",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\./",
+					"group": "inline@1"
+				},
+				{
+					"command": "openhost.deploy",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\./",
+					"group": "1_lifecycle@1"
+				},
+				{
+					"command": "openhost.redeploy",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\.(application|compose)$/",
+					"group": "1_lifecycle@2"
+				},
+				{
+					"command": "openhost.start",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\./",
+					"group": "1_lifecycle@3"
+				},
+				{
+					"command": "openhost.stop",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\./",
+					"group": "1_lifecycle@4"
+				},
+				{
+					"command": "openhost.reload",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\.(?!compose$)/",
+					"group": "1_lifecycle@5"
+				},
+				{
+					"command": "openhost.openTerminal",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\./",
+					"group": "2_inspect@0"
+				},
+				{
+					"command": "openhost.showLogs",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\.(?!compose$)/",
+					"group": "2_inspect@1"
+				},
+				{
+					"command": "openhost.showDeployments",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\.(application|compose)$/",
+					"group": "2_inspect@2"
+				},
+				{
+					"command": "openhost.editEnvironment",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\./",
+					"group": "3_configure@1"
+				},
+				{
+					"command": "openhost.openInBrowser",
+					"when": "view == openhost.explorer && viewItem =~ /^(instance|project|environment|service\\.)/",
+					"group": "4_navigate@1"
+				},
+				{
+					"command": "openhost.copyId",
+					"when": "view == openhost.explorer && viewItem =~ /^(project|environment|service\\.|server)/",
+					"group": "4_navigate@2"
+				},
+				{
+					"command": "openhost.setApiKey",
+					"when": "view == openhost.explorer && viewItem == instance",
+					"group": "5_instance@1"
+				},
+				{
+					"command": "openhost.removeInstance",
+					"when": "view == openhost.explorer && viewItem == instance",
+					"group": "5_instance@2"
+				}
+			]
+		},
+		"configuration": {
+			"title": "openhost",
+			"properties": {
+				"openhost.refreshInterval": {
+					"type": "number",
+					"default": 30,
+					"minimum": 0,
+					"description": "Seconds between automatic refreshes of the Instances view while it is visible. 0 turns automatic refresh off."
+				},
+				"openhost.logTail": {
+					"type": "number",
+					"default": 500,
+					"minimum": 1,
+					"maximum": 10000,
+					"description": "How many lines Show Container Logs fetches."
+				},
+				"openhost.confirmStop": {
+					"type": "boolean",
+					"default": true,
+					"description": "Ask before stopping a service."
+				},
+				"openhost.terminalShell": {
+					"type": "string",
+					"enum": [
+						"bash",
+						"sh",
+						"ash",
+						"zsh"
+					],
+					"default": "bash",
+					"description": "Shell to start in container terminals. If it isn't installed in the container, the terminal falls back to sh."
+				}
+			}
+		}
+	}
+}

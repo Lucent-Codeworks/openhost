@@ -1,0 +1,11 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "openhost: build",
+			"type": "shell",
+			"command": "node esbuild.mjs",
+			"problemMatcher": []
+		}
+	]
+}
