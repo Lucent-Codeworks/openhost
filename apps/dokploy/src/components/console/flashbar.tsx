@@ -31,6 +31,16 @@ const emit = (next: FlashMessage[]) => {
 
 let nextId = 0;
 
+// Errors and warnings stay until dismissed so they aren't missed; routine
+// confirmations clear themselves.
+const AUTO_DISMISS_MS = 5000;
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+const clearTimer = (id: string) => {
+	clearTimeout(timers.get(id));
+	timers.delete(id);
+};
+
 // Posting with an existing id replaces that flash in place, so an
 // in-progress message can turn into its result.
 export const flash = (message: Omit<FlashMessage, "id"> & { id?: string }) => {
@@ -41,11 +51,20 @@ export const flash = (message: Omit<FlashMessage, "id"> & { id?: string }) => {
 			? flashes.map((f) => (f.id === id ? entry : f))
 			: [entry, ...flashes],
 	);
+	clearTimer(id);
+	if (entry.type === "success" || entry.type === "info") {
+		timers.set(
+			id,
+			setTimeout(() => dismissFlash(id), AUTO_DISMISS_MS),
+		);
+	}
 	return id;
 };
 
-export const dismissFlash = (id: string) =>
+export const dismissFlash = (id: string) => {
+	clearTimer(id);
 	emit(flashes.filter((f) => f.id !== id));
+};
 
 export const clearFlashesOnNavigate = () => {
 	if (flashes.length === 0) return;

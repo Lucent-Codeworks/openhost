@@ -33,7 +33,15 @@ The finished product should read as one console. When in doubt, copy what
 - **Notifications:** never `toast`. Use `notify(type, { header, content? })`
   from `~/components/console/notify` (types: success, error, warning, info,
   in-progress). Errors that belong to a form or modal go in an `Alert` inside
-  it instead.
+  it instead. Success and info flashes dismiss themselves after 5 seconds;
+  errors and warnings stay until dismissed.
+- **Buttons inside a `<form>`:** a Cloudscape `Button` defaults to
+  `type="submit"` inside a native form, so any button there submits it.
+  Give every button that isn't the submit button `formAction="none"`
+  (show/hide toggles, "Regenerate", dialog triggers, header actions). The
+  submit button itself shouldn't also call submit in `onClick`, or the form
+  submits twice; leave it as a plain submit so Enter still works. Buttons
+  inside a `Modal` render in a portal, outside the form, and are unaffected.
 - **Code comments:** follow the repo CLAUDE.md: comment only the non-obvious
   "why", no section dividers, no change-describing comments.
 

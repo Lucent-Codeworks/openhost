@@ -314,11 +314,7 @@ export const ProfileForm = () => {
 					<Form
 						errorText={isError ? error?.message : undefined}
 						actions={
-							<Button
-								variant="primary"
-								loading={isUpdating}
-								onClick={() => void submit()}
-							>
+							<Button variant="primary" loading={isUpdating}>
 								Save changes
 							</Button>
 						}

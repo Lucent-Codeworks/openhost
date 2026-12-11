@@ -187,7 +187,9 @@ export const EditGiteaProvider = ({ giteaId, open, onOpenChange }: Props) => {
 								onDismiss={() => setTestResult(null)}
 								action={
 									testResult.type === "error" ? (
-										<Button onClick={authorize}>Authorize now</Button>
+										<Button formAction="none" onClick={authorize}>
+											Authorize now
+										</Button>
 									) : undefined
 								}
 							>

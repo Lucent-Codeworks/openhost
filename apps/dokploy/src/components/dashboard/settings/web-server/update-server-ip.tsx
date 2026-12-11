@@ -95,6 +95,7 @@ export const UpdateServerIp = ({ children, open, onOpenChange }: Props) => {
 								description="The public IP other services use to reach this server."
 								secondaryControl={
 									<Button
+										formAction="none"
 										iconName="refresh"
 										disabled={!ip}
 										ariaLabel="Use current public IP"

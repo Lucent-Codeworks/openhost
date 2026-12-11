@@ -154,7 +154,7 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 					canWrite && (
 						<SpaceBetween direction="horizontal" size="xs">
 							{hasChanges && (
-								<Button variant="link" onClick={handleCancel}>
+								<Button variant="link" formAction="none" onClick={handleCancel}>
 									Cancel
 								</Button>
 							)}
@@ -162,7 +162,6 @@ export const ShowEnvironment = ({ id, type }: Props) => {
 								variant="primary"
 								loading={isPending}
 								disabled={!hasChanges}
-								onClick={() => void form.handleSubmit(onSubmit)()}
 							>
 								Save
 							</Button>

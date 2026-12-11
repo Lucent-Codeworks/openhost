@@ -326,11 +326,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 			>
 				<Form
 					actions={
-						<Button
-							variant="primary"
-							loading={isPending}
-							onClick={() => void submit()}
-						>
+						<Button variant="primary" loading={isPending}>
 							Save
 						</Button>
 					}
@@ -459,6 +455,7 @@ export const ShowBuildChooseForm = ({ applicationId }: Props) => {
 													placeholder="0.15.4"
 												/>
 												<Button
+													formAction="none"
 													onClick={() => {
 														setIsManualRailpackVersion(false);
 														field.onChange(DEFAULT_RAILPACK);

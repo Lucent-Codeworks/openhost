@@ -142,7 +142,11 @@ export const VaultImportDialog = ({
 
 	return (
 		<>
-			<Button iconName="download" onClick={() => setIsOpen(true)}>
+			<Button
+				iconName="download"
+				formAction="none"
+				onClick={() => setIsOpen(true)}
+			>
 				Import from vault
 			</Button>
 			<Modal

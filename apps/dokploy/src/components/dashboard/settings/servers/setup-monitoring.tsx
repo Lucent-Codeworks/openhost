@@ -330,12 +330,14 @@ export const SetupMonitoring = ({ serverId }: Props) => {
 								secondaryControl={
 									<SpaceBetween direction="horizontal" size="xs">
 										<Button
+											formAction="none"
 											iconName={showToken ? "lock-private" : "unlocked"}
 											onClick={() => setShowToken(!showToken)}
 										>
 											{showToken ? "Hide" : "Show"}
 										</Button>
 										<Button
+											formAction="none"
 											iconName="refresh"
 											onClick={() => {
 												form.setValue(

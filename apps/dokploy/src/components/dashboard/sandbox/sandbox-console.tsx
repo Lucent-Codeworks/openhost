@@ -182,7 +182,6 @@ export const SandboxConsole = ({ sandboxId, enabled, workdir }: Props) => {
 							iconName="caret-right-filled"
 							loading={running}
 							disabled={!live}
-							onClick={run}
 						>
 							Run
 						</Button>
