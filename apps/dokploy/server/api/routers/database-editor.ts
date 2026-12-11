@@ -135,6 +135,16 @@ export const databaseEditorRouter = createTRPCRouter({
 		return engine.catalog().catch(toTrpcError);
 	}),
 	rows: protectedProcedure
+		// REST GET inputs must be scalar query params; the `filters` array would make
+		// building the OpenAPI handler throw and take down every /api route.
+		.meta({
+			openapi: {
+				path: "/databaseEditor.rows",
+				method: "GET",
+				override: true,
+				enabled: false,
+			},
+		})
 		.input(
 			target.extend({
 				schema: z.string().min(1),

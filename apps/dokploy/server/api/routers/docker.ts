@@ -261,6 +261,16 @@ export const dockerRouter = createTRPCRouter({
 		}),
 
 	getComposeHealth: withPermission("service", "read")
+		// REST GET inputs must be scalar query params; the `projects` array made
+		// building the OpenAPI handler throw, which took down every /api route.
+		.meta({
+			openapi: {
+				path: "/docker.getComposeHealth",
+				method: "GET",
+				override: true,
+				enabled: false,
+			},
+		})
 		.input(
 			z.object({
 				serverId: z.string().optional(),

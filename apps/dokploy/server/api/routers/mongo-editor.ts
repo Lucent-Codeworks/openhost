@@ -95,6 +95,16 @@ export const mongoEditorRouter = createTRPCRouter({
 		return getMongoCatalog(t).catch(toTrpcError);
 	}),
 	documents: protectedProcedure
+		// REST GET inputs must be scalar query params; the `sort` object would make
+		// building the OpenAPI handler throw and take down every /api route.
+		.meta({
+			openapi: {
+				path: "/mongoEditor.documents",
+				method: "GET",
+				override: true,
+				enabled: false,
+			},
+		})
 		.input(
 			target.extend({
 				collectionDatabase: name,

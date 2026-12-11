@@ -151,6 +151,16 @@ export const redisEditorRouter = createTRPCRouter({
 			return scanRedisKeys(t, input).catch(toTrpcError);
 		}),
 	key: protectedProcedure
+		// REST GET inputs must be scalar query params; the transformed `key` would make
+		// building the OpenAPI handler throw and take down every /api route.
+		.meta({
+			openapi: {
+				path: "/redisEditor.key",
+				method: "GET",
+				override: true,
+				enabled: false,
+			},
+		})
 		.input(
 			target.extend({
 				key,
