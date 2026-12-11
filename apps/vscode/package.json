@@ -258,7 +258,7 @@
 				},
 				{
 					"command": "openhost.showLogs",
-					"when": "view == openhost.explorer && viewItem =~ /^service\\.(?!compose$)/",
+					"when": "view == openhost.explorer && viewItem =~ /^service\\./",
 					"group": "2_inspect@1"
 				},
 				{

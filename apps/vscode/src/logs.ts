@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import type { OpenhostClient } from "./client";
+import { pickContainer } from "./containers";
 import type { InstanceStore } from "./instances";
 import { type Deployment, idInput, KINDS, type ServiceRef } from "./services";
 
@@ -18,14 +19,25 @@ export class Logs implements vscode.Disposable {
 		const tail = vscode.workspace
 			.getConfiguration("openhost")
 			.get<number>("logTail", 500);
-		const channel = this.channel(`${service.name} (container)`);
+
+		let input: Record<string, string | number> = { ...idInput(service), tail };
+		let label = service.name;
+		if (service.kind === "compose") {
+			// Compose logs are per container, and the server checks the container belongs to this stack.
+			const picked = await pickContainer(client, service, {
+				includeStopped: true,
+			});
+			if (!picked) return;
+			const { container } = picked;
+			input = { ...input, containerId: container.containerId };
+			label = `${service.name}/${container.service || container.name}`;
+		}
+
+		const channel = this.channel(`${label} (container)`);
 		channel.clear();
 		channel.show(true);
 		channel.appendLine(`Fetching the last ${tail} lines…`);
-		const logs = await client.query<string>(`${service.kind}.readLogs`, {
-			...idInput(service),
-			tail,
-		});
+		const logs = await client.query<string>(`${service.kind}.readLogs`, input);
 		channel.clear();
 		channel.append(logs || "(no output)\n");
 	}

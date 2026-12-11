@@ -22,9 +22,15 @@ export interface PickedContainer {
 	serverId: string | null;
 }
 
-export const runningContainers = async (
+export interface ContainerQuery {
+	/** Stopped containers can't take a shell, but their logs explain why they stopped. */
+	includeStopped?: boolean;
+}
+
+export const listContainers = async (
 	client: OpenhostClient,
 	service: ServiceRef,
+	{ includeStopped = false }: ContainerQuery = {},
 ): Promise<{ containers: Container[]; serverId: string | null }> => {
 	const details = await client.query<ServiceDetails>(
 		`${service.kind}.one`,
@@ -47,10 +53,13 @@ export const runningContainers = async (
 		isCompose ||
 		c.name === details.appName ||
 		c.name.startsWith(`${details.appName}.`);
+	const running = (c: Container) => c.state === "running";
 	return {
-		containers: all.filter(
-			(c) => c.containerId && c.state === "running" && owned(c),
-		),
+		containers: all
+			.filter(
+				(c) => c.containerId && owned(c) && (includeStopped || running(c)),
+			)
+			.sort((a, b) => Number(running(b)) - Number(running(a))),
 		serverId: details.serverId,
 	};
 };
@@ -58,17 +67,20 @@ export const runningContainers = async (
 export const pickContainer = async (
 	client: OpenhostClient,
 	service: ServiceRef,
+	query: ContainerQuery = {},
 ): Promise<PickedContainer | undefined> => {
 	const { containers, serverId } = await vscode.window.withProgress(
 		{
 			location: vscode.ProgressLocation.Window,
 			title: `Finding containers for ${service.name}…`,
 		},
-		() => runningContainers(client, service),
+		() => listContainers(client, service, query),
 	);
 	if (containers.length === 0) {
 		throw new Error(
-			`${service.name} has no running containers. Deploy or start it first.`,
+			query.includeStopped
+				? `${service.name} has no containers. Deploy it first.`
+				: `${service.name} has no running containers. Deploy or start it first.`,
 		);
 	}
 	const [only] = containers;
@@ -76,7 +88,7 @@ export const pickContainer = async (
 
 	const picked = await vscode.window.showQuickPick(
 		containers.map((c) => ({
-			label: c.service || c.name,
+			label: `${c.state === "running" ? "$(pass-filled)" : "$(circle-slash)"} ${c.service || c.name}`,
 			description: c.status,
 			detail: `${c.name} · ${c.image ?? ""}`.replace(/ · $/, ""),
 			container: c,
