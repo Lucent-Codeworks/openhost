@@ -324,6 +324,11 @@
 					],
 					"default": "bash",
 					"description": "Shell to start in container terminals. If it isn't installed in the container, the terminal falls back to sh."
+				},
+				"openhost.offerRedeployAfterSave": {
+					"type": "boolean",
+					"default": true,
+					"description": "After saving a service's environment variables, offer to redeploy it so they take effect."
 				}
 			}
 		}

@@ -100,6 +100,12 @@ export interface ServiceRef {
 	serverId: string | null;
 }
 
+/** Enough to deploy a service, for callers that only have its .env file's URI. */
+export type ServiceTarget = Pick<
+	ServiceRef,
+	"instanceId" | "kind" | "id" | "name"
+>;
+
 export interface EnvironmentSummary {
 	environmentId: string;
 	name: string;

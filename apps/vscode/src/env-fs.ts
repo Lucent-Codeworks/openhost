@@ -1,16 +1,28 @@
 import * as vscode from "vscode";
 import type { InstanceStore } from "./instances";
-import { idInput, KINDS, type ServiceKind, type ServiceRef } from "./services";
+import {
+	idInput,
+	KINDS,
+	type ServiceKind,
+	type ServiceRef,
+	type ServiceTarget,
+} from "./services";
 
 export const ENV_SCHEME = "openhost-env";
 export const SNAPSHOT_SCHEME = "openhost-env-server";
 
-export const envUri = (s: ServiceRef) =>
-	vscode.Uri.from({
+// The file name is a slug of the service name; keep the real one for messages.
+const serviceNames = new Map<string, string>();
+
+export const envUri = (s: ServiceRef) => {
+	const uri = vscode.Uri.from({
 		scheme: ENV_SCHEME,
 		authority: s.instanceId,
 		path: `/${s.kind}/${s.id}/${s.name.replace(/[^\w.-]+/g, "-")}.env`,
 	});
+	serviceNames.set(uri.toString(), s.name);
+	return uri;
+};
 
 const parse = (uri: vscode.Uri) => {
 	const [, kind, id] = uri.path.split("/");
@@ -67,6 +79,7 @@ export class EnvFileSystem implements vscode.FileSystemProvider {
 	private readonly mtimes = new Map<string, number>();
 	// What each open file was last read as or saved as, to spot changes made elsewhere since.
 	private readonly bases = new Map<string, string>();
+	private readonly prompting = new Set<string>();
 
 	constructor(
 		private readonly store: InstanceStore,
@@ -148,10 +161,57 @@ export class EnvFileSystem implements vscode.FileSystemProvider {
 		this.bases.set(key, env);
 		this.mtimes.set(key, Date.now());
 		this.emitter.fire([{ type: vscode.FileChangeType.Changed, uri }]);
-		vscode.window.setStatusBarMessage(
-			"$(check) openhost: environment saved. Redeploy to apply it.",
-			5000,
-		);
+		this.offerRedeploy(uri);
+	}
+
+	private offerRedeploy(uri: vscode.Uri): void {
+		const config = vscode.workspace.getConfiguration("openhost");
+		if (!config.get("offerRedeployAfterSave", true)) {
+			vscode.window.setStatusBarMessage(
+				"$(check) openhost: environment saved. Redeploy to apply it.",
+				5000,
+			);
+			return;
+		}
+		const key = uri.toString();
+		// With auto-save on, every pause saves; one open prompt per file is enough.
+		if (this.prompting.has(key)) return;
+		this.prompting.add(key);
+
+		const { instanceId, kind, id } = parse(uri);
+		const target: ServiceTarget = {
+			instanceId,
+			kind,
+			id,
+			name: serviceNames.get(key) ?? fileName(uri).replace(/\.env$/, ""),
+		};
+		const when = KINDS[kind].hasDeployments
+			? "on its next deploy"
+			: "when it's redeployed, which restarts it";
+
+		// Not awaited: the save finishes now, whatever happens to the prompt.
+		void vscode.window
+			.showInformationMessage(
+				`Saved the variables for ${target.name}. They take effect ${when}.`,
+				"Redeploy now",
+				"Don't ask again",
+			)
+			.then((choice) => {
+				this.prompting.delete(key);
+				if (choice === "Redeploy now") {
+					return vscode.commands.executeCommand(
+						"openhost.applyEnvironment",
+						target,
+					);
+				}
+				if (choice === "Don't ask again") {
+					return config.update(
+						"offerRedeployAfterSave",
+						false,
+						vscode.ConfigurationTarget.Global,
+					);
+				}
+			});
 	}
 
 	private async load(uri: vscode.Uri): Promise<ServiceRecord> {

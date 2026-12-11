@@ -2,7 +2,13 @@ import * as vscode from "vscode";
 import type { OpenhostClient } from "./client";
 import { pickContainer } from "./containers";
 import type { InstanceStore } from "./instances";
-import { type Deployment, idInput, KINDS, type ServiceRef } from "./services";
+import {
+	type Deployment,
+	idInput,
+	KINDS,
+	type ServiceRef,
+	type ServiceTarget,
+} from "./services";
 
 const POLL_MS = 3000;
 // Finished deployments stream their whole file at once; close after it goes quiet.
@@ -65,7 +71,7 @@ export class Logs implements vscode.Disposable {
 
 	/** Waits for the deployment that a deploy call just queued, then streams it. */
 	async followNextDeployment(
-		service: ServiceRef,
+		service: ServiceTarget,
 		since: number,
 	): Promise<void> {
 		const client = await this.store.client(service.instanceId);
@@ -83,7 +89,7 @@ export class Logs implements vscode.Disposable {
 	}
 
 	async streamDeployment(
-		service: ServiceRef,
+		service: ServiceTarget,
 		deployment: Deployment,
 	): Promise<void> {
 		const client = await this.store.client(service.instanceId);
@@ -175,7 +181,7 @@ export class Logs implements vscode.Disposable {
 
 const listDeployments = async (
 	client: OpenhostClient,
-	service: ServiceRef,
+	service: ServiceTarget,
 ): Promise<Deployment[]> => {
 	if (!KINDS[service.kind].hasDeployments) return [];
 	const rows = await client.query<Deployment[]>("deployment.allByType", {

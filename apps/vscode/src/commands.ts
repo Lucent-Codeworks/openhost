@@ -3,7 +3,13 @@ import { OpenhostClient, OpenhostError } from "./client";
 import { envUri } from "./env-fs";
 import type { InstanceStore } from "./instances";
 import type { Logs } from "./logs";
-import { consolePath, idInput, KINDS, type ServiceRef } from "./services";
+import {
+	consolePath,
+	idInput,
+	KINDS,
+	type ServiceRef,
+	type ServiceTarget,
+} from "./services";
 import { openContainerTerminal } from "./terminal";
 import type { InstanceNode, Node, OpenhostTree, ServiceNode } from "./tree";
 
@@ -25,12 +31,11 @@ export const registerCommands = (
 		);
 
 	const lifecycle = async (
-		node: ServiceNode,
+		service: ServiceTarget,
 		verb: string,
 		procedure: string,
-		input: (s: ServiceRef) => Promise<object> | object = idInput,
+		input: (s: ServiceTarget) => Promise<object> | object = idInput,
 	) => {
-		const service = node.service;
 		const client = await store.client(service.instanceId);
 		await vscode.window.withProgress(
 			{
@@ -42,7 +47,7 @@ export const registerCommands = (
 		tree.refreshInstance(service.instanceId);
 	};
 
-	const withAppName = async (s: ServiceRef) => {
+	const withAppName = async (s: ServiceTarget) => {
 		const client = await store.client(s.instanceId);
 		const { appName } = await client.query<{ appName: string }>(
 			`${s.kind}.one`,
@@ -52,13 +57,12 @@ export const registerCommands = (
 	};
 
 	const deployAndFollow = async (
-		node: ServiceNode,
+		service: ServiceTarget,
 		procedure: "deploy" | "redeploy",
 	) => {
-		const service = node.service;
 		const startedAt = Date.now();
 		await lifecycle(
-			node,
+			service,
 			procedure === "deploy" ? "Deploying" : "Redeploying",
 			`${service.kind}.${procedure}`,
 		);
@@ -141,14 +145,14 @@ export const registerCommands = (
 	});
 
 	register("openhost.deploy", (node: ServiceNode) =>
-		deployAndFollow(node, "deploy"),
+		deployAndFollow(node.service, "deploy"),
 	);
 	register("openhost.redeploy", (node: ServiceNode) =>
-		deployAndFollow(node, "redeploy"),
+		deployAndFollow(node.service, "redeploy"),
 	);
 
 	register("openhost.start", (node: ServiceNode) =>
-		lifecycle(node, "Starting", `${node.service.kind}.start`),
+		lifecycle(node.service, "Starting", `${node.service.kind}.start`),
 	);
 
 	register("openhost.stop", async (node: ServiceNode) => {
@@ -162,11 +166,16 @@ export const registerCommands = (
 			);
 			if (ok !== "Stop") return;
 		}
-		await lifecycle(node, "Stopping", `${node.service.kind}.stop`);
+		await lifecycle(node.service, "Stopping", `${node.service.kind}.stop`);
 	});
 
 	register("openhost.reload", (node: ServiceNode) =>
-		lifecycle(node, "Reloading", `${node.service.kind}.reload`, withAppName),
+		lifecycle(
+			node.service,
+			"Reloading",
+			`${node.service.kind}.reload`,
+			withAppName,
+		),
 	);
 
 	register("openhost.showLogs", (node: ServiceNode) =>
@@ -179,6 +188,16 @@ export const registerCommands = (
 
 	register("openhost.showDeployments", (node: ServiceNode) =>
 		logs.pickDeployment(node.service),
+	);
+
+	// Applications and compose rebuild from their current source, so new commits
+	// aren't shipped along with the env change. Databases only have deploy;
+	// reload restarts the old container and would keep the old variables.
+	register("openhost.applyEnvironment", (service: ServiceTarget) =>
+		deployAndFollow(
+			service,
+			KINDS[service.kind].hasDeployments ? "redeploy" : "deploy",
+		),
 	);
 
 	register("openhost.editEnvironment", async (node: ServiceNode) => {
